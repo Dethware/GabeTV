@@ -39,8 +39,13 @@ How they meet:
 
 - **Stock SteamOS.** It gets new hardware support first (HDMI 2.1, drivers). Its root is
   read-only with A/B updates, so everything of ours lives in `/home`, in user systemd units,
-  or in `/etc` with an entry in the update keep-list. A fully custom base may be looked at
-  again later.
+  or in `/etc` with an entry in the update keep-list. Living inside Steam's session has a
+  price: Steam's menu hangs when it is opened while a window Steam didn't start is one of
+  gamescope's apps, which the shell's window always is, and making the shell a game Steam
+  runs instead takes the screen out of the shell's hands
+  ([log](docs/gabecube-findings.md), "Steam unstable"). The watchdog
+  (`system/steam-ui-watchdog`) ends a hang after 15 s; Steam may stay slow afterwards
+  until it is restarted.
 - **Programs are plain folders under `/home`**, built against the libraries SteamOS ships,
   with the few it lacks next to them. No Flatpak or similar.
 - **SteamOS can't build anything** (no compiler, stripped headers): everything is built in
@@ -145,6 +150,8 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
 4. User profiles: a system of its own, to be built from the ground up. They apply to
    photos (each person's own Immich photos and memories), YouTube, Eden (its user and
    saves) and probably some of the settings.
+5. Long term, a base of our own in place of stock SteamOS, with Steam as one program among
+   others rather than the session everything lives in.
 
 ## Open questions
 

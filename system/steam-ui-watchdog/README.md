@@ -5,7 +5,9 @@ partly blurred, and takes no input until Steam notices and restarts its interfac
 five minutes later. This small service notices after 15 seconds and ends the stuck process;
 Steam starts a new one at once, as it does after its own kill.
 
-It has nothing to do with the TV shell and works without it.
+It happens when the menu opens while a program Steam didn't start is on screen or loaded
+as if it were a game; the TV's home screen and the apps it shows are such programs, so with
+them it happens often. The watchdog works without the TV as well.
 
 ## Install
 
@@ -24,6 +26,8 @@ session. Another machine: `TARGET=user@host ./install.sh`.
   were using it. If that happens without a hang, the log line says when; raise
   `--hang-seconds` in the service file's `ExecStart`.
 - It ends the process outright, so Steam's own crash report for the hang is not produced.
+- After a hang Steam may stay slow, its interface drawn without the graphics card, until
+  "Restart Steam" in its power menu. That also happens when Steam ends the hang itself.
 
 How a hang is recognised, and the measurements behind the numbers, are in the script's
 header and in `docs/gabecube-findings.md`.

@@ -3470,6 +3470,445 @@ in the app's unit.
 - How long an app stays loaded when left became a setting (Settings, Apps): YouTube stays,
   as it did inside the shell; Jellyfin closes after ten minutes, as before.
 
+## Steam unstable: hangs and lag (2026-11-28)
+
+Reported by the user: Steam locks up and restarts nearly every time it is opened (for
+example to start projectM), and afterwards it often lags until "Restart Steam" from its
+power menu. Looked at from Steam's logs (`webhelper.txt`, `cef_log.txt`,
+`steamui_*.txt`), the journal and gamescope's root properties, up to 19:50.
+
+- **The lock-ups are the menu hang from 2026-11-22** (The shell in use), now far more often.
+  Every one begins at `MainMenu … WasHidden 0` and ends 15–16 s later with the watchdog's
+  kill (`steam-ui-watchdog`: "has been spinning for 15 s") and Steam rebuilding its
+  interface ("Applying safe browser shutdown workaround", a new `SP BPM` window). Menu
+  openings that hung: 11-27, 6 of 47; 11-28, 6 of 11 (11:58:37, 12:58:11, 16:13:04,
+  16:14:17, 19:35:45, 19:37:33). Openings from the shell and from inside Steam both hang
+  (12:58:11 came an hour after the shell last did anything; 19:37:33 a minute after a
+  fresh Steam restart). Not tied to the web app: it first ran at 16:08, after the first
+  two of the day.
+- **The lag is the watchdog's doing.** Three of its ten kills since 11-27 took Steam's GPU
+  process down with the page: `GPU process exited unexpectedly: exit_code=8704` 0.75–4 s
+  after the kill (11-27 11:42:55, 11-28 11:58:53, 12:58:27). 8704 is a raw wait status:
+  the process exited by itself with code 34, not killed; *inferred*, Chromium's exit on a
+  lost GL context. 10 to 24 s later Steam logged "Disabling GPU acceleration due to runtime
+  detect", and from then on it creates its interface as `mode: System window` instead of
+  `mode: OpenGL window`: software rendering at 4K, which is the lag. A Steam restart
+  starts with GPU acceleration again, which is why "Restart Steam" cures it. Steam's own
+  kills of a hung page ("killing unresponsive browser", nine times on 11-21 and 11-22)
+  never turned GPU acceleration off.
+- Kernel log: no GPU reset or ring timeout at any of these times.
+- Three of the day's six hangs (16:13, 16:14, 19:35) came while Steam was in software
+  mode, where opening the menu is heavy anyway; whether those were real hangs or only a
+  slow software-rendered menu that the watchdog cut short is not known.
+- Each menu opening is followed about 3 s later by cecd logging "TV did not respond to
+  wake immediately", hung or not: something sends CEC Wake when Steam's menu opens. Not
+  the shell, whose `TvPower` wakes only at its start and on its screen waking (its log
+  has no wake at those times). Seen since the 11-27 Steam update; not known whether it
+  matters.
+- Seen on the way, not part of this: Steam's launch of projectM (1358800) at 19:38:47
+  failed with `AppError_18`; launched again from the shell at 19:40, Steam waited on its
+  launch-options dialog and put 1358800 into the base layer although nothing ran, so the
+  shell counted a game as running and stepped aside, and Home did nothing (five presses).
+- The YouTube web app, left and hidden, takes 9–12 % of a core all the time; the GPU is
+  9–11 % busy with Steam idle on screen.
+
+### Recorded with the watchdog off (2026-11-28, 20:13)
+
+The watchdog stopped (`systemctl --user stop steam-ui-watchdog`) and a read-only sampler
+running (`~/steam-menu-watch.py` on gabecube, log in `~/steam-menu-watch.log`: once a
+second the GPU's load and every busy thread of Steam's helpers, the web app, the shell,
+gamescope and Xwayland), and later `xprop -root -spy` (`~/xprop-spy.log`). Steam in GPU
+mode, the shell on screen, the user pressing the Steam button.
+
+- **The first opening hung** (20:13:39, from the shell). It lasted until Steam's own kill
+  at 20:15:22 ("killing unresponsive browser"), 103 s. For all of it: the menu's page
+  process at 98–100 % of a core on its main thread, running (not waiting); Steam's browser
+  process 80 % on its main thread; the GPU process 67–87 %; Steam's client process 40 %;
+  Xwayland 30 %; gamescope 10–13 %; the GPU 28–38 % busy. The shell 0–8 %, the web app
+  nothing. The idle baseline just before: Steam 6 %, the GPU 0 %. So the menu is not stuck
+  but drawing without end, and the work goes through the browser and Steam's client to
+  X.
+- **This corrects the earlier finding: Steam's own kill also turns GPU acceleration
+  off.** At 20:15:29 the GPU process exited (`exit_code=8704`, as after the watchdog's
+  kills) and at 20:15:33 "Disabling GPU acceleration due to runtime detect". So the lag
+  follows any end of a hung menu now, not only the watchdog's; on 11-21 and 11-22 Steam's
+  kills didn't have that effect. Since when it does is not known (the first time is 11-27
+  11:43, before that day's Steam update).
+- **The next opening hung as well** (20:15:35, in software mode), with the same picture
+  plus the GPU process's software compositor (`VizCompositorThread`) at 100 %. Still
+  spinning at 20:21:29, six minutes in, and Steam didn't end it this time; the shell and
+  the web app were stopped from 20:18:52 and it went on just the same, so nothing of
+  theirs fed it. The page process was ended by hand at 20:21:40 (SIGKILL, as the watchdog
+  does). The interface came back, but the software compositor stayed at 100 % of a core
+  with nothing happening on screen: in software mode Steam's interface costs a core all
+  the time, which is what the lag feels like.
+
+### Without the shell, no hangs (2026-11-28, 20:22)
+
+The shell and the web app stopped (`systemctl --user stop tvshell webapp@youtube`, 20:18:52):
+gamescope's base layer `413091, 769`, focusable apps only `769`. Steam restarted by the
+user (20:22:50, GPU mode), then its menu opened and closed about 80 times from 20:22:57 to
+20:30:35, with the Steam button and inside Steam.
+
+- **No hang.** Every opening closed again within 1–8 s. The menu's page process never
+  reached 85 % of a core in any sample (its highest 38 %); in a healthy opening it is at
+  about 22 %, Steam's browser process under 10 %, the GPU about 25 % busy, against
+  100 / 80 / 70 % and Xwayland at 30 % in a hang.
+- With the shell running the same day: 6 hangs in 11 openings, and both openings at 20:13
+  and 20:15 hung. Not yet ruled out: that a fresh Steam simply hangs less (but 19:37:33
+  hung a minute after a fresh start, with the shell running).
+- *Inferred:* something present while the shell runs makes Steam's menu draw without
+  end. What the shell leaves in place even while Steam has the screen: its window, tagged
+  `STEAM_GAME` 2113929217 and so one of gamescope's focusable apps (and the web app's,
+  2113929220, which the shell tags); its passive key grabs on the root window; its
+  watching of root properties. It writes the base layer only on handoffs, and nothing was
+  written during the 20:15 hang.
+
+### The shell back, the hang back (2026-11-28, 20:35)
+
+The shell started alone at 20:35:06 (the web app still stopped), the same Steam session as
+the 80 good openings. The user switched between the shell and Steam's menu about once a
+second (Steam button, Home). The 7th opening, 20:35:37, from the shell, hung: the same
+picture (page process 99 %, browser 72–109 %, Xwayland 36 %), until Steam's own kill at
+20:37:09. GPU acceleration stayed on this time.
+
+- At 20:37:13 the shell's window was untagged by hand (`xprop -id … -remove STEAM_GAME`)
+  to see whether that ends a hang. Inconclusive: Steam had killed the page 4 s before.
+- Left untagged for the next round: the shell runs (key grabs, root watching, base layer
+  writes) but its window is no focusable app (`GAMESCOPE_FOCUSABLE_APPS` = 769) and
+  gamescope can't show it.
+
+### The tag is the trigger (2026-11-28, 20:38)
+
+With the shell running and its window untagged, 67 openings of Steam's menu from 20:37:30
+to 20:42, inside Steam: **no hang**; the page process's highest sample 55 %, never 85 %.
+(One rebuild of Steam's interface at 20:38:33 without any spin before it, not explained.)
+
+- So the hang needs a window tagged with one of our `STEAM_GAME` IDs among gamescope's
+  focusable apps. The key grabs, the root watching and the base layer writes alone don't
+  cause it.
+- The user: Steam's menu looks different when opened over a running game. Over the shell
+  (`2113929217` focused) Steam takes it for a game it knows nothing about. *Inferred:* the
+  in-game form of the menu, for an app ID Steam has no record of, draws without end; and
+  as long as our window is focusable, even a menu opened inside Steam can hit it.
+- It fits the history: before the shell (10-20 to 11-16) next to no hangs; from 11-21, its
+  first day, the hangs. More tagged windows now (the web app's, since today, stays
+  loaded) would fit more hangs, not tested.
+- The earlier reconnaissance (gamescope focus control, 11-21): a `STEAM_GAME` tag is the
+  only way our window gets shown at all, so the tag can't simply go.
+
+### Tagged only while shown: not enough (2026-11-28, 20:47)
+
+Emulated from outside the shell (`~/tag-while-shown.sh` on gabecube, following the
+shell's journal): the tag set on Home and on a claim, removed the moment the shell logs
+"Steam opened its menu", Quick Access or a release. The user opened the menu from the
+shell.
+
+- The first opening hung (20:48:08; the tag was off 0.9 s later; Steam's own kill at
+  20:49:02), and so did the third (20:49:22, still spinning at 20:50:08, ended by hand).
+  GPU acceleration went off at 20:49:57.
+- So the menu that hangs is decided when the Steam button is pressed, while our tagged
+  window has the focus; taking the tag away afterwards doesn't stop it. Removing the tag
+  while Steam has the screen would still keep menus opened inside Steam safe, but not
+  those opened from the shell.
+
+### A known app ID: hangs too (2026-11-28, 20:54)
+
+After a Steam restart, the shell's window tagged with a real installed game's ID,
+Isles of Sea and Sky (`STEAM_GAME=1233070`), and the base layer set to `1233070, 413091,
+769` by hand.
+
+- Steam rewrote the base layer within a second to `413091, 769, 1233070`: its own UI in
+  front, the "game" last. The menu then opened in its in-game form (3840 wide instead of
+  615, the user: it showed the game as running), and the second such opening hung
+  (20:54:40).
+- Untagging the window at 20:57:03 didn't end the running hang; once started, it went on
+  until ended by hand (20:57:15).
+- Steam's in-game menu over games Steam launched itself has never hung: 17 openings since
+  11-21 (Aperture Desk Job and others on 11-27; projectM at 20:00 and Isles of Sea and Sky
+  at 20:40 today), some of them with the shell running and tagged.
+- So what makes the menu hang is a focusable window that Steam didn't start, under any
+  app ID, known or not. The user's thought: Steam may expect something from a running app
+  that our window doesn't do. What differs from Steam's games, as far as known: Steam
+  starts them (it has their process, `reaper SteamLaunch AppId=…`, their scope), they run
+  on the second Xwayland (`:1`) while our windows are on Steam's own (`:0`), and they carry
+  Steam's overlay library.
+
+### Not about `:0` either (2026-11-28, 20:59)
+
+A plain Tk window (`~/testwin.py` on gabecube) started by hand on the second Xwayland
+(`DISPLAY=:1`, where Steam's games run), tagged `STEAM_GAME=424242` on its top-level
+window, and put first in the base layer; the shell's window untagged meanwhile. Steam left
+the base layer alone this time (an ID it doesn't know).
+
+- The first press of the Steam button over it, 20:59:45, opened the menu (in its normal,
+  narrow form) and hung at once, with the same picture as every hang. The menu never
+  showed: it is drawn in Steam's own window, behind the test window, as it is behind the
+  shell. Every later press reached only the hung page ("Guide button sent to JS"). Ended
+  by hand at 21:01.
+- So sharing Steam's Xwayland is not the cause. Left of the differences to Steam's own
+  games: Steam started them (their process, their scope) and they carry its overlay
+  library; and over a game Steam's menu is shown on top of it, while over a window it
+  didn't start, Steam opens the menu in its own window, which gamescope keeps behind ours.
+
+### Inside a hang, with CEF debugging (2026-11-28, 21:18)
+
+The user turned on Steam's CEF remote debugging (Settings, Developer) and restarted the
+machine; Steam then listens on `127.0.0.1:8080` only. Tools on gabecube, standard library
+only: `~/cdp.py` (DevTools client: targets, profile, pause), `~/cdptrace.py` (a trace from
+the browser's endpoint), `~/hang-capture.py` (profiles as soon as a hang has lasted 5 s).
+The watchdog, started again by the reboot, ended the first hang (21:18:16) before
+anything was looked at.
+
+- `Debugger.enable` on the healthy SharedJSContext made the page process send every
+  script and stop answering; Steam ended it as unresponsive (21:19:45). Not to be used.
+  `Profiler.start` on a healthy page is light (96 % idle over 2 s).
+- In the hang of 21:24 none of Steam's pages answered at all, not even `Profiler.enable`
+  within 10 s, and a trace from the browser's endpoint never completed (`Tracing.end`
+  waits for the stuck page to hand over its part), after which the endpoint itself stopped
+  answering. So the page's main thread is in one task that never ends; JavaScript can't be
+  seen from inside.
+- Ending the page process by hand (21:29:12) did **not** end the hang: Steam's browser
+  process stayed at 72–78 % on its main thread, Steam's client at 37–50 %, Xwayland at
+  38–49 %, gamescope 10–18 %, and the shell at 7–14 %, with no page process at all.
+- Meanwhile X's input focus flipped between Steam's window (`0x200005d`, which had
+  `STEAM_INPUT_FOCUS=1`, `STEAM_OVERLAY=0`) and the shell's (13 of 15 samples on Steam's):
+  Steam wanting keyboard input for its menu, gamescope giving it to its focused app, the
+  shell. With the shell's tag removed (21:30:25) focus stayed on Steam's window and the
+  shell went quiet, but the browser, client and Xwayland went on as before. So the focus
+  tug is a side effect; the loop itself runs between Steam's browser process, its client
+  and X, and once started it needs neither the page nor the shell.
+- Steam was restarted with `systemctl --user restart steam-launcher.service` (21:33:06),
+  back in 7 s.
+
+### A window Steam started itself: no hangs (2026-11-28, 21:33)
+
+The same Tk test window, untagged (`~/testwin.py none`), added to Steam as a non-Steam
+shortcut (`steam://addnonsteamgame/`, as on 11-21: `~/testwin-shortcut.sh`, app ID
+4002630849, now in `userdata/10742561/config/shortcuts.vdf`) and started with
+`steam://rungameid/17191168594449268736`. Steam put it into the base layer itself
+(`413091, 4002630849, 769`) and gamescope showed it. The shell's window untagged meanwhile.
+
+- **99 openings of the menu over it from 21:34:02 to 21:36:06, no hang**; all in the
+  in-game form (3840 wide), shown over the window as over a game; the page process's
+  highest sample 53 %.
+- Against: the same window started by hand on the same Xwayland and tagged 424242 hung at
+  the first opening (20:59), and our windows under 2113929217 or 1233070 hung within a few
+  openings.
+- So the menu works over a program Steam started, and hangs over a window it didn't, under
+  any app ID and on either Xwayland. *Inferred:* Steam's menu is built for "a game Steam
+  runs" or "Steam itself"; a focused app Steam has no game for sends it into a loop
+  between its browser, its client and X, which then runs on by itself.
+
+### A placeholder game for the shell's window: no hangs (2026-11-28, 21:40)
+
+The test shortcut's program replaced by a placeholder (`exec sleep infinity`), started
+through Steam (21:40:46: "Game process added: AppID 4002630849"; Steam then waits for the
+game's window). The base layer was `413091, 769, 4002630849` until the shell's window was
+tagged with the shortcut's ID (`STEAM_GAME=4002630849`); Steam then put it in front by
+itself (`413091, 4002630849, 769`). The shell, seeing an ID that isn't its own, counted it
+as a game and stayed passive.
+
+- **31 openings of the menu over the shell, 21:41 to 21:48, no hang**; in-game form, shown
+  over the shell; the page process's highest sample 31 %.
+- So Steam is content with a process it runs for the app ID; the window doesn't have to be
+  that process's. The shell can keep starting and showing its programs as now.
+- With Isles of Sea and Sky started on top (21:43:37), Steam's menu switched between the
+  two running "games" (the user: the shell can now be reached from Steam's menu while a
+  game runs). Steam Input follows: each switch logs "OnFocusWindowChanged to game window
+  type: AppID 4002630849, testwin-shortcutsh" or "AppID 1233070" and loads that app's
+  controller config. The user: while the game ran, the controller worked in the game but
+  not in the shell, and still not after the game had ended. That was the test, not Steam:
+  the shell got the stick input (its log, 21:59:43), but it acts on the controller only
+  while gamescope's focused app is its own ID, 2113929217, and its window carried
+  4002630849.
+- Ending the placeholder (22:00:31, "Game process removed: AppID 4002630849") left the ID
+  in the base layer and on screen as long as a window carried it; once the shell's window
+  had its own ID back, Steam dropped 4002630849 and the shell claimed the screen again
+  (22:01:45).
+
+### Decided: a Steam shortcut per program (2026-11-28, night)
+
+With the user, after the placeholder test:
+
+- Every program the shell shows gets a non-Steam shortcut: TV (the shell), YouTube,
+  Jellyfin, Ring Fit. Their command is one launcher, `tv-launch <unit>`, which starts the
+  program's user service and waits while it runs; it stops the service when Steam ends it
+  (Exit game). "Real" in that starting one in Steam's library starts the program, and
+  idempotent: a running program is only shown, never started twice.
+- Rejected: Steam running the programs themselves as its children. Steam's overlay library
+  would sit inside Qt WebEngine and Jellyfin's player (the user: not where it doesn't
+  belong), the programs would stop being our user services, and what a Steam restart does
+  to running games is unknown.
+- Fixed app IDs `0xFE0000xx` (the high bit Steam wants for shortcuts; the low byte the
+  shell's numbering). Steam no longer derives a shortcut's ID from its path and name: the
+  test shortcut got 4002630849, and none of `crc32(exe + name) | 0x80000000` and its
+  variants gives that. So the IDs are written into Steam's file by us, as Steam ROM Manager
+  does; whether Steam keeps them is to be seen.
+- Steam's file is binary VDF and Steam writes its own list back over it, so it is changed
+  only while Steam is down. A stop of `steam-launcher.service` is not enough time: the
+  session starts Steam again at once (`Upholds=`), and a write right after the stop met a
+  running Steam (22:16:36). So a drop-in for Steam's unit runs the writer as
+  `ExecStartPre=` before every Steam start.
+- The shell asks Steam for the TV shortcut whenever Steam runs without its launcher, no game
+  runs and the shell isn't stepping aside; managed apps are started through Steam.
+- Grouping them in a "TV" collection in Steam's library: tried through the shortcuts'
+  `tags` field, which may or may not still become a collection.
+
+### The shortcuts on the TV (2026-11-28, 22:21)
+
+- Installed 22:21:50: the drop-in wrote the four entries before Steam started ("4 shortcuts
+  written" in `steam-launcher`'s journal), and Steam kept the IDs: `0xFE000001` and the
+  others are what it runs (`reaper SteamLaunch AppId=4261412865 -- …/tv-launch
+  tvshell.service`), and the file was unchanged after Steam was up.
+- The deployed shell (22:22:04) asked Steam for TV within a second; Steam put
+  `4261412865` into the base layer and the shell claimed the screen. YouTube's shortcut
+  started its service from inside Steam's launch environment (`systemctl --user` works
+  there).
+- The TV launcher went on running through the shell's restart (22:24:22), as meant.
+- No collection appeared, also after a Steam restart: the `tags` field no longer makes one.
+- The user, after trying it:
+  - Steam no longer locks up.
+  - The Steam button over the shell: the menu opened, then Home did nothing, a second press
+    of the Steam button gave a black screen, and Home from there too.
+  - Opening YouTube that wasn't running plays Steam's game-start sound.
+  - Switching between the shell and YouTube, from the shell or from Steam's menu, ends in
+    black screens, or the right thing shows while Steam keeps the input. Exit game works;
+    a Steam game started from the shell and left works as before.
+- The shell's journal shows why:
+  - The shell still stepped aside when Steam's menu opened (it gave the base layer back,
+    `413091, 769`), but Steam now counts the shell as its running game and put it back in
+    front 60 ms later (`413091, 4261412865, 769`). The shell took that for TV chosen in
+    Steam and claimed the screen, covering Steam's menu, which kept the input.
+  - Steam keeps its own current game, the one last started or chosen in it, and puts it
+    back in front on its next focus change: after Home had put the shell first, Steam wrote
+    `413091, 4261412868, 769` again (YouTube). The shell rewrote, Steam rewrote; 40 base
+    layer writes in half an hour of trying.
+  - The "Steam restart" guard fired on these writes too ("ignoring Steam's blur write
+    while Steam is starting"): it takes any Steam write without our ID first for a
+    restart.
+
+### Switching through Steam doesn't work; switching windows does (2026-11-28, 22:58)
+
+- `steam://rungameid/` for a shortcut that already runs doesn't bring it to the front:
+  Steam starts it once more, waits for the running one ("LaunchApp changed task to
+  WaitingPrevProcess") and gives up 5 s later ("LaunchApp failed with AppError_16"). So
+  the shell can't switch between our programs by asking Steam.
+- While YouTube's window was focused, `GAMESCOPE_FOCUSED_APP` was written about 60 times a
+  second (same value), not while the shell's was. Each write wakes everything that
+  watches the root window, the shell included. Not looked into.
+- gamescope has a second control property, `GAMESCOPECTRL_BASELAYER_WINDOW` (a window ID;
+  it was 0). Set to the shell's window, gamescope showed the shell although YouTube's ID
+  was first in the app list. With YouTube's window tagged with TV's ID (`0xFE000001`) and
+  the property set to that window, gamescope showed YouTube, focused app TV, focused
+  window YouTube's; set back to the shell's window, the shell. So several windows can
+  share one app ID, and the property picks which one is shown.
+- Steam's `steamui.so` names `GAMESCOPE_FOCUSABLE_WINDOWS` and `GAMESCOPE_FOCUSED_WINDOW`
+  but no `GAMESCOPECTRL_*` property apart from the screenshot request. *Inferred:* Steam
+  writes the window property, if at all, only from its window switcher (Quick Access,
+  for games with several windows).
+
+### Decided: one game, TV (2026-11-28, 23:00)
+
+With the user ("at worst, we learn more"):
+
+- Every window of ours carries TV's ID; the shell chooses which one gamescope shows with
+  `GAMESCOPECTRL_BASELAYER_WINDOW` and clears it when a game or Steam's own screen should be
+  in front. Steam sees one game of ours, so it has no other of ours to put back in front.
+- The shell no longer steps aside for Steam's menu or Quick Access (over a game Steam runs,
+  Steam draws them on top), and no longer reads Steam's log or sends Ctrl+2. It follows
+  Steam's writes instead: Steam's screen in front of TV, step aside; TV in front again, take
+  the screen.
+- The apps start as plain services again (no Steam start sound); their shortcuts go.
+  YouTube's on-screen check compares gamescope's focused window with its own, since the
+  focused app is TV for every window of ours.
+- The launcher no longer stops the shell when Steam ends it: a Steam restart would
+  otherwise close the TV for good (nothing starts the shell again). The shell asks Steam for
+  TV again instead.
+- Given up for now: YouTube's way back to Steam when it was opened over Steam (the shell
+  steps aside, and Steam may put TV back in front at once).
+
+### Deployed (2026-11-28, 23:10)
+
+- The old launchers were ended with SIGKILL first, so their stop step didn't close YouTube
+  or the shell. Web app and shell deployed 23:09:58: the new shell saw
+  `413091, 769, 4261412865` (Steam's own screen first, left by the old shell's exit),
+  stepped aside, and took the screen when Steam put TV back in front 80 ms later, naming
+  its window (`0x3000011`).
+- The reinstall restarted Steam (23:10:1x): the shell and YouTube kept running, the TV
+  launcher was gone, and the shell asked for TV again (23:10:23). Steam held that start at
+  "LaunchApp waiting for user response to ShowInterstitials", a screen of its own, and put
+  its screen in front, so the shell stepped aside. The user saw several error messages and
+  restarted the machine, to judge the new design from a clean start.
+- That screen is Steam Input's launch notice (`ControllerConfigInterstitialStore` in
+  `webhelper_js.txt`; on 11-21 it showed controller pictures and "external controller").
+  Home had covered it again, so TV's start waited from 23:10:23 until the reboot, the
+  shell asking again every 35 s (`ExecuteSteamURL` each time, nothing else). It showed up
+  when the user turned the controllers off. Meanwhile TV wasn't a running game.
+- Steam's English strings name the notice's pages ("Non-Verified Games", "Grab a
+  controller and kick back!", …) and offer "Don't show this on future games"; Settings,
+  Developer has "Game Launch Interstitials Seen" with a Clear All button. So it can be
+  turned off once.
+- After the reboot (23:17): the shell claimed the screen, asked for TV (23:17:15), Steam
+  held the start at the notice and put its screen in front (`413091, 769, 4261412865`),
+  and the shell stepped aside. But the TV showed Steam's home screen with TV first in it
+  ("No playtime yet") and no notice. Connecting the Steam Controller brought Steam's screen
+  up for a moment. Starting TV from Steam's home (23:18:58) showed "launching" for about
+  5 s, then Steam put TV in front (`413091, 4261412865, 769`) and showed the shell's
+  window, which carries TV's ID, without any TV process: the start of 23:17:15 still
+  waited at the notice, and every later request (every 35 s) only logged
+  `ExecuteSteamURL`.
+- The notices, from Steam's code (`steamui/sp.js`): Intro, NonVerifiedGame, Gyro,
+  RemotePlayConfirm, AppLauncherInteractionIssues, AppHasSmallText,
+  ExternalControllersAndSIAPI, IntroToActionSets, IntroToSteamInputGames, IntroToVRTheater,
+  GamepadRequired ("Grab your controller!"), GamepadRecommended ("Grab a controller and kick
+  back!"), CurrentGamepadUnsupported, CurrentGamepadSteamInputOptIn, VRRequired,
+  HDRRequiresUserAction, UnclaimedEntitlement. Each shows every time, once, or once per
+  game; which are seen is kept in `localconfig.vdf` (`Deck_ConfiguratorInterstitials…`).
+  *Inferred:* TV's is one of the gamepad ones, which waits for a controller: after a boot
+  the Steam Controller is asleep and the remote isn't a gamepad to Steam. Not confirmed.
+- The user answered such a notice for each start of our shortcuts earlier in the evening
+  (`OnGameActionUserRequest … ShowInterstitials` at 22:40, 22:43, 22:47, 22:58, 23:09).
+- After "Restart Steam" (23:21:31), with the Steam Controller on, TV's start at 23:21:55
+  waited for the notice and went on in the same second ("continues with user response
+  ShowInterstitials", then `ShowNoControllerConfig`, "Game process added"), with nothing
+  on screen. TV ran and the shell was on screen. *Inferred:* the notice waits for a
+  controller and passes by itself when one is there. To check at the next boot with the
+  controllers off.
+
+### Tried by the user, and given up (2026-11-28, 23:22 to 23:43)
+
+- No hang: about 30 openings of Steam's menu from 23:21 to 23:28, the watchdog quiet.
+- Steam button, then B: works. Steam button, then Home: Home does nothing. Steam draws its
+  menu over TV as over a game; the shell gets Home but is in front already, and only Steam
+  can close its menu.
+- YouTube from the shell works, Steam's menu over it too; Home from there doesn't.
+- Steam's library from its menu: Steam put its screen in front (`413091, 769, 4261412865`,
+  23:26:15), the shell stepped aside; Home took the screen back (23:26:17). After that
+  Steam couldn't be reached again: its menu opened over TV (many `MainMenu … WasHidden 0`
+  in the in-game form), but choosing its library wrote nothing to the base layer, since
+  Steam still took its library to be showing.
+- A Steam game started from the shell and left: works.
+- The user: Steam's interface coming up after a boot or a wake (as at 23:17) is a
+  dealbreaker; Steam locking up is acceptable in comparison. Long term the plan is to
+  leave stock SteamOS for a base of our own.
+- Decided: back to the shell as committed (`0542173`: its own IDs, stepping aside for
+  Steam's menu, the watchdog for the hangs). Web app and shell redeployed 23:43:2x; the
+  TV launcher ended; the shortcut and the drop-in taken out of Steam with a Steam restart
+  (23:43:41: "0 shortcuts written"; `shortcuts.vdf` stays, empty). The shortcut tool,
+  launcher and shell changes are not in the repository.
+- CEF remote debugging turned off again (its flag file,
+  `~/.local/share/Steam/.cef-enable-remote-debugging`, removed; takes effect at Steam's next
+  start). The tools of the day and their recordings are kept on gabecube in
+  `~/steam-hang-tools/` (`steam-menu-watch.py`, `cdp.py`, `cdptrace.py`,
+  `hang-capture.py`, `xprop-spy.py`).
+- During that second hang no root window property changed at all (`xprop -root -spy`),
+  nor any property of Steam's Big Picture window. So it is not a tug-of-war over
+  `GAMESCOPECTRL_BASELAYER_APPID` or the blur property with the shell.
+- `perf record` works on our own processes without root (`perf_event_paranoid` 2), but
+  `libcef.so` and `steamui.so` have no symbols: the page process is in V8's JIT code and
+  libcef, Steam's client in `steamui.so`, `libX11` and the clock. Nothing named.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
