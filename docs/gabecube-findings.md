@@ -4619,6 +4619,24 @@ For Home over games. The Witness (210970) running; the shell put in front of it 
   (it runs again under the menu); each freeze and thaw reached all 18 processes. Owning all
   input instead, so a game could keep running behind the shell, is left for later.
 
+## Steam Remote Play shows the shell (2026-11-30)
+
+With The Witness paused behind the shell, the user connected to gabecube with Steam Remote
+Play from the workstation. Steam streams gamescope's whole picture (PipeWire capture,
+`CDesktopCapturePipeWire`, 21:12:51), so the shell came along, and YouTube over it
+(21:13:22): the shell was usable from the workstation. The remote side's controller arrived
+as one more "Steam Virtual Gamepad", which the shell reads like the others. The user had
+a few hiccups while connecting, and thinks Steam tried to reach the frozen game's
+processes. Steam's log from those minutes shows no error or timeout about the game.
+*Unverified:* Steam's features that talk to the running game (Remote Play, its overlay)
+may stall on a frozen one.
+
+Also from that evening: Power pressed a few times over the game, and at 21:02:33 the shell
+took it as held and opened the power dialog. The press at 21:02:32 (on `:0`, the shell in
+front) turned the screen on, which sent the user back into the game at once; the focus
+moved to `:1`, the release went there, where no grab was active, and after 800 ms the
+press counted as held. Handing the screen to the game now ends a Power press under way.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

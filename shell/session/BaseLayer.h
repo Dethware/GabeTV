@@ -78,7 +78,7 @@ public:
     bool frontAppOnScreen() const { return m_frontAppOnScreen; }
 
     // Hands the screen to the running game: our IDs out of the list until claimed again.
-    Q_INVOKABLE void showGame() { release(); }
+    Q_INVOKABLE void showGame();
 
     // Steam's Big Picture shortcut for Quick Access (Ctrl+2), sent as real input via XTest to
     // whichever window has focus. Toggles: only call it while Steam has the screen.

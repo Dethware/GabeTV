@@ -116,6 +116,20 @@ void BaseLayer::setOverGame(bool overGame)
     evaluate();
 }
 
+void BaseLayer::showGame()
+{
+    // A Power press under way (the one that turned the screen back on, say) is done with: its
+    // release goes to the game's display once the game has the focus, where no grab is active,
+    // and the press would otherwise count as held.
+    if (m_powerDown) {
+        qCInfo(lcBaseLayer) << "the game takes the focus: Power counts as released";
+        m_powerDown = false;
+        m_powerHoldTimer.stop();
+        m_powerReleaseTimer.stop();
+    }
+    release();
+}
+
 void BaseLayer::setFrontApp(quint32 appId)
 {
     if (m_frontApp == appId)
