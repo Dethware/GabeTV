@@ -2,14 +2,19 @@
 
 #include <QAbstractNativeEventFilter>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QSocketNotifier>
 #include <QTimer>
 #include <QWindow>
 #include <QtQml/qqmlregistration.h>
 
 #include <xcb/xcb.h>
+
+#include <memory>
+#include <vector>
 
 // Puts the shell's window on screen inside Steam's gamescope session.
 //
@@ -72,6 +77,9 @@ public:
     // gamescope reports the front app's ID as the focused one.
     bool frontAppOnScreen() const { return m_frontAppOnScreen; }
 
+    // Hands the screen to the running game: our IDs out of the list until claimed again.
+    Q_INVOKABLE void showGame() { release(); }
+
     // Steam's Big Picture shortcut for Quick Access (Ctrl+2), sent as real input via XTest to
     // whichever window has focus. Toggles: only call it while Steam has the screen.
     Q_INVOKABLE void toggleQuickAccess();
@@ -94,7 +102,7 @@ signals:
     // gamescope counted user input (GAMESCOPE_INPUT_COUNTER), wherever it went.
     void inputActivity();
     // Steam opened its main menu or Quick Access while the shell (or its front app) was on
-    // screen. Steam draws those in its own window, which is behind ours: the shell should step
+    // screen, also over a game (overGame). Steam draws those in its own window, which is behind ours: the shell should step
     // aside (claim = false).
     void steamMenuOpened();
     void windowChanged();
@@ -115,6 +123,9 @@ private:
     void connectToX11();
     void grabKeys();
     xcb_keycode_t grabKey(xcb_keysym_t keysym, const char *name);
+    bool handleRootKey(uint8_t type, xcb_keycode_t keycode);
+    void connectGameDisplays();
+    void readGameDisplay(size_t index);
     xcb_keycode_t keycodeFor(xcb_keysym_t keysym) const;
     void tagWindow();
     void evaluate();
@@ -122,6 +133,26 @@ private:
     xcb_atom_t atom(const char *name) const;
     QList<quint32> readRootCardinals(xcb_atom_t atom) const;
     void writeBaseLayer(const QList<quint32> &ids);
+
+    // Steam's games run on gamescope's other Xwayland display (:1). The remote's keys go to
+    // whichever display has the focus, so they are grabbed there too.
+    struct GameDisplay
+    {
+        QString name;
+        xcb_connection_t *connection = nullptr;
+        xcb_window_t root = 0;
+        // Its keycodes -> the shell display's, for the keys grabbed there.
+        QHash<xcb_keycode_t, xcb_keycode_t> keys;
+        std::unique_ptr<QSocketNotifier> notifier;
+        ~GameDisplay()
+        {
+            notifier.reset();
+            if (connection)
+                xcb_disconnect(connection);
+        }
+    };
+    std::vector<std::unique_ptr<GameDisplay>> m_gameDisplays;
+    QTimer m_gameDisplayRetry;
 
     QPointer<QWindow> m_window;
     bool m_claim = true;

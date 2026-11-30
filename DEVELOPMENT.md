@@ -193,3 +193,8 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
   - The sign-in for the broker stays on the machine, like the Immich key.
 - The Ring-Con as a way to steer outside games: squeeze to confirm, pull to cancel, turn and
   point to move.
+- Owning all input, so a game can keep running behind the shell (online games, a call app
+  beside a game). Steam Input feeds the controllers to the running game whatever is on
+  screen, which is why the shell freezes a game it is in front of
+  ([log](docs/gabecube-findings.md), "The shell over a running Steam game: input"). Taking
+  Steam's virtual pads for the shell while it is in front (`EVIOCGRAB`) is untested.

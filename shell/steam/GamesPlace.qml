@@ -7,6 +7,8 @@ FocusScope {
 
     required property SteamLibrary library
     property bool onScreen: true
+    // The game that is running (frozen behind the shell), "" for none.
+    property string runningAppId
 
     // OK on a game. Whoever listens starts it (library.launch(appId)).
     signal launchRequested(string appId, string name)
@@ -16,6 +18,8 @@ FocusScope {
 
     FitGrid {
         id: grid
+
+        readonly property string runningAppId: place.runningAppId
 
         anchors.fill: parent
         anchors.margins: 32

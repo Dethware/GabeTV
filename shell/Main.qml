@@ -23,15 +23,16 @@ Window {
     property string page: "home"
     // When the shell stepped aside for Quick Access (ms timestamp, 0 = not pending).
     property double quickAccessHandoff: 0
-    // Where leaving YouTube goes back to: the page it was opened from, or Steam if Steam had
-    // the screen when the remote's YouTube key opened it.
+    // Where leaving YouTube goes back to: the page it was opened from, or Steam or the game if
+    // one of them had the screen when the remote's YouTube key opened it.
     property string youtubeReturnPage: "home"
     property bool youtubeReturnToSteam: false
+    property bool youtubeReturnToGame: false
     // The managed app that has the screen in place of the shell (YouTube, Jellyfin, a Switch
     // game in Eden, the visualizer), or null.
     property ManagedApp shownApp: null
-    // Steam is gone under a running game and the user went back to the game anyway.
-    property bool backToGame: false
+    // The screen was turned off over a running game: back to the game when it's on again.
+    property bool gameOnWake: false
     readonly property var apps: [youtube, jellyfin, eden, visualizer]
 
     // Show a managed app, starting it if needed and continuing it if leaving it paused it.
@@ -70,7 +71,8 @@ Window {
             return
         youtubeReturnPage = page
         // Coming from another app the shell wasn't on screen, but Steam didn't have it either.
-        youtubeReturnToSteam = baseLayer.available && !baseLayer.onScreen && shownApp === null
+        youtubeReturnToGame = baseLayer.gameRunning && !runningGame.frozen && shownApp === null
+        youtubeReturnToSteam = !youtubeReturnToGame && baseLayer.available && !baseLayer.onScreen && shownApp === null
         leaveApp()
         openApp(youtube)
     }
@@ -78,6 +80,10 @@ Window {
     // YouTube's own way back (Back on its account picker, its Exit): to where it was opened
     // from.
     function leaveYouTube() {
+        if (youtubeReturnToGame) {
+            returnToGame()
+            return
+        }
         leaveApp()
         showPage(youtubeReturnPage)
         if (youtubeReturnToSteam)
@@ -146,12 +152,21 @@ Window {
         // asks about Steam first.
         if (!steamWatch.running) {
             if (steamWatch.gone && baseLayer.gameRunning) {
-                if (String(baseLayer.game) === appId) {
-                    backToGame = true
-                    baseLayer.claim = false
-                } else {
+                if (String(baseLayer.game) === appId)
+                    returnToGame()
+                else
                     offerSteamRecovery()
-                }
+            }
+            return
+        }
+        // One game at a time: the running one's tile goes back to it, any other asks.
+        if (baseLayer.gameRunning) {
+            if (String(baseLayer.game) === appId) {
+                returnToGame()
+            } else {
+                const running = steamLibrary.name(String(baseLayer.game))
+                runningGameDialog.gameName = running.length > 0 ? running : qsTr("A game")
+                runningGameDialog.open()
             }
             return
         }
@@ -174,10 +189,26 @@ Window {
         }
     }
 
+    // The shell comes in front of a running game, which freezes: Steam would keep feeding it
+    // the controllers, so it would play along with every press made in the shell.
+    function stepInFrontOfGame() {
+        gameOnWake = false
+        if (baseLayer.gameRunning && !runningGame.frozen)
+            runningGame.freeze()
+    }
+
+    // Back to the running game: it runs again and gets the screen.
+    function returnToGame() {
+        gameOnWake = false
+        leaveApp()
+        runningGame.thaw()
+        baseLayer.showGame()
+    }
+
     // Steam's client is gone and a game still runs: the shell takes the screen and asks.
     function offerSteamRecovery() {
+        stepInFrontOfGame()
         idle.wake()
-        backToGame = false
         baseLayer.claim = true
         const name = steamLibrary.name(String(baseLayer.game))
         steamGoneDialog.message = name.length > 0 ? qsTr("%1 is still running, but without Steam.").arg(name)
@@ -186,25 +217,30 @@ Window {
     }
 
     function openPowerDialog() {
-        // Not over a running game for now.
-        if (baseLayer.gameRunning)
-            return
+        stepInFrontOfGame()
         idle.wake()
         baseLayer.claim = true
         powerDialog.open()
     }
 
     // Steam button / Quick Access → Steam gets the screen. Home → back to the shell.
-    // Power: short → screen off (again → on); held → power dialog.
+    // Power: short → screen off (again → on); held → power dialog. All of them also over a
+    // running game, which freezes while the shell is in front of it.
     BaseLayer {
         id: baseLayer
         window: root
-        overGame: steamWatch.gone && !root.backToGame
+        overGame: runningGame.frozen
         // The shell itself takes the screen for the screensaver, screen off and the power
         // dialog; the app gets it back afterwards.
         frontApp: root.shownApp !== null && root.shownApp.ready && idle.state === IdleController.Active
                   && !powerDialog.visible ? root.shownApp.appId : 0
-        onSteamMenuOpened: claim = false
+        // Over a frozen game, Steam's menu goes over the game, running again.
+        onSteamMenuOpened: {
+            if (runningGame.frozen)
+                root.returnToGame()
+            else
+                claim = false
+        }
         // Home: back to the shell, where it was left. Pressed there: to the Home place.
         onHomePressed: {
             if (steamWatch.gone && gameRunning) {
@@ -213,6 +249,7 @@ Window {
             }
             const alreadyHome = onScreen && root.page === "home" && !powerDialog.visible
                               && idle.state === IdleController.Active
+            root.stepInFrontOfGame()
             idle.wake()
             claim = true
             if (powerDialog.visible)
@@ -226,20 +263,18 @@ Window {
                 homePlace.forceActiveFocus()
             }
         }
-        // The remote's YouTube key: YouTube, from anywhere (not over a running game for now).
+        // The remote's YouTube key: YouTube, from anywhere.
         onYoutubePressed: {
-            if (gameRunning)
-                return
             idle.wake()
             if (powerDialog.visible)
                 powerDialog.close()
             root.openYouTube()
+            root.stepInFrontOfGame()
             claim = true
         }
-        // The remote's Netflix key: Jellyfin, from anywhere (not over a running game for now).
+        // The remote's Netflix key: Jellyfin, from anywhere.
         onNetflixPressed: {
-            if (gameRunning)
-                return
+            root.stepInFrontOfGame()
             idle.wake()
             if (powerDialog.visible)
                 powerDialog.close()
@@ -254,10 +289,15 @@ Window {
         }
         onMutePressed: systemVolume.toggleMute()
         onPowerPressed: {
-            if (powerDialog.visible)
+            if (powerDialog.visible) {
                 powerDialog.close()
-            else
-                idle.togglePower()
+                return
+            }
+            if (gameRunning && !runningGame.frozen && idle.state === IdleController.Active) {
+                root.stepInFrontOfGame()
+                root.gameOnWake = true
+            }
+            idle.togglePower()
         }
         onPowerHeld: root.openPowerDialog()
         onInputActivity: idle.activity()
@@ -291,6 +331,8 @@ Window {
         onStateChanged: {
             if (state !== IdleController.Active && root.shownApp !== null && !root.shownApp.background)
                 root.shownApp.pause()
+            if (state === IdleController.Active && root.gameOnWake)
+                root.returnToGame()
         }
     }
 
@@ -417,7 +459,9 @@ Window {
     // (seen once of three tries): re-open it once if that happens.
     SteamLog {
         onQuickAccessOpened: {
-            if (baseLayer.onScreen && !baseLayer.gameRunning) {
+            if (baseLayer.onScreen && runningGame.frozen) {
+                root.returnToGame()
+            } else if (baseLayer.onScreen && !baseLayer.gameRunning) {
                 root.quickAccessHandoff = Date.now()
                 baseLayer.claim = false
             }
@@ -439,7 +483,8 @@ Window {
         onActivity: idle.activity()
         // LB/RB: previous/next place, directly (only on the home screen, not over dialogs).
         onShoulderPressed: direction => {
-            if (root.page !== "home" || powerDialog.visible || gameDialog.visible || steamGoneDialog.visible)
+            if (root.page !== "home" || powerDialog.visible || gameDialog.visible || steamGoneDialog.visible
+                    || runningGameDialog.visible)
                 return
             topBar.step(direction)
             home.currentPlace.forceActiveFocus()
@@ -450,13 +495,20 @@ Window {
         id: steamLibrary
     }
 
+    // The running Steam game, frozen while the shell is in front of it.
+    RunningGame {
+        id: runningGame
+        appId: baseLayer.game
+        // Ended because Steam was gone: start Steam again.
+        onEnded: if (steamWatch.gone) steamWatch.restartSteam()
+    }
+
     // Steam's client gone for good: with a game still running, ask (the game can't be ended
     // and Steam restarted under it: Steam would hide it). Without one, just start Steam again.
     SteamWatch {
         id: steamWatch
         onGoneChanged: {
             if (!gone) {
-                root.backToGame = false
                 steamGoneDialog.close()
             } else if (baseLayer.gameRunning) {
                 root.offerSteamRecovery()
@@ -555,6 +607,7 @@ Window {
             anchors.bottom: parent.bottom
             visible: home.currentPlace === games
             library: steamLibrary
+            runningAppId: baseLayer.gameRunning ? String(baseLayer.game) : ""
             onLaunchRequested: (appId, name) => root.launchGame(appId, name)
             onScreen: baseLayer.onScreen || !baseLayer.available
 
@@ -697,11 +750,28 @@ Window {
 
         onChosen: index => {
             if (index === 0)
-                steamWatch.endGameAndRestart(baseLayer.game)
-            else {
-                root.backToGame = true
-                baseLayer.claim = false
-            }
+                runningGame.end()
+            else
+                root.returnToGame()
+        }
+        onClosed: root.showPage(root.page)
+    }
+
+    // A game's tile while another game runs.
+    ChoiceDialog {
+        id: runningGameDialog
+
+        property string gameName
+
+        anchors.fill: parent
+        message: qsTr("%1 is still running.").arg(gameName)
+        choices: [qsTr("Back to %1").arg(gameName), qsTr("End %1").arg(gameName), qsTr("Cancel")]
+
+        onChosen: index => {
+            if (index === 0)
+                root.returnToGame()
+            else if (index === 1)
+                runningGame.end()
         }
         onClosed: root.showPage(root.page)
     }

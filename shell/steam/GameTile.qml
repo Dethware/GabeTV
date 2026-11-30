@@ -7,6 +7,8 @@ Item {
     required property string name
     required property url cover
 
+    readonly property bool running: GridView.view.runningAppId === appId
+
     width: GridView.view.cellWidth
     height: GridView.view.cellHeight
 
@@ -42,6 +44,26 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             text: tile.name
+        }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: 24
+            width: runningLabel.implicitWidth + 32
+            height: runningLabel.implicitHeight + 16
+            radius: 8
+            visible: tile.running
+            color: "#e0101418"
+
+            Text {
+                id: runningLabel
+
+                anchors.centerIn: parent
+                color: "white"
+                font.pixelSize: 26
+                text: qsTr("Paused")
+            }
         }
     }
 }

@@ -17,6 +17,9 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   (YouTube: `../apps/webapp`), so they stay where you left them when the shell restarts.
   Opening one the first time takes a few seconds, during which the shell stays on screen.
 - **Games**: your installed Steam games. OK starts one; when it ends, you're back in the shell.
+  Home and the remote's other buttons work while you play: the game pauses (picture still,
+  no sound) while the TV is in front, and its tile, marked Paused, takes you back to it.
+  Leaving YouTube opened during a game goes back to the game too.
 - **Photos**: photos from an Immich server. "On this day" memories and your albums, in
   groups by the year of their newest photo with the newest album first. Moving up and down
   keeps to the column you chose, also across a short row; Left and Right carry on into the
@@ -222,12 +225,10 @@ Needs Docker on your computer and SSH access to the Steam Machine as `deck@gabec
 - With the screen black for music, changing the volume turns the picture back on.
 - After sleep from the machine's power button or Steam's power menu, the remote can't
   wake the machine; a controller or the power button can.
-- While a game is running, Home, the YouTube and Netflix buttons and the power dialog don't
-  bring up the shell. Use the controller's Steam button, or quit the game. If Steam itself stops
+- A paused game is truly paused: an online game loses its connection. If Steam itself stops
   while a game runs, the shell comes back by itself and asks whether to end the game and
-  start Steam again, or to go back to the game (to save it with a Joy-Con first). Without
-  Steam, the game no longer reads any controller, and only a controller's Home brings the
-  question back, not the remote's.
+  start Steam again, or to go back to the game (Home asks again). Without Steam, the game no
+  longer reads any controller.
 - Jellyfin: text can't be typed with the remote (search, sign-in), and its interface has one
   size, made for a 4K screen.
 - "On this day" stays empty: the TV account owns no photos.

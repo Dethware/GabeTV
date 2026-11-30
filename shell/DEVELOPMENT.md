@@ -62,7 +62,8 @@ program's resources.
 Tags the window `STEAM_GAME=2113929217` (`0x7E000001`) and puts that ID first in
 gamescope's root property `GAMESCOPECTRL_BASELAYER_APPID`. Steam rewrites that list when a
 game starts or exits and when Steam restarts; the shell re-claims it whenever only Steam's
-own entries (769, 413091) are left, never while a game's ID is in it (`gameRunning`). On exit
+own entries (769, 413091) are left; while a game's ID is in it (`gameRunning`, `game`), only
+when told to (`overGame`), and `showGame()` hands the screen back to the game. On exit
 it removes its ID again. `claim = false` steps aside for Steam. `onScreen` follows
 `GAMESCOPE_FOCUSED_APP`. Does nothing outside gamescope (`available`).
 
@@ -75,6 +76,23 @@ behind the shell. The shell steps aside when Steam opens its menu (Steam writes 
 `GAMESCOPE_BLUR_MODE`) or Quick Access (only visible in Steam's `logs/webhelper.txt`,
 followed by `session/SteamLog.*`). If Steam closes Quick Access right after the handoff, the
 shell re-opens it with Steam's Ctrl+2 shortcut (XTest).
+
+### Over a running game (`steam/RunningGame.*`, `Main.qml`)
+
+Home, the remote's YouTube and Netflix keys, Power (short: screen off; held: the power
+dialog) and Steam being gone all bring the shell in front of a running Steam game. The game
+is frozen first (`RunningGame.freeze()`, SIGSTOP to its processes, `overGame` follows
+`frozen`): Steam Input keeps feeding the controllers to the running game whatever is on
+screen, so a game left running would play along with every press made in the shell
+([log](../docs/gabecube-findings.md), "The shell over a running Steam game: input"). Frozen,
+it is silent and gets nothing. Back to it (`returnToGame()`): its tile in Games (marked
+Paused), leaving YouTube when YouTube was opened over it, turning the screen back on when
+Power turned it off over the game, or Steam's menu or Quick Access, which then go over the
+running game. Another game's tile asks to go back to the running one or end it. A game's
+processes are Steam's launcher for it (`AppId=<id>` in the command line), whatever has the
+ID in `SteamAppId`/`SteamGameId`, and everything below those. Ending one: SIGTERM (and
+SIGCONT, in case it is frozen), then SIGKILL after 5 s. No game stays frozen behind a shell
+that quits or restarts: the shell thaws it on the way out and whenever it finds a game.
 
 ### When Steam is gone (`session/SteamWatch.*`, `Main.qml`)
 
@@ -90,19 +108,18 @@ are only launched while a client is `running`: `steam steam://rungameid/…` wit
 starts a second Steam, in desktop mode and inside the shell's own unit. Over a game whose
 Steam is gone, that game's tile goes back to it and any other tile asks.
 
-Gone with a game running: `BaseLayer.overGame` puts the shell first although a game's ID
-(`game`) is in the list, and a dialog offers to end the game and start Steam again, or to go
-back to it (Home asks again). The game is ended before Steam restarts: a restarted Steam
-drops the game from the list, which leaves it running where nothing shows it. Its processes
-are Steam's launcher for it (`AppId=<id>` in the command line), whatever has the ID in
-`SteamAppId`/`SteamGameId`, and everything below those: SIGTERM, then SIGKILL after 5 s.
-Steam is restarted with systemd's `RestartUnit` on `steam-launcher.service`. Gone without a
+Gone with a game running: the shell comes in front of the game as above, and a dialog
+offers to end the game and start Steam again, or to go back to it (Home asks again). The
+game is ended before Steam restarts: a restarted Steam drops the game from the list, which
+leaves it running where nothing shows it. Steam is restarted with systemd's `RestartUnit` on `steam-launcher.service`. Gone without a
 game: Steam is restarted without asking.
 
 ### Global keys (`session/BaseLayer.*`, `../system/`)
 
 Home (`XF86HomePage`), Power, YouTube, Netflix and Mute (`XF86AudioMute`) are passive grabs on the root window, so they
-arrive whichever window has focus (Steam's screens included). Several remote keys send evdev
+arrive whichever window has focus (Steam's screens included). Steam's games run on
+gamescope's other Xwayland display (`:1`), where the keys go while a game has the focus, so
+they are grabbed there too, over a connection of their own. Several remote keys send evdev
 codes above 247, which X11 can't carry; `../system/etc/udev/hwdb.d/90-chromecast-remote.hwdb`
 remaps them (OK → `enter`, YouTube → `prog1` = `XF86Launch1`, Netflix → `prog2` =
 `XF86Launch2`, Power → `sleep` =
@@ -535,6 +552,9 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
 
 ## Next
 
+- One way to show that something is loaded or paused: the Home tiles of loaded apps (Ring
+  Fit's included) have a dot, the running Steam game's tile a "Paused" label, and the
+  tile menus differ too (Close and Force close on Home, a dialog in Games).
 - Settings: the rows with a choice (`SettingRow`) change their value with Left and Right as
   soon as they have the focus, and values get changed by accident on the way through (the
   idle times, more than once). Make them work like a combo box: the row only shows its
@@ -586,4 +606,3 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   already knows, or repeating the press until the focus stops moving), how quick counts
   as quick, and whether the shell's own grids and places get it too. For YouTube it lives
   in the web app (`../apps/webapp`).
-- Home, the YouTube and Netflix keys and the power dialog over a running game.

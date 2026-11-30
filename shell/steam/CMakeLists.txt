@@ -10,6 +10,8 @@ qt_add_qml_module(tvshell_steam
     SOURCES
         SteamLibrary.cpp
         SteamLibrary.h
+        RunningGame.cpp
+        RunningGame.h
     DEPENDENCIES
         TARGET tvshell_common
 )

@@ -1,6 +1,7 @@
 #include "BaseLayer.h"
 
 #include <QDBusConnection>
+#include <QDir>
 #include <QGuiApplication>
 #include <QLoggingCategory>
 
@@ -28,6 +29,15 @@ XcbReply<T> reply(T *raw)
     return XcbReply<T>(raw, &std::free);
 }
 
+// The remote's keys as the shell grabs them (see ../system/ for the remapping).
+constexpr xcb_keysym_t XF86HomePage = 0x1008FF18;
+constexpr xcb_keysym_t XF86Sleep = 0x1008FF2F;
+constexpr xcb_keysym_t XF86Launch1 = 0x1008FF41;
+constexpr xcb_keysym_t XF86Launch2 = 0x1008FF42;
+constexpr xcb_keysym_t XF86AudioMute = 0x1008FF12;
+
+xcb_keycode_t keycodeOn(xcb_connection_t *connection, xcb_keysym_t keysym);
+
 QString toString(const QList<quint32> &ids)
 {
     QStringList parts;
@@ -48,6 +58,9 @@ BaseLayer::BaseLayer(QObject *parent)
         qCInfo(lcBaseLayer) << "Power held";
         emit powerHeld();
     });
+    m_gameDisplayRetry.setSingleShot(true);
+    m_gameDisplayRetry.setInterval(10000);
+    connect(&m_gameDisplayRetry, &QTimer::timeout, this, &BaseLayer::connectGameDisplays);
     m_powerReleaseTimer.setSingleShot(true);
     m_powerReleaseTimer.setInterval(PowerReleaseSettleMs);
     connect(&m_powerReleaseTimer, &QTimer::timeout, this, [this] {
@@ -153,10 +166,78 @@ void BaseLayer::connectToX11()
 
 xcb_keycode_t BaseLayer::keycodeFor(xcb_keysym_t keysym) const
 {
-    const xcb_setup_t *setup = xcb_get_setup(m_connection);
+    return keycodeOn(m_connection, keysym);
+}
+
+void BaseLayer::connectGameDisplays()
+{
+    m_gameDisplays.clear();
+    const QString shellDisplay = QString::fromLocal8Bit(qgetenv("DISPLAY")).section(u'.', 0, 0);
+    const QStringList sockets = QDir(QStringLiteral("/tmp/.X11-unix")).entryList({QStringLiteral("X*")}, QDir::System);
+    for (const QString &socket : sockets) {
+        const QString name = u':' + socket.mid(1);
+        if (name == shellDisplay)
+            continue;
+        auto display = std::make_unique<GameDisplay>();
+        display->name = name;
+        display->connection = xcb_connect(name.toLatin1().constData(), nullptr);
+        if (xcb_connection_has_error(display->connection))
+            continue;
+        display->root = xcb_setup_roots_iterator(xcb_get_setup(display->connection)).data->root;
+        for (auto [keysym, ours] : std::initializer_list<std::pair<xcb_keysym_t, xcb_keycode_t>>{
+                 {XF86HomePage, m_homeKeycode}, {XF86Sleep, m_sleepKeycode}, {XF86Launch1, m_youtubeKeycode},
+                 {XF86Launch2, m_netflixKeycode}, {XF86AudioMute, m_muteKeycode}}) {
+            const xcb_keycode_t theirs = keycodeOn(display->connection, keysym);
+            if (!ours || !theirs)
+                continue;
+            auto error = reply(xcb_request_check(
+                display->connection, xcb_grab_key_checked(display->connection, 0, display->root, XCB_MOD_MASK_ANY,
+                                                          theirs, XCB_GRAB_MODE_ASYNC, XCB_GRAB_MODE_ASYNC)));
+            if (!error)
+                display->keys.insert(theirs, ours);
+        }
+        xcb_flush(display->connection);
+        const size_t index = m_gameDisplays.size();
+        display->notifier = std::make_unique<QSocketNotifier>(xcb_get_file_descriptor(display->connection),
+                                                              QSocketNotifier::Read);
+        connect(display->notifier.get(), &QSocketNotifier::activated, this, [this, index] { readGameDisplay(index); });
+        qCInfo(lcBaseLayer) << "grabbed" << display->keys.size() << "global keys on game display" << name;
+        m_gameDisplays.push_back(std::move(display));
+    }
+    if (m_gameDisplays.empty())
+        m_gameDisplayRetry.start();
+}
+
+void BaseLayer::readGameDisplay(size_t index)
+{
+    GameDisplay &display = *m_gameDisplays.at(index);
+    while (xcb_generic_event_t *event = xcb_poll_for_event(display.connection)) {
+        const uint8_t type = event->response_type & ~0x80;
+        if (type == XCB_KEY_PRESS || type == XCB_KEY_RELEASE) {
+            auto *key = reinterpret_cast<xcb_key_press_event_t *>(event);
+            const xcb_keycode_t ours = display.keys.value(key->detail);
+            if (ours) {
+                qCDebug(lcBaseLayer) << "key on game display" << display.name << key->detail << "->" << ours;
+                handleRootKey(type, ours);
+            }
+        }
+        std::free(event);
+    }
+    if (xcb_connection_has_error(display.connection)) {
+        qCWarning(lcBaseLayer) << "lost game display" << display.name;
+        display.notifier->setEnabled(false);
+        QMetaObject::invokeMethod(this, &BaseLayer::connectGameDisplays, Qt::QueuedConnection);
+    }
+}
+
+namespace {
+
+xcb_keycode_t keycodeOn(xcb_connection_t *connection, xcb_keysym_t keysym)
+{
+    const xcb_setup_t *setup = xcb_get_setup(connection);
     const int count = setup->max_keycode - setup->min_keycode + 1;
     auto mapping = reply(xcb_get_keyboard_mapping_reply(
-        m_connection, xcb_get_keyboard_mapping(m_connection, setup->min_keycode, count), nullptr));
+        connection, xcb_get_keyboard_mapping(connection, setup->min_keycode, count), nullptr));
     if (!mapping)
         return 0;
     const xcb_keysym_t *keysyms = xcb_get_keyboard_mapping_keysyms(mapping.get());
@@ -167,6 +248,8 @@ xcb_keycode_t BaseLayer::keycodeFor(xcb_keysym_t keysym) const
     }
     return 0;
 }
+
+} // namespace
 
 void BaseLayer::toggleQuickAccess()
 {
@@ -188,16 +271,12 @@ void BaseLayer::toggleQuickAccess()
 
 void BaseLayer::grabKeys()
 {
-    constexpr xcb_keysym_t XF86HomePage = 0x1008FF18;
-    constexpr xcb_keysym_t XF86Sleep = 0x1008FF2F;
     m_homeKeycode = grabKey(XF86HomePage, "Home");
     m_sleepKeycode = grabKey(XF86Sleep, "Sleep");
-    constexpr xcb_keysym_t XF86Launch1 = 0x1008FF41;
     m_youtubeKeycode = grabKey(XF86Launch1, "YouTube");
-    constexpr xcb_keysym_t XF86Launch2 = 0x1008FF42;
     m_netflixKeycode = grabKey(XF86Launch2, "Netflix");
-    constexpr xcb_keysym_t XF86AudioMute = 0x1008FF12;
     m_muteKeycode = grabKey(XF86AudioMute, "Mute");
+    connectGameDisplays();
 }
 
 void BaseLayer::prepareForSleep(bool start)
@@ -333,45 +412,7 @@ bool BaseLayer::nativeEventFilter(const QByteArray &eventType, void *message, qi
             return false;
         qCDebug(lcBaseLayer) << (type == XCB_KEY_PRESS ? "root key press" : "root key release") << key->detail
                              << "time" << key->time << "state" << key->state;
-        if (key->detail == m_homeKeycode) {
-            if (type == XCB_KEY_PRESS) {
-                qCInfo(lcBaseLayer) << "Home pressed (global grab)";
-                emit homePressed();
-            }
-            return true;
-        }
-        if (key->detail == m_youtubeKeycode) {
-            if (type == XCB_KEY_PRESS) {
-                qCInfo(lcBaseLayer) << "YouTube pressed (global grab)";
-                emit youtubePressed();
-            }
-            return true;
-        }
-        if (key->detail == m_netflixKeycode) {
-            if (type == XCB_KEY_PRESS) {
-                qCInfo(lcBaseLayer) << "Netflix pressed (global grab)";
-                emit netflixPressed();
-            }
-            return true;
-        }
-        if (key->detail == m_muteKeycode) {
-            if (type == XCB_KEY_PRESS)
-                emit mutePressed();
-            return true;
-        }
-        if (key->detail == m_sleepKeycode) {
-            if (type == XCB_KEY_PRESS) {
-                if (m_powerReleaseTimer.isActive()) {
-                    m_powerReleaseTimer.stop(); // auto-repeat: still held
-                } else if (!m_powerDown) {
-                    m_powerDown = true;
-                    m_powerHoldTimer.start();
-                }
-            } else {
-                m_powerReleaseTimer.start();
-            }
-            return true;
-        }
+        return handleRootKey(type, key->detail);
     }
     if (type != XCB_PROPERTY_NOTIFY)
         return false;
@@ -392,9 +433,55 @@ bool BaseLayer::nativeEventFilter(const QByteArray &eventType, void *message, qi
     } else if (notify->atom == m_blurMode && m_sinceSteamStart.isValid()
                && m_sinceSteamStart.elapsed() < SteamRestartWindowMs) {
         qCInfo(lcBaseLayer) << "ignoring Steam's blur write while Steam is starting";
-    } else if (notify->atom == m_blurMode && (m_onScreen || m_frontAppOnScreen) && !gameRunning()) {
+    } else if (notify->atom == m_blurMode && (m_onScreen || m_frontAppOnScreen) && (!gameRunning() || m_overGame)) {
         qCInfo(lcBaseLayer) << "Steam opened its menu";
         emit steamMenuOpened();
+    }
+    return false;
+}
+
+// One of the global keys, pressed or released on the shell's display or a game display
+// (keycode in the shell display's terms).
+bool BaseLayer::handleRootKey(uint8_t type, xcb_keycode_t keycode)
+{
+    if (keycode == m_homeKeycode) {
+        if (type == XCB_KEY_PRESS) {
+            qCInfo(lcBaseLayer) << "Home pressed (global grab)";
+            emit homePressed();
+        }
+        return true;
+    }
+    if (keycode == m_youtubeKeycode) {
+        if (type == XCB_KEY_PRESS) {
+            qCInfo(lcBaseLayer) << "YouTube pressed (global grab)";
+            emit youtubePressed();
+        }
+        return true;
+    }
+    if (keycode == m_netflixKeycode) {
+        if (type == XCB_KEY_PRESS) {
+            qCInfo(lcBaseLayer) << "Netflix pressed (global grab)";
+            emit netflixPressed();
+        }
+        return true;
+    }
+    if (keycode == m_muteKeycode) {
+        if (type == XCB_KEY_PRESS)
+            emit mutePressed();
+        return true;
+    }
+    if (keycode == m_sleepKeycode) {
+        if (type == XCB_KEY_PRESS) {
+            if (m_powerReleaseTimer.isActive()) {
+                m_powerReleaseTimer.stop(); // auto-repeat: still held
+            } else if (!m_powerDown) {
+                m_powerDown = true;
+                m_powerHoldTimer.start();
+            }
+        } else {
+            m_powerReleaseTimer.start();
+        }
+        return true;
     }
     return false;
 }

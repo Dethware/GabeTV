@@ -23,7 +23,6 @@ class SteamWatch : public QObject
 
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(bool gone READ gone NOTIFY goneChanged)
-    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
     explicit SteamWatch(QObject *parent = nullptr);
@@ -33,19 +32,13 @@ public:
     // as a child of the shell and outside Gaming Mode.
     bool running() const { return m_pidFd >= 0; }
     bool gone() const { return m_gone; }
-    // Ending a game or restarting Steam is under way.
-    bool busy() const { return m_busy; }
 
-    // Ends the game with this app ID (every process Steam launched for it), then starts Steam
-    // again. Asked to go, then made to, after a few seconds.
-    Q_INVOKABLE void endGameAndRestart(quint32 appId);
     // Restarts Steam's unit (steam-launcher.service).
     Q_INVOKABLE void restartSteam();
 
 signals:
     void runningChanged();
     void goneChanged();
-    void busyChanged();
 
 private:
     void look();
@@ -53,9 +46,6 @@ private:
     void stopWatching();
     void clientExited();
     void setGone(bool gone);
-    void setBusy(bool busy);
-    void signalGame(int signal);
-    QList<int> gameProcesses() const;
     int readPidFile() const;
 
     QString m_pidFile;
@@ -63,13 +53,8 @@ private:
     int m_pidFd = -1;
     std::unique_ptr<QSocketNotifier> m_notifier;
     bool m_gone = false;
-    bool m_busy = false;
-    quint32 m_endingGame = 0;
-    int m_endChecks = 0;
     // Looks for a live client while there is none to watch.
     QTimer m_poll;
     // How long the client may be missing before it counts as gone.
     QTimer m_grace;
-    // From asking the game to end to making it.
-    QTimer m_endGrace;
 };

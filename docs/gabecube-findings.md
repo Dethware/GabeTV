@@ -4586,6 +4586,39 @@ ending the game, rather than ending it by itself. Tested with The Witness (21097
   *Inferred:* the desktop-mode Steam, or ending it, left the file like that. Stopped
   `orca.service` from SSH; the setup itself is the user's to go through.
 
+## The shell over a running Steam game: input (2026-11-30)
+
+For Home over games. The Witness (210970) running; the shell put in front of it by hand
+(`GAMESCOPECTRL_BASELAYER_APPID` 2113929217 first, `GAMESCOPE_FOCUSED_APP` followed):
+
+- The Steam Controller still drove the game: it kept getting the stick and the buttons
+  while the shell was in front. The shell's log has the same presses (Steam's virtual pad
+  reads the same for both), but the user saw no reaction in the shell. Steam Input decides
+  by its own idea of what runs, not by gamescope's focus.
+- The remote's Home over the game: a passive grab on the root window of `:1` (the game's
+  Xwayland) got every press and release (keycode 180, as on `:0`). Without it, nothing has
+  the key there.
+- The Joy-Cons' Home reached the shell over D-Bus as always ("Home on a Joy-Con"); the
+  shell does nothing with it over a game, as designed so far.
+- Freezing the game instead: SIGSTOP to its 18 processes (found as `SteamWatch` finds
+  them), then the shell in front. The shell took the controller (opened an album, started
+  YouTube and the visualizer, which couldn't come in front: the shell doesn't claim the
+  screen over a game). After SIGCONT and the game back in front, nothing of those presses
+  showed in the game.
+- Afterwards the Pro Controller didn't move The Witness; the Steam Controller and the
+  remote's arrows did. Steam still turned the Pro Controller's presses into its second
+  virtual pad ("X-Box 360 pad 1", read from SSH); the Steam Controller is pad 0, and the
+  game has both open (`winedevice.exe`). *Inferred:* The Witness only follows the first
+  pad. But the user had moved it with the Pro Controller earlier on: whether the freeze
+  had a part isn't settled. The user's take: the game follows only the gamepad that
+  connected first.
+- Built that way (decided with the user: all of the shell's keys over games, the game
+  frozen while the shell is in front): the remote's keys grabbed on `:1` too, the game
+  frozen on Home, YouTube, Netflix, Power and the power dialog. Tried with The Witness:
+  Home, YouTube over the game and back, Power off and on, Steam's menu over the frozen game
+  (it runs again under the menu); each freeze and thaw reached all 18 processes. Owning all
+  input instead, so a game could keep running behind the shell, is left for later.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
