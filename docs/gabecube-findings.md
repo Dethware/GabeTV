@@ -4299,6 +4299,225 @@ Not checked: whether the user was pressing keys in YouTube in the minute before 
 screensaver. If they were, the input counter didn't count keys that went to the web app,
 which is its own problem.
 
+## Steam in a nested gamescope (2026-11-30)
+
+The question: could the shell own the screen outright, with Steam as one app inside it?
+Every fight so far has had the same root: one gamescope, with Steam owning its base layer
+list. Steam's menu hangs while a window Steam didn't start is among gamescope's apps;
+Steam rewrites the base layer on its restarts and on game starts and ends; and its own
+screens come up over ours (log, "Steam unstable"). The idea tested here: the outer
+gamescope (the session's, which drives the TV) takes its orders from the shell, and Steam
+runs in a gamescope of its own, nested as one window. Tried by hand, nothing installed.
+
+How:
+
+- A nested gamescope with `vkcube` first (`gamescope --backend sdl -W 1920 -H 1080 --
+  vkcube`, `DISPLAY=:0`, `SDL_VIDEODRIVER=x11`, as a `systemd-run --user` unit). Its
+  window on `:0` (class `gamescope`) tagged `STEAM_GAME=424242` and put first in
+  `GAMESCOPECTRL_BASELAYER_APPID`: shown and focused at once, like the shell's apps. The
+  shell took 424242 for a running game and left the screen to it.
+- Steam: the session's held back with `systemctl --user mask --runtime
+  steam-launcher.service` and a stop (the target's `Upholds=` can't restart a masked
+  unit; a reboot undoes the mask). Then `gamescope --backend sdl -e --xwayland-count 2
+  -W 3840 -H 2160 -w 3840 -h 2160 -- /usr/lib/steamos/steam-launcher`, with the session
+  environment (`$XDG_RUNTIME_DIR/gamescope-environment`) minus what belongs to the outer
+  gamescope or the session's service:
+  - `ENABLE_GAMESCOPE_WSI=1` must go: with it the nested gamescope put the WSI layer on
+    its own window, failed in `CreateSwapchainKHR` and waited on a zenity error dialog
+    that nothing showed (on `:0`, untagged). Its children get the layer from it anyway.
+  - `GAMESCOPE_LIMITER_FILE`, `GAMESCOPE_STATS`, `GAMESCOPE_MODE_SAVE_FILE`,
+    `GAMESCOPE_PATCHED_EDID_FILE`, `GAMESCOPE_WAYLAND_DISPLAY`,
+    `GAMESCOPE_DISPLAY_DISABLED`: the outer gamescope's. Steam would otherwise set the
+    frame limit of the real screen.
+  - `NOTIFY_SOCKET`, `INVOCATION_ID`, `MANAGERPID*`, `JOURNAL_STREAM`,
+    `SYSTEMD_EXEC_PID`, `MEMORY_PRESSURE_*`: the session service's.
+- The window title becomes "Steam Big Picture Mode"; it is tagged and shown as above.
+
+The user's first look:
+
+- Steam's interface there, working with the Steam Controller and the remote.
+- Steam's menu opened repeatedly without a lock-up. In the same-window setup it hung in
+  6 of 11 openings (log, "Steam unstable").
+- A game ran; Steam popped up controller connect/disconnect notices. Steam's
+  `logs/controller.txt`: the dongle reported the Steam Controller disconnecting and back
+  every 2–4 s, in one burst around 14:52 (the game starting), none after it; about one
+  an hour on other days. Not tied to the nesting so far. No input felt lost.
+- The performance overlay didn't show. In the session `gamescope-mangoapp.service`
+  (outer) draws it, reading `MANGOHUD_CONFIGFILE`, which Steam writes; the nested Steam
+  had no such path. Frame data reaches mangoapp from gamescope, so the outer one would
+  only see the outer screen's frames. Done instead: the nested gamescope with
+  `--mangoapp` (it starts its own), `MANGOHUD_CONFIGFILE` pointing to a file of the
+  nested one, and the outer `gamescope-mangoapp.service` stopped during the test. Steam
+  then wrote `preset=4` to it.
+- It showed, but blinked: mangoapp aborted about every half second ("Permission denied:
+  '/proc/<pid>/fdinfo'", an uncaught `ghc::filesystem::filesystem_error`), and the nested
+  gamescope's reaper restarted it, 57 times a minute. The pid was the nested gamescope's
+  own. `/usr/bin/gamescope` has `cap_sys_nice=eip`, and a process started from a file with
+  capabilities isn't dumpable, so its `/proc` entries are closed even to its own user.
+  Started by a gamescope with `--mangoapp`, mangoapp reads that gamescope's `fdinfo`; the
+  session's mangoapp (started by systemd) evidently doesn't. A copy of the binary under
+  `/home` has no capability: run from there, mangoapp stayed up (one process, no
+  restarts) and the overlay was steady on the TV (the user). That nested gamescope can't
+  raise its own priority.
+- Home does nothing in this setup: the shell doesn't take the screen from a running game.
+  A real design would give the shell the nested Steam as an app.
+- Input latency and smoothness: no reference; a benchmark (Cyberpunk 2077) in both setups
+  is next.
+
+Benchmark, normal setup (after the update to 3.10.1, 4K120, VRR off): Cyberpunk 2077 2.5,
+built-in benchmark, 3840×2160 render, custom preset with high textures, no ray tracing, no
+frame generation. Results and frame times in
+[`docs/benchmarks/2026-11-30-cyberpunk/`](benchmarks/2026-11-30-cyberpunk/).
+
+| Run | VRR | Window | Average | Min | Max | Frame times |
+|---|---|---|---|---|---|---|
+| `normal-novrr` (16:05) | off | borderless | 34.81 | 29.92 | 40.14 | 25.0 or 33.3 ms only |
+| `normal-vrr` (16:35) | on | fullscreen | 35.47 | 32.30 | 39.58 | spread 24–33 ms |
+| `nested-vrr` (16:43) | on | fullscreen | 31.46 | 28.62 | 35.30 | spread 27–38 ms |
+| `nested-vrr-nooverlay` (16:52) | on | fullscreen | 35.08 | 31.96 | 38.94 | spread 24–35 ms |
+| `nested-vrr-nodcc` (16:58) | on | fullscreen | 34.88 | 31.77 | 38.78 | sd 1.7 ms |
+| `nested-vrr-r480` (17:04) | on | fullscreen | 34.76 | 31.84 | 38.61 | sd 1.7 ms |
+| `normal-vrr-2` (17:10) | on | fullscreen | 35.34 | 32.14 | 39.24 | sd 1.7 ms |
+| `nested-vrr-r480-immediate` (17:18) | on | fullscreen | 34.71 | 31.65 | 38.47 | spread |
+| `nested-tvvrroff-1` (17:23) | off (TV) | fullscreen | 34.85 | 29.93 | 40.15 | 25.0 or 33.3 ms only |
+| `nested-tvvrroff-2` (17:28) | off (TV) | fullscreen | 33.76 | 29.92 | 40.14 | 25.0 or 33.3 ms only |
+
+All FSR 4 on Auto. Nested: Steam in a nested gamescope 3.17 (the 3.10 one, a copy without
+the capability), `-w/-h/-W/-H` 3840×2160, `-r 120` (without it the nested gamescope paces
+at 60 Hz, a 16.67 ms refresh cycle in the `vkcube` test), `--mangoapp`; VRR on in the outer
+gamescope (`GAMESCOPE_VRR_FEEDBACK` 1).
+
+Nested is about 11 % slower (31.46 against 35.47 average). The overlay showed the nested
+gamescope, not the game: "GAMESCOPE 236 FPS" with frame times of 5.8–11.7 ms
+(`nested-vrr/results.jpg`). So the nested gamescope composed its 4K picture about 236
+times a second, twice the screen's 120 Hz, while the game delivered about 31; that GPU
+work is the likely cost. The user also saw artifacts over the top part of the screen
+during the run. *Inferred:* tearing, the nested gamescope's frames reaching the outer one
+out of step. Its own window goes through the outer Xwayland as a plain X11 Vulkan
+swapchain, since `ENABLE_GAMESCOPE_WSI` had to be off for it (see above).
+
+The user corrected that: not tearing but random noise scattered over the top part, the
+same as they get on their own desktop after some minutes of Wayland. Next run
+(`nested-vrr-nooverlay`, 16:52): no `--mangoapp`, and `vk_xwayland_wait_ready=false` kept
+from the nested gamescope itself (only Steam and its games get it, through `env` in front
+of the launcher). Average 35.08, min 31.96, max 38.94, frame times spread 24–35 ms: within
+about 1 % of the normal setup. So the 11 % was the overlay, which made the nested gamescope
+compose 4K again for every update, not the nesting. gamescope has no option that caps a
+nested instance's own composing (`-r` and `--framerate-limit` pace the client).
+
+The noise stayed, and gamescope's screenshot of the same moment is clean. The screenshot
+is composed by reading the buffers with the GPU, while the screen may get the nested
+picture by direct scanout. *Inferred:* the display engine misreads the nested buffer's
+compression (DCC); the GPU reads it right. Next test: `RADV_DEBUG=nodcc` for the nested
+gamescope only (`env -u RADV_DEBUG` in front of the launcher).
+
+With it (`nested-vrr-nodcc`, 16:58): the noise was gone (the user). Average 34.88, min
+31.77, max 38.78. Instead, a subtle flicker of the whole screen. The game's own pacing is
+the same in all three VRR runs (mean frame time 28.2 / 28.5 / 28.7 ms, standard deviation
+1.7 ms, mean change from one frame to the next 0.5–0.6 ms), so the flicker comes after the
+game. *Inferred:* the nested gamescope passes frames on at its own 120 Hz ticks (`-r 120`),
+so with VRR the TV gets intervals of 25.0 or 33.3 ms jumping between the two instead of
+the game's own 26–31 ms, and an OLED's brightness shifts with the VRR interval. The user didn't notice flicker in
+the normal VRR run, but wasn't looking for it.
+
+With `-r 480` (`nested-vrr-r480`, 17:04; the nested gamescope composes only when a new
+frame comes, so a faster tick costs nothing): average 34.76, min 31.84, max 38.61, mean
+frame time 28.8 ms, sd 1.7 ms. Less flicker: none seen during the run, still some on the
+dark, nearly still screens (the black screen before the benchmark, the results screen).
+That is what LG OLEDs are known for under VRR when a dark picture's refresh interval keeps
+changing; the normal setup is to be looked at on the same two screens.
+
+Back in the normal setup (`normal-vrr-2`, 17:10; Steam unmasked and started,
+`gamescope-mangoapp.service` started again; VRR stayed on): average 35.34, min 32.14, max
+39.24, mean frame time 28.3 ms, sd 1.7 ms. The same flicker on the same two screens ("one
+frame out of many just brighter", the user): it is VRR on this TV, not the nesting. The
+user found it slightly less with the nested `-r 480` setup than in the normal one.
+
+Then nested again with `--immediate-flips` added (`-r 480`, `nodcc`, no overlay):
+`nested-vrr-r480-immediate` (17:18) 34.71 / 31.65 / 38.47, frame times spread; the flicker
+was still there, so `--immediate-flips` doesn't help with it. The user
+then turned VRR off on the TV's side: the TV dropped off HDMI and came back (gamescope:
+"cannot find any connected connector", then HDMI-A-1 again at 4K120), and
+`GAMESCOPE_VRR_FEEDBACK` read 0 while `GAMESCOPE_VRR_ENABLED` stayed 1. Runs
+`nested-tvvrroff-1` (17:23) 34.85 / 29.93 / 40.15 and `nested-tvvrroff-2` (17:28) 33.76 /
+29.92 / 40.14, every frame 25.0 or 33.3 ms again. No flicker with VRR off (the user). So
+the flicker is VRR on this TV; without VRR the average is about the same, but the game
+alternates between 40 and 30 FPS.
+
+With VRR on again (on the TV and `GAMESCOPE_VRR_ENABLED` 1), the user looked at the shell
+and YouTube: the whole interface flickers. Decided: VRR is unusable with this TV, and stays
+off. Set off on the machine's side (`GAMESCOPE_VRR_ENABLED` 0); Steam offers no switch, so
+nothing else turns it on.
+
+Where the nesting stands after this:
+
+- Steam's menu didn't hang in it (in the same-window setup it hung in 6 of 11 openings).
+- It costs about 1 % (35.08 / 34.88 / 34.76 nested against 35.47 / 35.34 normal), as long
+  as the nested gamescope only composes when the game delivers a frame. The overlay drawn
+  inside it made it compose 4K at every update and cost 11 %.
+- It needs, for the nested gamescope itself: no `ENABLE_GAMESCOPE_WSI` (it fails on its
+  own window); no `vk_xwayland_wait_ready=false`; `RADV_DEBUG=nodcc` (or the screen shows
+  noise); `-r 480` rather than the screen's 120, so frames pass at the game's own pace
+  under VRR; and, for its `--mangoapp`, a binary without `cap_sys_nice`. Steam and the
+  games inside get the session's environment as before. The outer gamescope's own pieces
+  (frame limiter file, stats pipe, saved modes, VRR) are ours to drive; the nested Steam
+  can't reach them.
+- Not looked at: HDR through the nesting, input latency, Steam's own settings that act on
+  the outer screen (resolution, refresh, VRR), and the shell giving the nested Steam the
+  screen as an app (Home did nothing while it ran).
+
+An earlier run (16:02, FSR 2) was interrupted by the Steam Controller dropping out
+(`controller.txt`: disconnected at 16:04:06, back at 16:04:08) and is left out. That was
+in the normal setup, so the dongle's dropouts are not the nesting's doing.
+
+Every frame took 25.0 or 33.3 ms (±0.1): 3 or 4 refreshes at 120 Hz. With VRR off,
+gamescope shows each frame on the next refresh, so the game runs at 40 or 30 FPS and the
+average falls between them; the GPU's own pace is hidden. A comparison needs VRR on.
+
+VRR on 3.10.1: Steam showed no VRR switch anywhere (Settings, Quick Access, after Steam
+restarts and the TV's settings changed), although the connector has `vrr_capable` 1, the
+root has `GAMESCOPE_VRR_CAPABLE` 1, and `STEAM_GAMESCOPE_VRR_SUPPORTED=1` is in the
+session's environment. `gamescopectl adaptive_sync 1` did nothing visible. Setting the
+root property by hand did: `xprop -root -f GAMESCOPE_VRR_ENABLED 32c -set
+GAMESCOPE_VRR_ENABLED 1`, after which `GAMESCOPE_VRR_FEEDBACK` read 1. Steam may write
+the property again (a restart, its settings). Also seen: `GAMESCOPE_FPS_LIMIT` 60 on the
+root while the mode was 4K120.
+
+Why 4K60 and not 120: gamescope's `ValidRefreshRates` was 60, and its mode list
+(`~/.config/gamescope/edid.bin.modes`) stops at 4K60, 2560×1440@120 and 1080p120. The
+TV's EDID (`edid-decode /sys/class/drm/card0-HDMI-A-1/edid`) does announce VIC 118
+(3840×2160@120) and 117 (@100), VRR 40–120 Hz, FRL up to 12 Gbps on 4 lanes and DSC 1.2a,
+but no 4:2:0 capability for those modes, and a maximum TMDS rate of 600 MHz. 4K120 needs
+1188 MHz, so FRL, which SteamOS 3.9.5 doesn't drive on this machine (the kernel log only
+has "DP-HDMI FRL PCON supported"). Valve added HDMI 2.1 FRL, VRR and ALLM for AMD in
+SteamOS 3.10, on the Preview channel so far
+(https://www.digitalcitizen.life/steamos-3-10-0-preview-adds-hdmi-2-1-support-linux-kernel-7-3-and-major-graphics-improvements/).
+The "4K30" of the earlier note was before "HDMI Ultra HD Deep Colour" was on: the EDID
+now goes to 4K60 with TMDS. Decided: the user switches gabecube to the Preview channel
+in Steam's settings; the benchmark of both setups runs after it, at 4K120.
+
+## Steam crashed under a running game (2026-11-30)
+
+After the benchmarks, with Cyberpunk on its results screen in the normal setup, the Steam
+Controller disconnected (the user), and nothing took input any more. Steam's client had
+crashed at 17:48:25: `systemd-coredump`, "Process 29045 (steam) dumped core", in a thread
+inside `steamclient.so`, then two asserts "stalled cross-thread pipe" at 17:48:34. Steam's
+`logs/controller.txt` has nothing after 17:44:49. The game kept running and kept the
+screen (`GAMESCOPE_FOCUSED_APP` 1091500), and `steam-launcher.service` still read active,
+because its wrapper (`steam`, in `do_wait`) waits on the launched game. Nothing restarts
+Steam in that state. Without Steam, the Steam Controller has no gamepad (Steam Input is
+Steam), and the shell doesn't take the screen from a running game, so Home on a Joy-Con
+(17:55, twice) did nothing.
+
+Recovered from SSH: `systemctl --user restart steam-launcher.service`. Steam came back,
+the game's ID left the base layer and the shell took the screen. The game itself survived
+in the background (reaper, Proton, `Cyberpunk2077.exe`), ended with `kill`.
+
+Earlier: the shell and the controller service had been redeployed at 17:40 (the SteamOS
+3.10 rebuild). Whether the controller's disconnect caused the crash or followed it isn't
+known. *For the design:* when Steam dies under a game, the machine needs a way out that
+doesn't depend on Steam: the shell could notice Steam is gone and take the screen back.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

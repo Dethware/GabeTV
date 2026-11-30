@@ -81,7 +81,9 @@ How they meet:
 ## Hardware
 
 - **Steam Machine**, hostname `gabecube`, reachable with `ssh deck@gabecube`. HDMI 2.1 with
-  VRR, its output capped at 4K120 until a SteamOS update that Valve has announced. Its
+  VRR. Above 4K60 it needs HDMI 2.1's FRL, which SteamOS drives from 3.10 on (Preview
+  channel); 4K144 and 4K240 are announced for later ([log](docs/gabecube-findings.md),
+  "Steam in a nested gamescope"). Its
   HDMI-CEC goes one way only: the machine turns the TV off and on with its screen
   (`shell/DEVELOPMENT.md`, Power), and the TV may not act on the machine (Steam's HDMI CEC
   settings: no remote control input, no sleep or resume with the TV). Wake-ups from CEC
@@ -89,9 +91,11 @@ How they meet:
 - **Display.** An LG OLED G6 55" (`OLED55G64LW`) on HDMI, to be wall-mounted and kept
   offline, possibly with its radio module removed, which leaves an IR-only remote; it
   should boot to its last HDMI input. On an OLED nothing static may stay on screen for
-  hours. Its HDMI input offers only up to 4K30 so far (refresh rates, VRR and HDR are
-  still to be set up). It is just a screen: the LG remote is only for when the TV does
-  something by itself.
+  hours. With "HDMI Ultra HD Deep Colour" on for its input it announces up to 4K120, VRR
+  40–120 Hz and HDR; HDR is still to be set up. VRR is not used: with it the whole picture
+  flickers (one brighter frame now and then), in games' dark scenes and all over the shell
+  and YouTube ([log](docs/gabecube-findings.md), "Steam in a nested gamescope"). It is just a screen: the LG remote is only
+  for when the TV does something by itself.
 - **Sound.** A Philips HTL3310 soundbar on the TV's ARC port; the machine's sound goes to
   the TV over HDMI. The TV's audio input setting must be PCM, not bitstream (its output
   can be auto): otherwise it tells the machine it takes no sound formats and the machine
@@ -154,7 +158,9 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
    photos (each person's own Immich photos and memories), YouTube, Eden (its user and
    saves) and probably some of the settings.
 5. Long term, a base of our own in place of stock SteamOS, with Steam as one program among
-   others rather than the session everything lives in.
+   others rather than the session everything lives in. Steam in a gamescope of its own,
+   nested as one window, was tried by hand: no menu hangs, about 1 % slower, with a few
+   settings it needs ([log](docs/gabecube-findings.md), "Steam in a nested gamescope").
 
 ## Open questions
 
