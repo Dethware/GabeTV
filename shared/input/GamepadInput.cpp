@@ -131,6 +131,45 @@ void GamepadInput::setSticks(bool sticks)
     emit sticksChanged();
 }
 
+void GamepadInput::setSteamPadsOnly(bool steamPadsOnly)
+{
+    if (m_steamPadsOnly == steamPadsOnly)
+        return;
+    m_steamPadsOnly = steamPadsOnly;
+    qCInfo(lcGamepad) << (steamPadsOnly ? "reading Steam's pads only" : "reading the gamepads that aren't Steam's too");
+    if (m_heldKey)
+        release(m_heldKey);
+    for (SDL_JoystickID id : std::as_const(m_otherPads)) {
+        if (steamPadsOnly)
+            closePad(id);
+        else
+            openPad(id);
+    }
+    emit steamPadsOnlyChanged();
+}
+
+void GamepadInput::openPad(SDL_JoystickID id)
+{
+    if (SDL_GetGamepadFromID(id))
+        return;
+    if (SDL_Gamepad *pad = SDL_OpenGamepad(id)) {
+        qCInfo(lcGamepad) << "gamepad added:" << SDL_GetGamepadName(pad);
+        ++m_count;
+        emit countChanged();
+    }
+}
+
+void GamepadInput::closePad(SDL_JoystickID id)
+{
+    m_stickStates.remove(id);
+    if (SDL_Gamepad *pad = SDL_GetGamepadFromID(id)) {
+        qCInfo(lcGamepad) << "gamepad closed:" << SDL_GetGamepadName(pad);
+        SDL_CloseGamepad(pad);
+        --m_count;
+        emit countChanged();
+    }
+}
+
 void GamepadInput::poll()
 {
     SDL_Event event;
@@ -141,23 +180,18 @@ void GamepadInput::poll()
             // kernel also shows as a gamepad (a Joy-Con) would otherwise be read twice, in
             // two different layouts.
             if (!isSteamVirtualPad(event.gdevice.which)) {
-                qCInfo(lcGamepad) << "gamepad ignored, not one of Steam's:"
-                                  << SDL_GetGamepadNameForID(event.gdevice.which);
-                break;
+                m_otherPads.insert(event.gdevice.which);
+                if (m_steamPadsOnly) {
+                    qCInfo(lcGamepad) << "gamepad ignored, not one of Steam's:"
+                                      << SDL_GetGamepadNameForID(event.gdevice.which);
+                    break;
+                }
             }
-            if (SDL_Gamepad *pad = SDL_OpenGamepad(event.gdevice.which)) {
-                qCInfo(lcGamepad) << "gamepad added:" << SDL_GetGamepadName(pad);
-                ++m_count;
-                emit countChanged();
-            }
+            openPad(event.gdevice.which);
             break;
         case SDL_EVENT_GAMEPAD_REMOVED:
-            m_stickStates.remove(event.gdevice.which);
-            if (SDL_Gamepad *pad = SDL_GetGamepadFromID(event.gdevice.which)) {
-                SDL_CloseGamepad(pad);
-                --m_count;
-                emit countChanged();
-            }
+            m_otherPads.remove(event.gdevice.which);
+            closePad(event.gdevice.which);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
             emit activity();

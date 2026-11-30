@@ -223,7 +223,11 @@ Needs Docker on your computer and SSH access to the Steam Machine as `deck@gabec
 - After sleep from the machine's power button or Steam's power menu, the remote can't
   wake the machine; a controller or the power button can.
 - While a game is running, Home, the YouTube and Netflix buttons and the power dialog don't
-  bring up the shell. Use the controller's Steam button, or quit the game.
+  bring up the shell. Use the controller's Steam button, or quit the game. If Steam itself stops
+  while a game runs, the shell comes back by itself and asks whether to end the game and
+  start Steam again, or to go back to the game (to save it with a Joy-Con first). Without
+  Steam, the game no longer reads any controller, and only a controller's Home brings the
+  question back, not the remote's.
 - Jellyfin: text can't be typed with the remote (search, sign-in), and its interface has one
   size, made for a 4K screen.
 - "On this day" stays empty: the TV account owns no photos.

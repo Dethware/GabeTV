@@ -145,3 +145,12 @@ void SteamLibrary::launch(const QString &appId) const
     if (!QProcess::startDetached(QStringLiteral("steam"), {QStringLiteral("steam://rungameid/") + appId}))
         qCWarning(lcSteam) << "could not run steam";
 }
+
+QString SteamLibrary::name(const QString &appId) const
+{
+    for (const Game &game : m_games) {
+        if (game.appId == appId)
+            return game.name;
+    }
+    return {};
+}

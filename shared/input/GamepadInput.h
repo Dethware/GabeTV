@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QHash>
+#include <QSet>
+
+#include <SDL3/SDL_joystick.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -25,6 +28,7 @@ class GamepadInput : public QObject
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(bool sticks READ sticks WRITE setSticks NOTIFY sticksChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(bool steamPadsOnly READ steamPadsOnly WRITE setSteamPadsOnly NOTIFY steamPadsOnlyChanged)
 
 public:
     explicit GamepadInput(QObject *parent = nullptr);
@@ -45,6 +49,12 @@ public:
     // Connected gamepads.
     int count() const { return m_count; }
 
+    // Read only Steam's virtual pads (the default): Steam makes one for every controller it
+    // knows, so reading the others too would read a controller twice. Without Steam (its
+    // client gone) there are none: then read the others, the controller service's pad.
+    bool steamPadsOnly() const { return m_steamPadsOnly; }
+    void setSteamPadsOnly(bool steamPadsOnly);
+
 signals:
     // Any button or a real stick movement, also while disabled (for idle tracking).
     void activity();
@@ -57,18 +67,24 @@ signals:
     void enabledChanged();
     void sticksChanged();
     void countChanged();
+    void steamPadsOnlyChanged();
 
 private:
     void poll();
     void press(int key);
     void release(int key);
     void sendKey(int key, bool pressed, bool autoRepeat = false);
+    void openPad(SDL_JoystickID id);
+    void closePad(SDL_JoystickID id);
 
     QPointer<QWindow> m_window;
     bool m_enabled = true;
     bool m_sticks = true;
     bool m_initialized = false;
+    bool m_steamPadsOnly = true;
     int m_count = 0;
+    // Gamepads that aren't Steam's, present now (read only while steamPadsOnly is false).
+    QSet<SDL_JoystickID> m_otherPads;
     QTimer m_pollTimer;
 
     // Held direction (stick or d-pad) and its auto-repeat.

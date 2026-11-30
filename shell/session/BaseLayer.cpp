@@ -91,6 +91,18 @@ void BaseLayer::setClaim(bool claim)
     emit claimChanged();
 }
 
+void BaseLayer::setOverGame(bool overGame)
+{
+    if (m_overGame == overGame)
+        return;
+    m_overGame = overGame;
+    qCInfo(lcBaseLayer) << (overGame ? "taking the screen over the game" : "leaving the screen to the game");
+    emit overGameChanged();
+    // Off again: our IDs stay first until Steam rewrites the list (it has come back) or the
+    // shell steps aside (claim = false, back to the game).
+    evaluate();
+}
+
 void BaseLayer::setFrontApp(quint32 appId)
 {
     if (m_frontApp == appId)
@@ -242,13 +254,15 @@ void BaseLayer::evaluate()
         return;
 
     const QList<quint32> layer = readRootCardinals(m_baseLayer);
-    bool game = false;
+    quint32 game = 0;
     for (quint32 id : layer) {
-        if (!isOurs(id) && id != SteamUiAppId && id != SteamPlaceholderAppId)
-            game = true;
+        if (!isOurs(id) && id != SteamUiAppId && id != SteamPlaceholderAppId) {
+            game = id;
+            break;
+        }
     }
-    if (m_gameRunning != game) {
-        m_gameRunning = game;
+    if (m_game != game) {
+        m_game = game;
         emit gameRunningChanged();
     }
 
@@ -257,7 +271,7 @@ void BaseLayer::evaluate()
     if (m_frontApp)
         ours << m_frontApp;
     ours << AppId;
-    if (m_claim && m_window && !game && layer.mid(0, ours.size()) != ours) {
+    if (m_claim && m_window && (!game || m_overGame) && layer.mid(0, ours.size()) != ours) {
         QList<quint32> claimed = ours;
         for (quint32 id : layer) {
             if (!isOurs(id))
@@ -369,7 +383,7 @@ bool BaseLayer::nativeEventFilter(const QByteArray &eventType, void *message, qi
             // Steam replaced the list (our ID gone) while no game was running: Steam (re)started.
             // A game ending also drops our ID, but then a game was running until now.
             const QList<quint32> layer = readRootCardinals(m_baseLayer);
-            if (!m_gameRunning && !layer.contains(AppId) && m_claim)
+            if (!gameRunning() && !layer.contains(AppId) && m_claim)
                 m_sinceSteamStart.start();
         }
         QMetaObject::invokeMethod(this, &BaseLayer::evaluate, Qt::QueuedConnection);
@@ -378,7 +392,7 @@ bool BaseLayer::nativeEventFilter(const QByteArray &eventType, void *message, qi
     } else if (notify->atom == m_blurMode && m_sinceSteamStart.isValid()
                && m_sinceSteamStart.elapsed() < SteamRestartWindowMs) {
         qCInfo(lcBaseLayer) << "ignoring Steam's blur write while Steam is starting";
-    } else if (notify->atom == m_blurMode && (m_onScreen || m_frontAppOnScreen) && !m_gameRunning) {
+    } else if (notify->atom == m_blurMode && (m_onScreen || m_frontAppOnScreen) && !gameRunning()) {
         qCInfo(lcBaseLayer) << "Steam opened its menu";
         emit steamMenuOpened();
     }

@@ -29,6 +29,11 @@ class BaseLayer : public QObject, public QAbstractNativeEventFilter
     Q_PROPERTY(bool claim READ claim WRITE setClaim NOTIFY claimChanged)
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(bool gameRunning READ gameRunning NOTIFY gameRunningChanged)
+    // The running game's app ID (the first one in the base layer), 0 for none.
+    Q_PROPERTY(quint32 game READ game NOTIFY gameRunningChanged)
+    // Take the screen even while a game is running: when Steam is gone under it (SteamWatch).
+    // Turning it off doesn't hand the screen to the game; claim = false does.
+    Q_PROPERTY(bool overGame READ overGame WRITE setOverGame NOTIFY overGameChanged)
     Q_PROPERTY(bool onScreen READ onScreen NOTIFY onScreenChanged)
     // The managed app to show in place of the shell (its app ID), 0 for the shell itself.
     Q_PROPERTY(quint32 frontApp READ frontApp WRITE setFrontApp NOTIFY frontAppChanged)
@@ -55,7 +60,10 @@ public:
 
     // Running inside gamescope with Steam integration.
     bool available() const { return m_root != 0; }
-    bool gameRunning() const { return m_gameRunning; }
+    bool gameRunning() const { return m_game != 0; }
+    quint32 game() const { return m_game; }
+    bool overGame() const { return m_overGame; }
+    void setOverGame(bool overGame);
     // gamescope reports our app ID as the focused one.
     bool onScreen() const { return m_onScreen; }
 
@@ -93,6 +101,7 @@ signals:
     void claimChanged();
     void availableChanged();
     void gameRunningChanged();
+    void overGameChanged();
     void onScreenChanged();
     void frontAppChanged();
     void frontAppOnScreenChanged();
@@ -116,7 +125,8 @@ private:
 
     QPointer<QWindow> m_window;
     bool m_claim = true;
-    bool m_gameRunning = false;
+    quint32 m_game = 0;
+    bool m_overGame = false;
     bool m_onScreen = false;
     quint32 m_frontApp = 0;
     bool m_frontAppOnScreen = false;

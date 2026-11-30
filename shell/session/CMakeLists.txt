@@ -11,6 +11,8 @@ qt_add_qml_module(tvshell_session
         ShellService.h
         SteamLog.cpp
         SteamLog.h
+        SteamWatch.cpp
+        SteamWatch.h
     DEPENDENCIES
         # QWindow, the type of their window property.
         QtQuick

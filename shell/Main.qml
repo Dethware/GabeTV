@@ -30,6 +30,8 @@ Window {
     // The managed app that has the screen in place of the shell (YouTube, Jellyfin, a Switch
     // game in Eden, the visualizer), or null.
     property ManagedApp shownApp: null
+    // Steam is gone under a running game and the user went back to the game anyway.
+    property bool backToGame: false
     readonly property var apps: [youtube, jellyfin, eden, visualizer]
 
     // Show a managed app, starting it if needed and continuing it if leaving it paused it.
@@ -140,6 +142,19 @@ Window {
     property string pendingGameName
 
     function launchGame(appId, name) {
+        // Not without Steam's client. Gone under a game: its tile goes back to it, any other
+        // asks about Steam first.
+        if (!steamWatch.running) {
+            if (steamWatch.gone && baseLayer.gameRunning) {
+                if (String(baseLayer.game) === appId) {
+                    backToGame = true
+                    baseLayer.claim = false
+                } else {
+                    offerSteamRecovery()
+                }
+            }
+            return
+        }
         pendingGame = appId
         pendingGameName = name
         if (eden.running) {
@@ -159,6 +174,17 @@ Window {
         }
     }
 
+    // Steam's client is gone and a game still runs: the shell takes the screen and asks.
+    function offerSteamRecovery() {
+        idle.wake()
+        backToGame = false
+        baseLayer.claim = true
+        const name = steamLibrary.name(String(baseLayer.game))
+        steamGoneDialog.message = name.length > 0 ? qsTr("%1 is still running, but without Steam.").arg(name)
+                                                  : qsTr("A game is still running, but without Steam.")
+        steamGoneDialog.open()
+    }
+
     function openPowerDialog() {
         // Not over a running game for now.
         if (baseLayer.gameRunning)
@@ -173,6 +199,7 @@ Window {
     BaseLayer {
         id: baseLayer
         window: root
+        overGame: steamWatch.gone && !root.backToGame
         // The shell itself takes the screen for the screensaver, screen off and the power
         // dialog; the app gets it back afterwards.
         frontApp: root.shownApp !== null && root.shownApp.ready && idle.state === IdleController.Active
@@ -180,6 +207,10 @@ Window {
         onSteamMenuOpened: claim = false
         // Home: back to the shell, where it was left. Pressed there: to the Home place.
         onHomePressed: {
+            if (steamWatch.gone && gameRunning) {
+                root.offerSteamRecovery()
+                return
+            }
             const alreadyHome = onScreen && root.page === "home" && !powerDialog.visible
                               && idle.state === IdleController.Active
             idle.wake()
@@ -403,10 +434,12 @@ Window {
         enabled: root.active && (baseLayer.onScreen || !baseLayer.available)
         // Screensaver and screen off end with a button, never with a brushed stick or trackpad.
         sticks: idle.state === IdleController.Active
+        // Steam gone: its virtual pads are too; read the controller service's directly.
+        steamPadsOnly: !steamWatch.gone
         onActivity: idle.activity()
         // LB/RB: previous/next place, directly (only on the home screen, not over dialogs).
         onShoulderPressed: direction => {
-            if (root.page !== "home" || powerDialog.visible || gameDialog.visible)
+            if (root.page !== "home" || powerDialog.visible || gameDialog.visible || steamGoneDialog.visible)
                 return
             topBar.step(direction)
             home.currentPlace.forceActiveFocus()
@@ -415,6 +448,22 @@ Window {
 
     SteamLibrary {
         id: steamLibrary
+    }
+
+    // Steam's client gone for good: with a game still running, ask (the game can't be ended
+    // and Steam restarted under it: Steam would hide it). Without one, just start Steam again.
+    SteamWatch {
+        id: steamWatch
+        onGoneChanged: {
+            if (!gone) {
+                root.backToGame = false
+                steamGoneDialog.close()
+            } else if (baseLayer.gameRunning) {
+                root.offerSteamRecovery()
+            } else {
+                restartSteam()
+            }
+        }
     }
 
     ImmichClient {
@@ -637,6 +686,24 @@ Window {
         onClosed: root.showPage(root.page)
         onScreenOffRequested: idle.screenOff()
         onSleepRequested: idle.sleep()
+    }
+
+    ChoiceDialog {
+        id: steamGoneDialog
+
+        anchors.fill: parent
+        title: qsTr("Steam stopped")
+        choices: [qsTr("End the game and start Steam again"), qsTr("Back to the game")]
+
+        onChosen: index => {
+            if (index === 0)
+                steamWatch.endGameAndRestart(baseLayer.game)
+            else {
+                root.backToGame = true
+                baseLayer.claim = false
+            }
+        }
+        onClosed: root.showPage(root.page)
     }
 
     ScreensaverSettings {

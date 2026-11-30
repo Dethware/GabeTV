@@ -4545,6 +4545,47 @@ installed. `holo-keyring` 20250801-3 has the same keys as 3.9's. The repositorie
   (`GAMESCOPE_FOCUSED_APP` 0x7E000004). The user then played Ring Fit with the Ring-Con
   and played a video in Jellyfin Desktop: both work.
 
+## The shell takes the screen back when Steam dies (2026-11-30)
+
+Follows "Steam crashed under a running game". Decided with the user: the shell asks before
+ending the game, rather than ending it by itself. Tested with The Witness (210970, Proton
+11.0), Steam's client ended with `kill -KILL`:
+
+- The game's processes: Steam's `reaper` (`SteamLaunch AppId=210970`) and 17 more with
+  `SteamAppId=210970` in their environment (`steam-runtime-launch-client`, `srt-bwrap`,
+  `pv-adverb`, Proton's `python3`, `wineserver`, Wine's services, the game). Nothing of
+  Steam's own matched.
+- The shell took the screen 10 s after the client ended. "End the game and start Steam
+  again" ended all 18 in 3 s and restarted `steam-launcher.service`. A new client was up
+  within a second.
+- First version: when the new client appeared, the shell stepped aside for the game's ID
+  that was still in the list (the game already gone), so Steam's screen could show for
+  ~3 s until Steam rewrote the list. Now only "Back to the game" steps aside.
+- Without Steam, the Pro Controller neither reaches the game nor the shell: Steam starts
+  games so that they read only its virtual pads, and the shell read only those too. The
+  shell now reads the controller service's pad directly while Steam is gone. The game
+  can't be helped.
+- The remote's Home doesn't reach the shell over a Steam game: games run on the second X
+  display (`:1`), and the shell grabs Home on `:0` only. The controllers' Home goes over
+  D-Bus and works. (Same reason Home never works over Steam games.)
+- The shell restarted (deploy) while Steam was gone: it hadn't seen a client alive, so it
+  never counted Steam as gone. Now it does a minute after starting without one.
+- The game's tile with Steam gone ran `steam steam://rungameid/210970`, which started a
+  second Steam: in desktop mode (no `-gamepadui`), inside `tvshell.service`, and the
+  running game got the screen back. Cleaned up from SSH (ended that cgroup's processes,
+  restarted `steam-launcher.service`). The shell no longer launches games without a
+  running client; over a game whose Steam is gone, its tile goes back to it.
+- Aftermath of that second Steam: after the cleanup, Steam's own client restarted itself
+  twice "by request" (19:52:47, 19:53:35; `BVerifyInstalledFiles: steam.sh is 28419 bytes,
+  expected 28466` in between). On the third start it opened its first-time setup
+  ("OOBE Store", no `SetOOBEComplete`), behind the shell, and two minutes on the language
+  page later it turned on its screen reader by itself ("Auto-enabling screen reader on page
+  /oobe/1/language", `orca.service`), which started talking. `~/.steam/registry.vdf`,
+  rewritten at 19:53, held only `language`, `GamescopeEnableAppTargetRefreshRate2`,
+  `SteamPID` and `ClientLauncherType`: the rest of Steam's settings there were gone.
+  *Inferred:* the desktop-mode Steam, or ending it, left the file like that. Stopped
+  `orca.service` from SSH; the setup itself is the user's to go through.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

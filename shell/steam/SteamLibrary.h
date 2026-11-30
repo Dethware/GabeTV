@@ -33,6 +33,8 @@ public:
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE void launch(const QString &appId) const;
+    // An installed game's name, empty if it isn't one.
+    Q_INVOKABLE QString name(const QString &appId) const;
 
 signals:
     void countChanged();

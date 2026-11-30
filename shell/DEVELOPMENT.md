@@ -76,6 +76,29 @@ behind the shell. The shell steps aside when Steam opens its menu (Steam writes 
 followed by `session/SteamLog.*`). If Steam closes Quick Access right after the handoff, the
 shell re-opens it with Steam's Ctrl+2 shortcut (XTest).
 
+### When Steam is gone (`session/SteamWatch.*`, `Main.qml`)
+
+Steam's unit doesn't restart a crashed client while a game runs: the game keeps the screen
+and nothing takes input from Steam's controllers
+([log](../docs/gabecube-findings.md), "Steam crashed under a running game"). `SteamWatch`
+follows the client's process from `~/.steam/steam.pid` with a pidfd. It is `gone` once the
+client has had no live successor for 10 s, so Steam restarting itself after an update
+doesn't count; started without a live client (at boot, or restarted while Steam was gone),
+after a minute. While Steam is gone its virtual pads are too, so `GamepadInput` reads the
+controller service's pad directly (`steamPadsOnly`), and stops when Steam is back. Games
+are only launched while a client is `running`: `steam steam://rungameid/…` without one
+starts a second Steam, in desktop mode and inside the shell's own unit. Over a game whose
+Steam is gone, that game's tile goes back to it and any other tile asks.
+
+Gone with a game running: `BaseLayer.overGame` puts the shell first although a game's ID
+(`game`) is in the list, and a dialog offers to end the game and start Steam again, or to go
+back to it (Home asks again). The game is ended before Steam restarts: a restarted Steam
+drops the game from the list, which leaves it running where nothing shows it. Its processes
+are Steam's launcher for it (`AppId=<id>` in the command line), whatever has the ID in
+`SteamAppId`/`SteamGameId`, and everything below those: SIGTERM, then SIGKILL after 5 s.
+Steam is restarted with systemd's `RestartUnit` on `steam-launcher.service`. Gone without a
+game: Steam is restarted without asking.
+
 ### Global keys (`session/BaseLayer.*`, `../system/`)
 
 Home (`XF86HomePage`), Power, YouTube, Netflix and Mute (`XF86AudioMute`) are passive grabs on the root window, so they
