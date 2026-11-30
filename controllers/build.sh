@@ -1,11 +1,11 @@
 #!/bin/bash
-# Build tvcontrollers in the SteamOS toolchain image (toolchains/steamos-3.9).
+# Build tvcontrollers in the SteamOS toolchain image (toolchains/steamos-3.10).
 # Output: controllers/build/
 #
 # Usage: ./build.sh [cmake build options...]
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-IMAGE=${IMAGE:-tv/toolchains/steamos-3.9:dev}
+IMAGE=${IMAGE:-tv/toolchains/steamos-3.10:dev}
 BUILD_TYPE=${BUILD_TYPE:-RelWithDebInfo}
 
 mkdir -p "$HERE/build"

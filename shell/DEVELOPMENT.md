@@ -10,7 +10,7 @@ A Qt 6.11 / QML program (C++ backend, QML UI, QML module `TvShell`). It runs ins
 Gaming Mode session as an X11 client on gamescope's `:0`, next to Steam, and is started by a
 user systemd unit. Only X11 windows can be put on screen in that session; `main.cpp` forces
 the `xcb` platform. It uses SteamOS's own Qt (relying on Qt's ABI compatibility) and is
-built in a toolchain image with the same package versions (`../toolchains/steamos-3.9`).
+built in a toolchain image with the same package versions (`../toolchains/steamos-3.10`).
 
 Sizes in QML are for a screen 1440 pixels high. `main.cpp` reads the X screen's height
 (gamescope's output resolution) before the application object exists and sets
@@ -479,7 +479,7 @@ notes: the log, "Voice protocol details".
 
 ## Build, deploy, debug
 
-`./build.sh` runs CMake and Ninja in the toolchain image (`tv/toolchains/steamos-3.9:dev`,
+`./build.sh` runs CMake and Ninja in the toolchain image (`tv/toolchains/steamos-3.10:dev`,
 `--network none`) and writes `build/tvshell`. It mounts the whole repository, for
 `../shared`. `./deploy.sh` copies it (and
 `build/places.tsv`) to `deck@gabecube:~/.local/share/tvshell/`, installs
@@ -487,7 +487,7 @@ notes: the log, "Voice protocol details".
 
 Lint QML in the toolchain image:
 
-    docker run --rm -v "$PWD:/src:ro" -v "$PWD/build:/out" tv/toolchains/steamos-3.9:dev \
+    docker run --rm -v "$PWD:/src:ro" -v "$PWD/build:/out" tv/toolchains/steamos-3.10:dev \
         /usr/lib/qt6/bin/qmllint -I /out/qml /src/<folder>/<File>.qml
 
 `deploy/tvshell.service` is a user unit that belongs to the Gaming Mode session
@@ -502,7 +502,7 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
 
       docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
           -e QT_QPA_PLATFORM=offscreen -e QT_FORCE_STDERR_LOGGING=1 -v "$PWD/build:/out:ro" \
-          tv/toolchains/steamos-3.9:dev timeout 8 /out/tvshell
+          tv/toolchains/steamos-3.10:dev timeout 8 /out/tvshell
 
 - A screenshot of what gamescope shows: `gamescopectl screenshot /tmp/x.png` on gabecube.
 - Logging categories: `tvshell.baselayer`, `tv.gamepad`, `tvshell.idle`, `tvshell.tv`,

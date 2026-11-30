@@ -205,7 +205,7 @@ set -a; . /run/user/1000/gamescope-environment; set +a
 
 `./build.sh` fetches libprojectM at the pinned commit (`PROJECTM_COMMIT`, with its
 projectm-eval submodule) into `build/projectm-src` the first time, builds it in the
-toolchain image (`tv/toolchains/steamos-3.9:dev`) as a shared library without its playlist
+toolchain image (`tv/toolchains/steamos-3.10:dev`) as a shared library without its playlist
 into `build/projectm`, then the program, with the repository mounted so `../../shared` is
 found. The folder for the machine is `build/visualizer/`; the program finds libprojectM
 in `lib/` next to it (`$ORIGIN/lib`). libprojectM's source is mounted writable because

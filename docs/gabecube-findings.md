@@ -4518,6 +4518,33 @@ Earlier: the shell and the controller service had been redeployed at 17:40 (the 
 known. *For the design:* when Steam dies under a game, the machine needs a way out that
 doesn't depend on Steam: the shell could notice Steam is gone and take the screen back.
 
+## SteamOS 3.10 and a toolchain for it (2026-11-30)
+
+The user moved gabecube to the Preview channel for HDMI 2.1 FRL (4K120). It updated from
+3.9.5 to 3.10.1 (build 20261116.100), kernel 7.3.1-valve3: glibc 2.44, GCC 16.2.1, Qt 6.12.0
+(base, declarative, multimedia, quick3d; Qt WebEngine still 6.11.3), SDL3 3.4.18, FFmpeg
+9.0.2 (`libavcodec.so.63`), Boost 1.92.0, libbluray 1.5.1 (`.so.4`). OpenAL is no longer
+installed. `holo-keyring` 20250801-3 has the same keys as 3.9's. The repositories are
+`jupiter-3.10`, `holo-3.10`, `core-3.10`, `extra-3.10` and `multilib-3.10`.
+
+- Eden and Jellyfin Desktop stopped starting: `ldd` found no FFmpeg 62 libraries (both),
+  no Boost 1.91 `filesystem`/`context` (Eden), no `libbluray.so.3` and no `libopenal.so.1`
+  (both through Jellyfin's bundled libmpv). The shell, the web app, the visualizer and the
+  controller service still found everything: they use Qt and SDL, whose sonames didn't change.
+- New image `toolchains/steamos-3.10`, made like 3.9's with the 3.10 repositories:
+  `verify.sh` 360 shared packages, all versions equal to gabecube. Image
+  `sha256:391d0f29…`, archived as `toolchains/archive/steamos-3.10.tar.zst`.
+- `openal` (1.25.2) is still in `extra-3.10` and the repositories' mpv links it, so it goes
+  into Jellyfin Desktop's `lib/` with the other packages SteamOS doesn't install.
+- All parts point at the new image and require Qt 6.12. All six build in it; the shell,
+  controller service and web app without warnings, the visualizer with three, all in
+  libprojectM's own code. Every program and every bundled library resolves on gabecube
+  (checked from a copy in `/tmp`, before deploying).
+- Deployed all six at 17:40. Eden started from its service loaded Ring Fit (RomFS patched,
+  5.5 GB resident, no errors in its log) and the shell gave it the screen
+  (`GAMESCOPE_FOCUSED_APP` 0x7E000004). The user then played Ring Fit with the Ring-Con
+  and played a video in Jellyfin Desktop: both work.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

@@ -9,7 +9,8 @@ hold toolchains only (no build steps, no entrypoint); build steps are mounted in
 
 | Directory | Target | Made from |
 |-----------|--------|-----------|
-| [`steamos-3.9/`](steamos-3.9/README.md) | SteamOS 3.9.5 (build 20261023.100) | Arch base pinned by digest + Valve's SteamOS 3.9 package repositories |
+| [`steamos-3.9/`](steamos-3.9/README.md) | SteamOS 3.9.5 (build 20261023.100), kept for reference | Arch base pinned by digest + Valve's SteamOS 3.9 package repositories |
+| [`steamos-3.10/`](steamos-3.10/README.md) | SteamOS 3.10.1 (build 20261116.100), what gabecube runs now | Arch base pinned by digest + Valve's SteamOS 3.10 package repositories |
 
 ## `archive/`
 

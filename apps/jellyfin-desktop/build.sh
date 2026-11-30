@@ -9,9 +9,9 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE=${IMAGE:-tv/apps/jellyfin-desktop:dev}
 # The player's version: a tag of https://github.com/jellyfin/jellyfin-desktop
 VERSION=${VERSION:-v2.1.0-pre2}
-# Packages the player or mpv need that SteamOS 3.9 doesn't install; their libraries go into
+# Packages the player or mpv need that SteamOS 3.10 doesn't install; their libraries go into
 # the folder. ./deploy.sh checks on the Steam Machine that nothing else is missing.
-BUNDLED_PACKAGES="mpv mujs libcdio libcdio-paranoia libsixel libxpresent uchardet"
+BUNDLED_PACKAGES="mpv mujs libcdio libcdio-paranoia libsixel libxpresent uchardet openal"
 
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$HERE"
 

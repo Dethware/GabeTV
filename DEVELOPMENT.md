@@ -51,10 +51,12 @@ How they meet:
 - **Programs are plain folders under `/home`**, built against the libraries SteamOS ships,
   with the few it lacks next to them. No Flatpak or similar.
 - **SteamOS can't build anything** (no compiler, stripped headers): everything is built in
-  the toolchain images and copied over.
-- **Qt is SteamOS's own**, the version it ships (6.11.1 with SteamOS 3.9), relying on Qt's
-  ABI compatibility. The shell is Qt/QML with a C++ backend, no web stack for its own
-  interface.
+  the toolchain images and copied over, in the image of the SteamOS version the machine
+  runs. A SteamOS update that changes library versions (FFmpeg, Boost) leaves programs
+  built against the old ones without them until they are rebuilt in the new image.
+- **Qt is SteamOS's own**, the version it ships (6.12.0 with SteamOS 3.10, Qt WebEngine
+  still 6.11.3), relying on Qt's ABI compatibility. The shell is Qt/QML with a C++ backend,
+  no web stack for its own interface.
 
 ## Decisions
 

@@ -9,7 +9,7 @@ Qt that SteamOS ships, so there is no second copy of Qt and nothing is installed
     ./build.sh     # builds build/jellyfin-desktop/ (needs Docker and the toolchain image)
     ./deploy.sh    # copies it to ~/apps/jellyfin-desktop on gabecube and checks its libraries
 
-`./build.sh` needs the SteamOS toolchain image first (see `toolchains/steamos-3.9`); it builds
+`./build.sh` needs the SteamOS toolchain image first (see `toolchains/steamos-3.10`); it builds
 its own image on top of that the first time.
 
 To build another version of the player, remove `build/src` and run

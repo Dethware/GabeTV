@@ -207,7 +207,7 @@ The web app suspend time is `suspendAfter` (seconds, 0 = never) in
 
 Needs Docker on your computer and SSH access to the Steam Machine as `deck@gabecube`.
 
-    docker build -t tv/toolchains/steamos-3.9:dev ../toolchains/steamos-3.9   # once
+    docker build -t tv/toolchains/steamos-3.10:dev ../toolchains/steamos-3.10   # once
     ./build.sh            # build
     ./make-places.py      # the place list for photo captions (once, or to refresh)
     ./deploy.sh           # copy to the Steam Machine and (re)start it

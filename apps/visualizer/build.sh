@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the visualizer in the SteamOS toolchain image (toolchains/steamos-3.9): libprojectM
+# Build the visualizer in the SteamOS toolchain image (toolchains/steamos-3.10): libprojectM
 # at a pinned commit first, then the program. Output: build/visualizer/, the program with
 # libprojectM in lib/ next to it (./deploy.sh copies it over).
 #
@@ -7,7 +7,7 @@
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd -- "$HERE/../.." && pwd)
-IMAGE=${IMAGE:-tv/toolchains/steamos-3.9:dev}
+IMAGE=${IMAGE:-tv/toolchains/steamos-3.10:dev}
 BUILD_TYPE=${BUILD_TYPE:-RelWithDebInfo}
 # libprojectM: a commit of https://github.com/projectM-visualizer/projectm. 4.2.0 before its
 # release, for projectm_opengl_render_frame_fbo (drawing into our framebuffer).

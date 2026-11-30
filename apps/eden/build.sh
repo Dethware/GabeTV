@@ -11,7 +11,7 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 IMAGE=${IMAGE:-tv/apps/eden:dev}
 # Eden's version: a tag of https://git.eden-emu.dev/eden-emu/eden
 VERSION=${VERSION:-v0.2.1}
-# Packages Eden needs that SteamOS 3.9 doesn't install; their libraries go into the folder.
+# Packages Eden needs that SteamOS 3.10 doesn't install; their libraries go into the folder.
 # ./deploy.sh checks on the Steam Machine that nothing else is missing.
 BUNDLED_PACKAGES="enet qt6-charts"
 

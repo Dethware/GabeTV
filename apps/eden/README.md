@@ -16,7 +16,7 @@ built is in `DEVELOPMENT.md`.
     ./build.sh     # builds build/eden/ (needs Docker and the toolchain image)
     ./deploy.sh    # copies it to ~/apps/eden on gabecube and checks its libraries
 
-`./build.sh` needs the SteamOS toolchain image first (see `toolchains/steamos-3.9`); it builds
+`./build.sh` needs the SteamOS toolchain image first (see `toolchains/steamos-3.10`); it builds
 its own image on top of that the first time. The first run needs network access twice: to
 fetch Eden's source, and while configuring, when Eden's build fetches the source of the
 dependencies SteamOS's repositories lack. After that it builds without.

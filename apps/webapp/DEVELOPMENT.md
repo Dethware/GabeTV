@@ -191,7 +191,7 @@ Lines a script logs with `console.log("webapp: …")` go to the program's log.
 
 ## Build, deploy, debug
 
-`./build.sh` builds in the toolchain image (`tv/toolchains/steamos-3.9:dev`), with the
+`./build.sh` builds in the toolchain image (`tv/toolchains/steamos-3.10:dev`), with the
 repository mounted so `../../shared` is found; output in `build/`. `./deploy.sh` copies the
 program and `sites/` to `~/apps/webapp/` on the Steam Machine, installs `webapp@.service`
 and restarts running sites; the shell starts a site from its tile. The first deploy moved
@@ -204,7 +204,7 @@ YouTube's profile from the shell's folder (`~/.local/share/tvshell/QtWebEngine/y
       docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
           -e QT_QPA_PLATFORM=offscreen -e QTWEBENGINE_DISABLE_SANDBOX=1 -e QT_FORCE_STDERR_LOGGING=1 \
           -v "$PWD/build:/out:ro" -v "$PWD/sites:/sites:ro" \
-          tv/toolchains/steamos-3.9:dev timeout 10 /out/webapp /sites/youtube
+          tv/toolchains/steamos-3.10:dev timeout 10 /out/webapp /sites/youtube
 
 - `QTWEBENGINE_REMOTE_DEBUGGING=127.0.0.1:9222` (a drop-in for the site's unit) opens
   Chromium's DevTools on gabecube; reach it with `ssh -L 9222:127.0.0.1:9222`. It exposes

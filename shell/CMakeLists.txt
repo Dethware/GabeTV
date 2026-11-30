@@ -8,8 +8,8 @@ project(tvshell
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Pinned to what SteamOS 3.9.5 ships (see toolchains/steamos-3.9).
-find_package(Qt6 6.11 REQUIRED COMPONENTS DBus Gui Multimedia Network Quick)
+# Pinned to what SteamOS 3.10.1 ships (see toolchains/steamos-3.10).
+find_package(Qt6 6.12 REQUIRED COMPONENTS DBus Gui Multimedia Network Quick)
 find_package(SDL3 3.4 REQUIRED CONFIG)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb xcb-xtest)
@@ -19,7 +19,7 @@ find_package(Threads REQUIRED)
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 find_package(ZLIB REQUIRED)
 
-qt_standard_project_setup(REQUIRES 6.11)
+qt_standard_project_setup(REQUIRES 6.12)
 
 # All QML modules in one place in the build tree, under their URIs (TvShell/Photos, …),
 # so that the tools find them; at run time they come from the binary's resources.
