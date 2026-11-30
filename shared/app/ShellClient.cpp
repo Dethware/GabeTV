@@ -6,7 +6,7 @@
 #include <QKeyEvent>
 #include <QLoggingCategory>
 
-Q_LOGGING_CATEGORY(lcShell, "webapp.shell")
+Q_LOGGING_CATEGORY(lcShell, "tv.shell")
 
 ShellClient::ShellClient(QObject *parent)
     : QObject(parent)

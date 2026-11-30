@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <memory>
 
-Q_LOGGING_CATEGORY(lcOnScreen, "webapp.screen")
+Q_LOGGING_CATEGORY(lcOnScreen, "tv.screen")
 
 namespace {
 

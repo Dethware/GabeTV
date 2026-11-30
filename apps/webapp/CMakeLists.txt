@@ -36,16 +36,13 @@ qt_add_qml_module(webapp
     SOURCES
         MediaKind.cpp
         MediaKind.h
-        OnScreen.cpp
-        OnScreen.h
-        ShellClient.cpp
-        ShellClient.h
         Site.cpp
         Site.h
         SiteSettings.cpp
         SiteSettings.h
     DEPENDENCIES
         QtQuick
+        TARGET tvshared_app
         TARGET tvshared_input
 )
 
@@ -59,6 +56,8 @@ target_link_libraries(webapp
         Qt6::Quick
         Qt6::WebEngineQuick
         PkgConfig::XCB
+        tvshared_app
+        tvshared_appplugin
         tvshared_input
         tvshared_inputplugin
 )

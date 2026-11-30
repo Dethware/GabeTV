@@ -28,9 +28,9 @@ Window {
     property string youtubeReturnPage: "home"
     property bool youtubeReturnToSteam: false
     // The managed app that has the screen in place of the shell (YouTube, Jellyfin, a Switch
-    // game in Eden), or null.
+    // game in Eden, the visualizer), or null.
     property ManagedApp shownApp: null
-    readonly property var apps: [youtube, jellyfin, eden]
+    readonly property var apps: [youtube, jellyfin, eden, visualizer]
 
     // Show a managed app, starting it if needed and continuing it if leaving it paused it.
     // The shell stays on screen until its window is there. What plays in the background goes
@@ -118,11 +118,14 @@ Window {
             openApp(jellyfin)
         else if (appId === "ringfit")
             openApp(eden)
+        else if (appId === "visualizer")
+            openApp(visualizer)
     }
 
     // Close ends the program the way it ends itself; force close is for one that doesn't.
     function closeTile(appId, force) {
-        const app = appId === "youtube" ? youtube : appId === "jellyfin" ? jellyfin : appId === "ringfit" ? eden : null
+        const app = appId === "youtube" ? youtube : appId === "jellyfin" ? jellyfin : appId === "ringfit" ? eden
+                  : appId === "visualizer" ? visualizer : null
         if (!app)
             return
         if (force)
@@ -239,8 +242,10 @@ Window {
         // Also over a managed app: a paused film or an untouched menu gets the screensaver too.
         counting: baseLayer.onScreen || baseLayer.frontAppOnScreen || !baseLayer.available
         // Foreground activity: a video that is playing, wherever it plays. Not a music track
-        // that only shows its cover; that is background (audioPlaying).
+        // that only shows its cover; that is background (audioPlaying). The visualizer on
+        // screen while something plays is watched too.
         watching: photoViewer.playing || (root.shownApp !== null && root.shownApp.playing && !root.shownApp.coverOnly)
+                  || (root.shownApp === visualizer && root.apps.some(app => app.playing))
         // What plays on in the background (music, podcasts; shown or not): screensaver and a
         // black screen as usual, but
         // the sound's signal stays and the machine doesn't sleep.
@@ -308,6 +313,19 @@ Window {
         }
     }
 
+    // The music visualizer (apps/visualizer), shown in place of the shell. It plays nothing
+    // itself: what it shows is what the others play.
+    ManagedApp {
+        id: visualizer
+        unit: "visualizer.service"
+        windowClass: "visualizer"
+        appId: 0x7E000005
+        onExited: {
+            if (root.shownApp === visualizer)
+                root.shownApp = null
+        }
+    }
+
     // The Joy-Cons and the Pro Controller, as the controller service reports them.
     ControllerClient {
         id: controllerClient
@@ -339,6 +357,13 @@ Window {
         interval: Math.max(1, appSettings.closeAfter.jellyfin) * 1000
         running: appSettings.closeAfter.jellyfin > 0 && jellyfin.running && root.shownApp !== jellyfin && !jellyfin.playing
         onTriggered: jellyfin.quit()
+    }
+
+    // The visualizer keeps nothing worth keeping: a minute after it is left, it closes.
+    Timer {
+        interval: 60 * 1000
+        running: visualizer.running && root.shownApp !== visualizer
+        onTriggered: visualizer.quit()
     }
 
     PowerActions {
@@ -462,7 +487,7 @@ Window {
             KeyNavigation.up: topBar
             KeyNavigation.priority: KeyNavigation.AfterItem
             runningApps: [youtube.running ? "youtube" : "", jellyfin.running ? "jellyfin" : "",
-                          eden.running ? "ringfit" : ""]
+                          eden.running ? "ringfit" : "", visualizer.running ? "visualizer" : ""]
             onAppOpened: appId => root.openTile(appId)
             onMenuRequested: (appId, name) => {
                 tileMenu.appId = appId

@@ -17,15 +17,15 @@ service a site keeps running, signed in and where it was, while the shell comes 
 | `Main.qml` | The window: one `WebEngineView`, the site's hooks, the web channel, hiding, the controller |
 | `Site.*` | The site's `site.json` |
 | `SiteSettings.*` | The site's settings file, which the shell writes; watched for changes |
-| `OnScreen.*` | Whether gamescope shows this program's window |
-| `ShellClient.*` | The Back key, and asking the shell to take the screen back |
 | `MediaKind.*` | Whether what plays keeps playing when the app is left, for the shell, on the session bus |
 | `host-main.js` | Injected into every site, in the page's world: the default hooks |
 | `host-app.js` | Injected into every site, in the program's world: the `host` object and its helpers |
 | `sites/<name>/` | One site: `site.json` and its scripts |
 | `webapp@.service` | The user service, one instance per site: `webapp@youtube.service` |
 
-From `../../shared`: `TvShared.Input` (`GamepadInput`, `FreshKeys`).
+From `../../shared`: `TvShared.App` (`OnScreen`: whether gamescope shows this program's
+window; `ShellClient`: the Back key, and asking the shell to take the screen back) and
+`TvShared.Input` (`GamepadInput`, `FreshKeys`).
 
 ## A site
 
@@ -209,5 +209,5 @@ YouTube's profile from the shell's folder (`~/.local/share/tvshell/QtWebEngine/y
 - `QTWEBENGINE_REMOTE_DEBUGGING=127.0.0.1:9222` (a drop-in for the site's unit) opens
   Chromium's DevTools on gabecube; reach it with `ssh -L 9222:127.0.0.1:9222`. It exposes
   the signed-in session: remove it when done.
-- Logging categories: `webapp.screen`, `webapp.shell`, `webapp.media`, `webapp.settings`,
+- Logging categories: `webapp.media`, `webapp.settings`, `tv.screen`, `tv.shell`,
   `tv.gamepad`; `qml` for `Main.qml` (`page visible`, `page hidden`, `loaded: …`, `continued`).

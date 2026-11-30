@@ -167,6 +167,10 @@ void GamepadInput::poll()
                 emit shoulderPressed(-1);
             else if (m_enabled && event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
                 emit shoulderPressed(1);
+            else if (m_enabled && event.gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)
+                emit yPressed();
+            else if (m_enabled && event.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)
+                emit xPressed();
             else if (const int key = keyForButton(event.gbutton.button))
                 press(key);
             break;

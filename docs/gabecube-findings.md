@@ -3909,6 +3909,361 @@ With the user ("at worst, we learn more"):
   `libcef.so` and `steamui.so` have no symbols: the page process is in V8's JIT code and
   libcef, Steam's client in `steamui.so`, `libX11` and the clock. Nothing named.
 
+## A music visualizer (2026-11-28)
+
+The start of a visualizer of our own: what two references teach, whether projectM works on
+the machine as it is, and a proposal. Nothing built or decided yet.
+
+### vizz.fm
+
+- A free visualizer in the browser, by one developer (Mat Preziotte), continued from his
+  party-mode (d3.js, 2014). Sound comes from the microphone, a file, a SoundCloud link, a
+  stream, or a captured tab or the system's sound (Chromium-based browsers only).
+- It renders with three.js on WebGL (its changelog and pages). Its scripts weren't read, so
+  the shaders' language and its other libraries are not known.
+- It isn't Milkdrop and doesn't load `.milk` files. It has 12 "scenes", each with its own
+  code and controls (colours, speed, intensity, geometry, camera, effects such as bloom,
+  kaleidoscope and CRT), and about 70 presets, each a saved set of one scene's controls. A
+  preset travels as a link (`/app/?preset=<base64 of "config-…">`). The preset format is not
+  published.
+- Its sound processing has settings: gain, a noise gate, bass attenuation, and a linear, log
+  or mel frequency scale. Bass, mids and treble each drive parameters. It fades between
+  presets in 0.3–2 s. FFT size and beat detection aren't documented.
+- Not open source: code, shaders and presets are "All rights reserved", and copying or
+  reverse engineering needs written permission. Only its ideas can be used.
+- What to take from it: the split between a scene (code: a shader program that declares its
+  parameters) and a preset (a description and values for one scene's parameters). A few
+  well-made scenes give many presets, and a preset is small and easy to make, describe and
+  share. Also a few sound settings for everything, rather than each preset doing its own.
+
+### projectM
+
+libprojectM reimplements Milkdrop 2 as a library (GitHub `projectM-visualizer/projectm`,
+read on master and in the release notes).
+
+- **Versions.** The latest release is 4.1.8. Master is 4.2.0 and adds
+  `projectm_opengl_render_frame_fbo` (render into the caller's framebuffer),
+  `projectm_create_with_opengl_load_proc` (the caller resolves GL functions) and
+  `projectm_set_frame_time`.
+- **API (C).** `projectm_create()` uses the caller's current GL context (NULL without one).
+  Then `projectm_set_window_size`, `projectm_load_preset_file` or `_data` with or without a
+  soft transition, and `projectm_opengl_render_frame[_fbo]` once a frame. Parameters: preset
+  duration (30 s), soft cut (3 s), hard cuts on beats (off), beat sensitivity, mesh size
+  (32×24, 8–300), FPS, aspect correction, texture paths. Callbacks for when it wants the next
+  preset and when one fails to load. A playlist (folders, shuffle, history) is a separate
+  small library, `libprojectM-4-playlist`.
+- **GL.** OpenGL 3.3 core or OpenGL ES 3.2 (a build option), C++14. GL functions come from a
+  bundled glad with its own resolver for GLX and EGL. It renders into the caller's context
+  and knows nothing about windows. When the target has more than 8 bits per channel, its
+  internal buffers are 10-bit.
+- **Sound.** It captures nothing: the program hands in PCM with `projectm_pcm_add_float` (or
+  int16 or uint8), interleaved, mono or stereo, −1…1, any amount per call. It keeps the last
+  576 samples per channel for the waveform and makes a 512-bin spectrum with Milkdrop's own
+  FFT. From that come `bass`, `mid`, `treb` and their smoothed `_att` values, where about 1
+  is "normal". A mutex guards the input buffer, so an audio thread can feed it while the
+  render thread draws. It asks for no sample rate.
+- **Preset format (`.milk`).** An INI-like text file. A header (`MILKDROP_PRESET_VERSION=201`,
+  `PSVERSION_WARP=2`, …), then `[preset00]` with about 100 base values (decay, gamma, zoom,
+  rotation, warp, the waveform's mode and colour, borders, motion vectors, echo), then
+  numbered lines of code:
+  - `per_frame_init_N` and `per_frame_N`: equations run once a frame, in Milkdrop's
+    expression language (ns-eel2; projectM has its own, `projectm-eval`). They read `time`,
+    `frame`, `fps`, `bass`, `mid`, `treb` and the `_att` values and write the base values.
+    `q1`…`q32` carry values on to the other stages.
+  - `per_pixel_N`: equations per vertex of the warp mesh (`x`, `y`, `rad`, `ang`). They run on
+    the CPU, which is why mesh size costs time.
+  - `wavecode_K_*`/`wave_K_*` and `shapecode_K_*`/`shape_K_*`: up to four custom waveforms
+    and four custom shapes, each with its own values and equations (per point for waves).
+  - `warp_N` and `comp_N`: two pixel shaders in Milkdrop 2's HLSL dialect (`shader_body`,
+    `tex2D`, `GetBlur1`, `sampler_main`, `texsize`). The warp shader makes the next frame out
+    of the last one (feedback); the composite shader makes what is shown. projectM translates
+    them to GLSL with a bundled HLSL parser (hlslparser) when it loads a preset. Most presets
+    that render wrong or black fail there (release notes; an open issue lists 67 Cream of the
+    Crop presets that don't compile).
+  - Example: "suksma - trapped in fecality.milk", 343 lines: 8 init lines, 18 per-frame lines,
+    a warp shader that blends the last frame with a warped copy of itself and darkens it,
+    and a composite shader that adds relief from the blur.
+- **Presets.** The projectM project's packs: Cream of the Crop (9,795 presets in 10 folders by
+  kind: Dancer, Drawing, Fractal, Geometric, Hypnotic, Particles, Reaction, Sparkle,
+  Supernova, Waveform), the classic projectM pack (about 4,000), En D (about 50), Milkdrop's
+  originals, and a "MegaPack" of more than 130,000. 8,251 of Cream of the Crop's presets have
+  warp or composite shaders. Licence: almost none were released under any licence. The
+  pack's LICENSE says it is "safe to assume" they are public domain, and authors can ask for
+  removal. That is the maintainers' view, not a grant.
+- **Licences.** libprojectM LGPL-2.1, projectm-eval MIT, hlslparser MIT, the SDL frontend
+  GPL-3, the Qt frontend and the Rust bindings LGPL-2.1. Linking libprojectM as a shared
+  library leaves our program's licence up to us.
+- **Frontends.** projectMSDL (`frontend-sdl-cpp`: SDL2, POCO, Dear ImGui) is the main one and
+  is what Steam ships. There is also frontend-qt (Qt 5/6, capture from PipeWire, PulseAudio
+  or JACK) and a Rust one (SDL3, in progress). projectMSDL captures through SDL with monitor
+  sources included (`SDL_AUDIO_INCLUDE_MONITORS`). It is driven by keys: N and P for next and
+  previous, R random, Space lock, Backspace back in history, Up and Down for beat
+  sensitivity, Escape for its settings window (ImGui, made for a mouse), Ctrl+F full screen,
+  Ctrl+I the next audio device, the mouse wheel for next and previous.
+
+### projectM from Steam on gabecube
+
+- Steam app 1358800, "projectM Music Visualizer", installed by the user at 19:38–19:39 in
+  `~/.local/share/Steam/steamapps/common/projectM/` (142 MB): `projectMSDL`,
+  `projectMSDL.properties`, Cream of the Crop in `presets/`, the texture pack in
+  `textures/`. Steam runs it with the tool "native", without the Steam Linux Runtime.
+- `projectMSDL` 2.0.0 has libprojectM 4.1.0 linked in and was built on GitHub's runners
+  against SDL 2.0.20. It runs on SteamOS's own SDL2 (`sdl2-compat` 2.32.70 over SDL3 3.4.12),
+  freetype and libglvnd, and needs nothing else.
+- **Started from the shell's tile, it never ran.** At 19:40:00 the shell launched it
+  (`steam://rungameid/1358800`). Steam logged `LaunchApp waiting for user response to
+  ShowLaunchOption` and was still waiting ten minutes later. Its appinfo lists four launch
+  entries: Windows, macOS, Linux and a Windows `game.exe` of type "none". *Inferred:* Steam
+  asks which one to run, in a dialog nobody saw. gamescope's list then held `413091, 769,
+  1358800` with the focus on Steam (769) and the shell's ID not in the list. *Inferred:* the
+  shell takes 1358800 for a running game and doesn't take the screen back. Home, pressed five
+  times, did nothing. Left as it was; noted for the session looking at Steam's instability.
+- **Run by hand** for 12 s (`DISPLAY=:0` from `gamescope-environment`, untagged, so not on
+  screen): with `--fullscreen=1` it made a 3840×2160 window with `WM_CLASS` `projectMSDL`,
+  played a random Cream of the Crop preset and used about 105 MB of memory. One CPU reading
+  (30 % of a core in the first seconds) is not a measurement. Frame rate and GPU load at 4K
+  weren't measured.
+- **Sound.** With SDL's default audio driver (SDL3's PipeWire driver) the only capture device
+  is "Default capturing device", and opening it fails: "No default audio device available".
+  With `SDL_AUDIO_DRIVER=pulseaudio` it opens as a record stream on source 1797,
+  `alsa_output.pci-0000_03_00.1.hdmi-stereo.monitor`. That is the HDMI sink's monitor and
+  the machine's only source, delivered as float, 2 channels, 44.1 kHz resampled from 48 kHz.
+  So it sees everything the machine plays, the keep-alive tone too (20 Hz at −50 dB;
+  *inferred:* too quiet to move anything).
+- The test wrote `~/.config/projectM/` (a log and an empty settings file), since removed.
+- **As a managed app** it could work: a unit that runs it with `--fullscreen=1` and
+  `SDL_AUDIO_DRIVER=pulseaudio`, and `windowClass: "projectMSDL"`. What it lacks: the
+  remote's keys don't fit (Left, Right and OK do nothing; Escape opens a settings window made
+  for a mouse), there is no Back to leave, and it lives in Steam's folder and changes with
+  Steam's updates. A `.properties` file and a key map of our own would make it usable for a
+  trial. For good use it would need our own patched build of the frontend (GPL-3) anyway.
+
+### libprojectM in the toolchain image
+
+Built master (4.2.0, commit 9e26f5b, projectm-eval as a submodule) in
+`tv/toolchains/steamos-3.9:dev` with the network off. It configures and builds without
+changes (CMake, Ninja, and the image's flex and bison for projectm-eval) in under a minute.
+The source must be writable, because projectm-eval generates its scanner and parser into its
+source folder. Result: `libprojectM-4.so.4.2.0` (2.0 MB) and
+`libprojectM-4-playlist.so.4.2.0` (90 kB), which need only libstdc++, libm, libgcc_s and
+libc; GL is looked up at run time. Not yet run on the machine.
+
+### Proposal (to discuss)
+
+A program of our own, `apps/visualizer`, built like the others: Qt Quick with C++, a user
+service that the shell starts and shows.
+
+1. **Rendering: libprojectM as a library, not only its format.** Reimplementing Milkdrop
+   (the expression language, the HLSL dialect, the warp mesh, the blur passes, transitions)
+   would take years, and projectM has done it. With it, the ~10,000 existing presets work
+   from the first day. Use a pinned commit of 4.2 (for rendering into our framebuffer),
+   built in the toolchain image and shipped as a `.so` next to the program, which keeps the
+   LGPL simple. It draws into a framebuffer in a Qt Quick item (`QQuickFramebufferObject`,
+   with the window on Qt's OpenGL backend), so the program's own Qt Quick can draw on top: a
+   preset's name and description when it changes, and what is playing.
+2. **Presets: our own descriptions around the existing ones, and later our own kind beside
+   them.** 10,000 presets can't be browsed with a d-pad, and many are poor or broken. So the
+   program shows lists that we make. A list names presets, and each preset gets a
+   description of ours: name, author, a sentence, tags, rating, how long it shows, whether it
+   works. The `.milk` files stay as they are. The deploy downloads them from a pinned commit
+   of the preset pack; they aren't kept in this repository because their licence is
+   unclear. Later, presets of our own kind, split as vizz.fm does: a "scene" is a folder with
+   GLSL shaders (several passes with feedback, like Milkdrop's warp and composite) and the
+   parameters it declares; a preset is a description and values for one scene. Look at an
+   existing format for the scene before we make one up: ISF, the Interactive Shader Format,
+   puts JSON in a comment at the top of a GLSL file and has inputs for audio and FFT.
+3. **Sound: a PulseAudio record stream on the default sink's monitor** (`@DEFAULT_MONITOR@`),
+   through libpulse as the shell already does for volume. PipeWire serves it, as the test
+   above showed. 48 kHz float stereo goes into `projectm_pcm_add_float` from the stream's
+   thread. Still to measure: how long the sound takes from the machine's output to the ear
+   (HDMI, the TV, the soundbar). Otherwise the picture comes before the sound; the program
+   can hold the sound back by that much.
+4. **In the shell**, in this order:
+   - A tile that opens it as a managed app, with its own app ID and `windowClass`; Back
+     leaves. Keys: Left and Right for the previous and next preset, OK to keep this one
+     (lock), Up and Down to change the list, a key for the description. It plays nothing
+     itself, so it has no MPRIS player. While there is sound it counts as activity for idle,
+     as the shell's own videos do.
+   - Behind music playing in the background: when something plays that keeps playing when
+     left (`background`) or shows only a cover (`coverOnly`), the screensaver may show the
+     visualizer instead of photos (a setting). That suits the OLED: nothing stays still.
+   - Later, perhaps as the picture of a music player of our own.
+
+Open for the user:
+
+- libprojectM as the renderer, or a program that is ours top to bottom (then only our own
+  scenes, without the Milkdrop presets)?
+- First try projectMSDL from Steam as a managed app (a unit and a key map), or go straight to
+  our own program?
+- Which places: the tile, the screensaver behind music, or both?
+- Which look matters more: vizz.fm's (a few polished scenes) or Milkdrop's (many wild
+  community presets)?
+
+### projectM from Steam, tried by the user; decided (2026-11-28, evening)
+
+Steam came free of its launch question by itself after a while, and the user could open
+projectM. As a TV program it doesn't work:
+
+- Its menus are made for a mouse, not a TV or a controller.
+- Many presets are too fast and too wild, or don't fit the music; some are broken. A random
+  one at start is often a flashing mess.
+- Presets change on a fixed timer.
+- As a Steam game there is no way back to the shell, and when the music stops it stays on
+  screen until someone deals with it.
+
+Decided:
+
+- **libprojectM as the library** for the drawing, in a program of our own that fits the
+  shell.
+- **A selection of good presets**, not the whole pack at random.
+- **Presets change when it suits the music**, for example when the song changes, not on a
+  fixed timer.
+- Not decided yet: where it starts from. Candidates are the screensaver while music plays,
+  a tile, and the power menu.
+
+### The scaffold (2026-11-28, night)
+
+`apps/visualizer`, built in the toolchain image, not yet run on the machine
+([apps/visualizer/DEVELOPMENT.md](../apps/visualizer/DEVELOPMENT.md)): one list of three
+presets, Left and Right through it, Back leaves, a Visualizer tile on Home.
+
+- `parec -d @DEFAULT_MONITOR@` on gabecube records the HDMI sink's monitor through
+  PipeWire, but only with a small fragment (`--latency-msec=20`): with its default it wrote
+  nothing in two seconds. PulseAudio's default record fragment is about two seconds. The
+  program asks for 10 ms.
+- The three presets in the first list are picked by their authors' names only (Geiss,
+  Rovastar, Flexi), not looked at: `reviewed: false`.
+- The texture pack (`presets-milkdrop-texture-pack`) names no licence either. Like the
+  presets, the deploy downloads it from a pinned commit; this repository has only our lists.
+- Each preset's description is in the list for now. Whether it belongs in one catalogue
+  instead (a preset in two lists, described once) is left until there is a second list.
+- The web app's `OnScreen` and `ShellClient` moved to `shared/app` (`TvShared.App`): the
+  visualizer needs both, and neither knew anything of websites.
+- In the shell: on screen while any app plays, the visualizer counts as watched for idle;
+  left, it closes after a minute.
+
+### First run on the machine (2026-11-29)
+
+Deployed with the shell and the web app.
+
+- projectM 4.2.0 starts in Qt Quick's OpenGL context (`projectm_create_with_opengl_load_proc`
+  with Qt's `getProcAddress`) and draws into the item's framebuffer at 3840×2160. Tides took
+  about 5 % of one core; the GPU's share was not measured.
+- It records from `alsa_output.pci-0000_03_00.1.hdmi-stereo.monitor`, the default sink's
+  monitor.
+- **The tile didn't open the second time.** The shell's one-minute timer stopped the
+  visualizer, and the process never ended: it sat in systemd's `stop-sigterm` with every
+  thread idle, and each press of the tile only queued another start behind the stop.
+  `/proc/<pid>/status` showed SIGTERM caught (`SigCgt` bit 0x4000) though the program sets no
+  handler: SDL, which `GamepadInput` uses, catches SIGTERM and SIGINT and turns them into an
+  SDL quit event, which nothing of ours reads. The shell and the web app didn't hit this
+  because each already turned SIGTERM into a Qt quit, for their own reasons (the shell hands
+  the screen back to Steam, the web app writes its profile). That code moved to `shared/app`
+  (`quitOnTermination`), and the visualizer uses it: it now stops in well under a second. It
+  would have hung for systemd's 90 s and then been killed.
+- It closed once while the user watched: that was a test of ours stopping the service at
+  the moment the user opened the tile, not a fault.
+- The user found it looked good, and wanted more and better presets.
+
+### Every preset, marked by the viewer (2026-11-29)
+
+Decided with the user: no hand-made lists for now. The visualizer offers every preset of
+Cream of the Crop; the viewer marks the good ones with the remote (Up) and turns off the ones
+they don't like (Down); the good ones change by themselves when the song changes, with a
+change after five minutes on the same song. Presets projectM can't load are marked broken by
+the program. The marks stay on the machine, not in the repository: they are the viewer's
+taste. How it works: [apps/visualizer/DEVELOPMENT.md](../apps/visualizer/DEVELOPMENT.md).
+
+- Rejected for now: picking presets by their authors' names (the first list did that,
+  unseen), and an automatic pass that renders every preset and leaves out the flashing and
+  fast ones before anyone looks. That pass stays possible later, to make going through
+  everything quicker.
+- Cream of the Crop's four "! Transition" presets fade to black and are left out: 9,791
+  presets remain.
+- What a new song is: YouTube's player (Chromium's MPRIS) gives `xesam:title` and
+  `xesam:artist` with each video, and a `mpris:trackid` of its own; the visualizer takes a
+  change of title or artist, as the shell does for its top bar.
+
+### Checking every preset (2026-11-29)
+
+- The user went through about 130 presets: 41 good, 92 off, none broken. Loading errors
+  alone would have kept none of the 92 away.
+- projectM fails a preset only when the file can't be read. A warp or composite shader that
+  doesn't translate from HLSL or compile, per-frame or per-pixel equations that don't
+  compile, an image not found: each is logged, and the preset runs with a plain default in
+  its place ("Like Milkdrop, only this code block is disabled", in its source). So the
+  visualizer never saw those, and some of the 92 may have been such. Everything, compiling
+  the shaders included, happens inside `projectm_load_preset_file`, so what projectM logs on
+  that thread during the call belongs to that preset (`projectm_set_log_callback`, per
+  thread, since 4.2).
+- Decided with the user: the visualizer marks such a preset broken while it is watched, and
+  a check goes through all of them by itself first. It measures and doesn't judge, so its
+  limits can be tuned on the results.
+- Trial on the machine, offscreen at 512×288 on gamescope's X display, run by hand from a
+  folder in `/tmp`: 20 presets in 5 s. Three presets broken on purpose: equations (`zoom = =
+  sin(`), a warp shader with no braces, a file of garbage. Each was caught, the first two as
+  problems with projectM's message, the last as failed.
+- The same preset measures a little differently from run to run: presets use random numbers.
+- The whole pack, as a transient user service (`systemd-run --user`, Nice 10): 9,791 presets
+  in 45 minutes, 0.3 s each, loads of 1 to 24 ms. None failed. 533 logged problems:
+  - 300 only images not found, 16 names the texture pack lacks ("pic" 86 presets, "rose"
+    76, "shub1" 52, "grad3" 47, …). Three of the user's good presets are among them, so a
+    missing image doesn't count as a flaw, in the check or while watching.
+  - 233 a shader or equations replaced: composite shaders 136, other fragment shaders 63,
+    per-frame code 49, warp shaders 36, per-pixel code 10, custom shapes 8 (a preset can
+    have several). One of the user's good presets, one of their off ones.
+- Against the user's 41 good and 92 off presets:
+  - Big brightness jumps (a tenth of the whole picture's brightness from one frame to the
+    next) tell them apart best: 3 a second or more catches 35 of the off ones and 1 good one
+    (2,566 presets in all); 1 a second, 51 off and 4 good; 5 a second, 23 off and none good.
+  - Brightness and motion don't: under 0.02 brightness held 3 good and 10 off (854 in all),
+    under 0.002 motion 1 good and 4 off. One good preset is black for its first three
+    seconds to the made-up beat. Black and still together (under 0.005 and 0.001): 251
+    presets, 1 good, 4 off.
+  - Load times are the same for both.
+- Decided: leave out of "everything" what failed, what has a shader or equations replaced,
+  and what jumps 3 times a second or more; dark and still only measured. That leaves out
+  2,756 presets, and would have spared the user 36 of their 92 offs.
+- YouTube changes title and artist in two signals, so a new song arrives as two
+  (" – D.A.N.C.E." then "Justice – D.A.N.C.E."). The 20 seconds between changes covers it.
+  It also reports "YouTube on TV" as a title between videos.
+
+### A browser instead of a filter (2026-11-30)
+
+The user on the check's results: what matters is how a preset looks in the end, and that is
+hard to judge from a simple measurement; nothing should be left out by one for now. Better
+to sort them into buckets. What they had been looking for, as candidates for measuring
+later:
+
+- Reactivity: following the music is good; doing something wild on a silent track is not,
+  and neither is reacting to every wiggle of the waveform.
+- Still parts of the picture, frames around the screen and grids that don't move: on the
+  OLED, over a long time, burn-in. The main thing they were watching for.
+- Mostly black with nothing interesting going on: a definite no.
+- Many move too fast, and would be fine slowed down a lot.
+- Discontinuity: sudden changes, steps and randomness, are tiring; fine sometimes if they
+  follow the music, too much above some rate.
+
+On "too fast": Milkdrop's motion (zoom, rotation, warp) is a step per frame, so the frame
+rate sets the speed. The TV runs at 3840x2160 at 60 Hz (gamescope, "selecting mode
+3840x2160@60Hz"), so not faster than a common Milkdrop setup; 30 frames a second is still
+worth a try.
+
+Then the user's idea: a browser that runs the presets live in small views, several at
+once, each opening full screen and closing again. Looking at many at the same time is the
+quicker way to find the good ones. Decided with the user: 4x4 ("the screen is big"),
+folder by folder with the likeliest first in each folder, marking with the controller's Y
+and X in the grid and through a menu (OK held, for the remote). The check now only sorts:
+nothing is left out, and a preset loaded with parts replaced is no longer marked broken
+while watching.
+
+Load times from the check, for 16 presets changing at once: median 3 ms, 90th percentile
+13 ms, at most 40 ms per preset (mostly compiling shaders). The views load one per frame.
+
+Deployed the same night. The user: "It runs just fine." Each view draws into a framebuffer
+of its own size (960x540), not 4K scaled down, so the grid is as many pixels as one full
+view; what does grow 16 times is projectM's per-frame and per-vertex equations, on the CPU.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

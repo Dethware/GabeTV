@@ -50,6 +50,9 @@ signals:
     void activity();
     // LB (-1) / RB (+1), only while enabled. Controller-only: no key event.
     void shoulderPressed(int direction);
+    // Y (the top face button) and X (the left one), the same way.
+    void yPressed();
+    void xPressed();
     void windowChanged();
     void enabledChanged();
     void sticksChanged();

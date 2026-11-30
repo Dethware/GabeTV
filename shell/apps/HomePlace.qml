@@ -5,7 +5,8 @@ import TvShell.Common
 import TvShell.Switch
 
 // The first place: apps, at stable positions. YouTube and Jellyfin for now; music and others
-// join later. Ring Fit Adventure (in Eden) stands here too, with the icon from its game file.
+// join later. Ring Fit Adventure (in Eden) stands here too, with the icon from its game file,
+// and the music visualizer.
 FocusScope {
     id: place
 
@@ -38,6 +39,10 @@ FocusScope {
             ListElement {
                 appId: "ringfit"
                 name: "Ring Fit Adventure"
+            }
+            ListElement {
+                appId: "visualizer"
+                name: "Visualizer"
             }
         }
 

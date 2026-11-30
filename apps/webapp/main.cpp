@@ -1,21 +1,19 @@
 // webapp <site folder>: one website full screen, as a program of its own (DEVELOPMENT.md).
 
 #include "MediaKind.h"
+#include "QuitOnTermination.h"
 #include "Site.h"
 #include "SiteSettings.h"
 
 #include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include <QSocketNotifier>
 #include <QtQml/QQmlExtensionPlugin>
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
 
-#include <csignal>
-#include <sys/eventfd.h>
-#include <unistd.h>
 #include <xcb/xcb.h>
 
+Q_IMPORT_QML_PLUGIN(TvShared_AppPlugin)
 Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)
 
 namespace {
@@ -50,29 +48,6 @@ void scaleToOutput()
         qputenv("QT_SCALE_FACTOR", QByteArray::number(factor, 'f', 4));
 }
 
-int quitFd = -1;
-
-void requestQuit(int)
-{
-    const quint64 one = 1;
-    [[maybe_unused]] auto written = ::write(quitFd, &one, sizeof(one));
-}
-
-// systemd stops the unit with SIGTERM: a normal quit, so the profile is written out.
-void quitOnTermination(QGuiApplication &app)
-{
-    quitFd = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-    if (quitFd < 0)
-        return;
-    auto *notifier = new QSocketNotifier(quitFd, QSocketNotifier::Read, &app);
-    QObject::connect(notifier, &QSocketNotifier::activated, &app, &QCoreApplication::quit);
-    struct sigaction action = {};
-    action.sa_handler = requestQuit;
-    sigemptyset(&action.sa_mask);
-    sigaction(SIGTERM, &action, nullptr);
-    sigaction(SIGINT, &action, nullptr);
-}
-
 } // namespace
 
 int main(int argc, char *argv[])
@@ -94,6 +69,7 @@ int main(int argc, char *argv[])
     QtWebEngineQuick::initialize();
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("webapp-") + name);
+    // A normal quit on SIGTERM, so the profile is written out.
     quitOnTermination(app);
 
     Site site(folder);

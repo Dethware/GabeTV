@@ -230,10 +230,10 @@ Immich's own names are too coarse; see the log, "Place names".
 ### Managed apps (`apps/ManagedApp.*`, `apps/AppSettings.*`, `Main.qml`)
 
 A managed app is a separate program the shell starts and shows itself, without Steam:
-YouTube (a web app, `../apps/webapp`), Jellyfin Desktop (`../apps/jellyfin-desktop`) and
-Eden with a Switch game (`../apps/eden`). Each runs as its own user service
-(`webapp@youtube.service`, `jellyfin-desktop.service`, `eden.service`, installed with the
-program), so restarting the shell doesn't end it and the shell picks a running one up again.
+YouTube (a web app, `../apps/webapp`), Jellyfin Desktop (`../apps/jellyfin-desktop`), Eden
+with a Switch game (`../apps/eden`) and the music visualizer (`../apps/visualizer`). Each
+runs as its own user service (`webapp@youtube.service`, `jellyfin-desktop.service`,
+`eden.service`, `visualizer.service`, installed with the program), so restarting the shell doesn't end it and the shell picks a running one up again.
 
 `ManagedApp` does three things for one such program:
 
@@ -280,10 +280,12 @@ is there. The rules that span the apps:
 - **Closing a left app:** an app that is running, not shown and not playing is closed after
   the time in Settings, Apps (`AppSettings.closeAfter`, in `tvshell.conf` `[apps]`:
   YouTube 0, kept; Jellyfin ten minutes), counted from when it was left or stopped playing,
-  also for one found running at start. Eden has no such timer: a parked game stays.
+  also for one found running at start. Eden has no such timer: a parked game stays. The
+  visualizer closes a minute after it is left: it has nothing to keep.
 - **Idle:** time counts while the app is on screen (`frontAppOnScreen`); its `playing`
   (unless `coverOnly`) is foreground activity like the shell's own videos, and any app
-  playing `background` is `audioPlaying` (`IdleController`, Idle). Keys go to the app's
+  playing `background` is `audioPlaying` (`IdleController`, Idle). The visualizer plays
+  nothing itself: on screen while any app plays, it counts as watched. Keys go to the app's
   window, so the shell sees input there only through gamescope's input counter. Screen off
   over an app pauses it unless it is `background`; `aboutToSleep` pauses every app.
 - **The top bar** (`NowPlayingButton`) shows YouTube while it isn't shown and either plays

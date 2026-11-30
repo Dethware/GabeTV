@@ -5,14 +5,14 @@
 #include <QWindow>
 #include <QtQml/qqmlregistration.h>
 
-// The program's side of living inside the shell: the Back key, and asking the shell to take
+// A program's side of living inside the shell: the Back key, and asking the shell to take
 // the screen back.
 //
 // While `enabled`, Back (the remote's Back, the controller's B) is taken from the window
-// before the page sees it and reported as backPressed(), so the site can say what it means
-// there. sendEscape() then gives the page Escape, which TV web apps take as back; leave()
-// asks the shell (its LeaveApp on the session bus), which pauses the program and shows
-// itself, as Home does.
+// before anything in it sees it and reported as backPressed(), so the program can say what
+// it means there. sendEscape() gives the window Escape instead (the web app: TV web apps
+// take it as back); leave() asks the shell (its LeaveApp on the session bus), which pauses
+// the program and shows itself, as Home does.
 class ShellClient : public QObject
 {
     Q_OBJECT

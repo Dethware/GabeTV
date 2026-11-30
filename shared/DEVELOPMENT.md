@@ -1,14 +1,15 @@
 # shared: development
 
 Code used by more than one program of this project: the shell (`../shell`) and the
-programs it shows that are our own (`../apps/webapp`). Programs built from someone else's
+programs it shows that are our own (`../apps/webapp`, `../apps/visualizer`). Programs built from someone else's
 source (Jellyfin, Eden) don't use it. Each folder is one QML module, built as a static
 library and linked into each program that uses it, laid out like the shell's topics
 (`../shell/DEVELOPMENT.md`, Layout). Nothing here knows about any one program.
 
 | Folder | Module | What |
 |---|---|---|
-| `input/` | `TvShared.Input` | `GamepadInput`: Steam's virtual pad (SDL3) as key events for a window, so the remote, a keyboard and the controller arrive the same way (`../shell/DEVELOPMENT.md`, "Controller and keys"). `FreshKeys`: from the moment a program is shown, nothing until a key is freshly pressed |
+| `app/` | `TvShared.App` | A program's side of being shown by the shell. `OnScreen`: whether gamescope shows the program's window (its `STEAM_GAME` against `GAMESCOPE_FOCUSED_APP`, as the shell's `BaseLayer` does). `ShellClient`: takes Back from the window and asks the shell to take the screen back (`LeaveApp` on the session bus). `quitOnTermination` (C++): SIGTERM from systemd as a normal quit; without it a program that reads the controller never ends, because SDL catches SIGTERM itself |
+| `input/` | `TvShared.Input` | `GamepadInput`: Steam's virtual pad (SDL3) as key events for a window, so the remote, a keyboard and the controller arrive the same way (`../shell/DEVELOPMENT.md`, "Controller and keys"); LB/RB, Y and X, which the remote doesn't have, are signals instead (`shoulderPressed`, `yPressed`, `xPressed`). `FreshKeys`: from the moment a program is shown, nothing until a key is freshly pressed |
 
 A program on screen that isn't the shell reads the controller itself: the shell reads it
 only while it is on screen, because the same virtual pad feeds games. So the web app has
@@ -19,7 +20,8 @@ opened it): that key's repeats and release would otherwise act in it.
 ## Building
 
 A program adds the folder with `add_subdirectory(<path to shared> shared)`, links the
-modules it uses (`tvshared_input` and its plugin, `tvshared_inputplugin`) and imports the
-plugin in its `main.cpp` (`Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)`). Its `build.sh`
+modules it uses (`tvshared_input` and its plugin, `tvshared_inputplugin`; `tvshared_app` and
+`tvshared_appplugin`) and imports the plugins in its `main.cpp`
+(`Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)`, `Q_IMPORT_QML_PLUGIN(TvShared_AppPlugin)`). Its `build.sh`
 mounts the whole repository read-only and points CMake at its own folder in it, so
-`../shared` is there in the container. Logging category: `tv.gamepad`.
+`../shared` is there in the container. Logging categories: `tv.gamepad`, `tv.screen`, `tv.shell`.

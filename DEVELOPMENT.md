@@ -15,19 +15,21 @@ gamescope. Everything of ours runs inside or next to that session.
 | `shell/` | The TV's home screen: places with apps, games and photos, the screensaver, idle and power | An X11 window in the Gaming Mode session, a user service | [shell/DEVELOPMENT.md](shell/DEVELOPMENT.md) |
 | `controllers/` | The only program that talks to the Joy-Cons and the Pro Controller | A system service running as the user | [controllers/DEVELOPMENT.md](controllers/DEVELOPMENT.md) |
 | `apps/webapp/` | A website as a program of its own; YouTube is its first site | A user service per site the shell starts and shows | [apps/webapp/DEVELOPMENT.md](apps/webapp/DEVELOPMENT.md) |
+| `apps/visualizer/` | A music visualizer: Milkdrop presets drawn by libprojectM to what the machine plays, the good ones marked by the viewer | A user service the shell starts and shows | [apps/visualizer/DEVELOPMENT.md](apps/visualizer/DEVELOPMENT.md) |
 | `apps/jellyfin-desktop/` | Jellyfin's player, patched to behave on a TV | A user service the shell starts and shows | [apps/jellyfin-desktop/README.md](apps/jellyfin-desktop/README.md) |
 | `apps/eden/` | The Eden emulator with our controller source and patches | A user service the shell starts and shows | [apps/eden/DEVELOPMENT.md](apps/eden/DEVELOPMENT.md) |
 | `system/` | The remote's key map and pairing script, a watchdog for Steam's interface | Files in `/etc`, a user service | [system/steam-ui-watchdog/README.md](system/steam-ui-watchdog/README.md) |
-| `shared/` | Code the shell and the web app both build in (the controller as keys) | Linked into each | [shared/DEVELOPMENT.md](shared/DEVELOPMENT.md) |
+| `shared/` | Code the shell and its own programs build in (the controller as keys, being shown by the shell) | Linked into each | [shared/DEVELOPMENT.md](shared/DEVELOPMENT.md) |
 | `toolchains/` | Container images with SteamOS's own package versions, to build all of the above | On the development machine | [toolchains/README.md](toolchains/README.md) |
 
 How they meet:
 
 - **The screen.** The shell tags its window as a "game" for gamescope and puts itself first
   in gamescope's list of what to show; Steam keeps running behind it for games, downloads
-  and its own menus. A program the shell starts itself (YouTube, Jellyfin, Eden) is tagged
-  the same way and shown in place of the shell; Home brings the shell back. What such a
-  program plays reaches the shell over MPRIS, which is also how the shell pauses it.
+  and its own menus. A program the shell starts itself (YouTube, Jellyfin, Eden, the
+  visualizer) is tagged the same way and shown in place of the shell; Home brings the shell
+  back. What such a program plays reaches the shell over MPRIS, which is also how the shell
+  pauses it.
 - **Input.** The remote's keys and Steam's virtual gamepads reach the shell. The Joy-Cons
   and the Pro Controller reach nothing directly: the controller service owns them and makes
   virtual controllers for Steam and ordinary programs, and gives an emulator of the Switch
@@ -125,6 +127,7 @@ How they meet:
 | Steam games | Steam's library, started through Steam | In the shell |
 | Ring Fit Adventure, other Switch games | Eden, built from source, with the real Joy-Cons and Ring-Con through the controller service | Ring Fit plays; more games are next |
 | Music (Symfonium) | Android only, so Waydroid | Not started |
+| Music visualizer | Our own program with libprojectM: every preset of the pack, the viewer marks the good ones and turns off the rest, and the good ones change when the song changes, not on a timer ([log](docs/gabecube-findings.md), "A music visualizer") | From a tile on Home. Where else it starts from (the screensaver while music plays, the power menu) is open |
 
 Waydroid, if it comes to that: it needs binder in the kernel, and the install scripts for
 SteamOS that exist modify the read-only root and break on updates. It is regular Android,
