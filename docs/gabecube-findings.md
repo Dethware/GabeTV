@@ -4264,6 +4264,41 @@ Deployed the same night. The user: "It runs just fine." Each view draws into a f
 of its own size (960x540), not 4K scaled down, so the grid is as many pixels as one full
 view; what does grow 16 times is projectM's per-frame and per-vertex equations, on the CPU.
 
+## Woken by itself, then stuck on the shell (2026-11-29)
+
+The user's report: the machine woke without anyone touching it. Then, trying to use
+YouTube, the screen switched to the shell, the shell still took YouTube as open, and the
+YouTube key and tile did nothing.
+
+**The wake (21:10:47).** The wake interrupt was IRQ 9 (ACPI), and the remote reconnected
+within the same second. So the shell rightly took it as the remote's wake: "screen stays
+off until a key". 0.9 ms later came "sleep called off" and Active, with no key logged. The
+logind resume signal was handled 190 ms later than at the other resumes that day (at
+.455 s; .268–.270 s otherwise), and the remote had already connected. *Inferred:*
+gamescope's input counter, which moves by itself at every resume, reached us after the
+resume signal instead of before it. The `m_suspended` guard only covers the "before"
+order. At the four other resumes that day, the ready state held.
+Fix: for 1 s after such a resume, activity other than a key press reaching the shell is
+ignored while the screen is off. It logs "input … ms after the resume: not taken as a
+key", which confirms the cause the next time it happens.
+
+**Stuck on the shell (21:12:24, again at 21:13:36).** The screensaver came over YouTube
+(nothing playing, 60 s without input) and ended in the same millisecond, followed by
+"Binding loop detected for property frontApp". The chain: Screensaver → `frontApp` 0 →
+`BaseLayer::evaluate()`, which runs within `setFrontApp` → `frontAppOnScreen` false, while
+gamescope still shows YouTube and the shell isn't focused yet → `counting` false →
+`setCounting` ends the screensaver → Active → `frontApp` again, inside its own binding.
+QML stopped there, so `frontApp` stayed 0. The shell had the screen with no screensaver,
+`shownApp` was still YouTube, and `openYouTube()` returns when YouTube is the shown app.
+Home cleared it (`leaveApp()`), after which the tile opened YouTube again (21:12:33).
+Fix: counting stops only after 1.5 s with neither the shell nor its app on screen, from a
+timer and never within the call. That also lets the screensaver stay over an app: the
+hand-over had ended it every time.
+
+Not checked: whether the user was pressing keys in YouTube in the minute before the
+screensaver. If they were, the input counter didn't count keys that went to the web app,
+which is its own problem.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

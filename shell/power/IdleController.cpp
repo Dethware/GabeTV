@@ -26,6 +26,13 @@ constexpr int SwallowAfterWakeMs = 400;
 // The Power press that turned the screen off also shows up as input (gamescope's input
 // counter, its key release): don't let that wake the screen right away.
 constexpr int IgnoreAfterScreenOffMs = 1000;
+// Gamescope's input counter moves by itself as the machine resumes. Its notice can arrive
+// after logind's word that we're back (1 ms after it once, 2026-11-29), and then woke the
+// screen the remote had only been picked up for.
+constexpr int IgnoreAfterResumeMs = 1000;
+// Handing the screen between the shell and an app, gamescope shows neither for a moment:
+// counting only stops (and the screensaver gives way to Steam) once that lasts.
+constexpr int CountingLostMs = 1500;
 // A short Power press completes (on release) this soon after its press woke the screen.
 constexpr int JustWokeMs = 1500;
 // Music that pauses for less than this hasn't stopped (the gap between two tracks).
@@ -72,6 +79,10 @@ IdleController::IdleController(QObject *parent)
         repeatScreenWake();
     });
 
+    m_countingLost.setSingleShot(true);
+    m_countingLost.setInterval(CountingLostMs);
+    connect(&m_countingLost, &QTimer::timeout, this, [this] { applyCounting(false); });
+
     m_readyWindow.setSingleShot(true);
     m_readyWindow.setInterval(ReadyWindowMs);
     connect(&m_readyWindow, &QTimer::timeout, this, &IdleController::readyWindowEnded);
@@ -100,6 +111,7 @@ void IdleController::prepareForSleep(bool start)
     m_suspended = false;
     m_waitingForRemote = false;
     if (!m_remoteHeldSleep) {
+        m_sinceResume.start();
         // The remote may have woken us. It may even have connected before this signal came.
         if (m_state != State::ScreenOff)
             setState(State::ScreenOff);
@@ -193,6 +205,24 @@ IdleController::~IdleController()
 
 void IdleController::setCounting(bool counting)
 {
+    // Back before it ran out: the screen only changed hands between the shell and an app.
+    if (counting)
+        m_countingLost.stop();
+    if (m_counting == counting)
+        return;
+    // Later, never in the same call: the screensaver taking the screen from an app ends up
+    // here, and ending it again at once (re-entering the bindings that set this) left the
+    // shell on screen while it still counted the app as shown (log, 2026-11-29).
+    if (!counting) {
+        if (!m_countingLost.isActive())
+            m_countingLost.start();
+        return;
+    }
+    applyCounting(true);
+}
+
+void IdleController::applyCounting(bool counting)
+{
     if (m_counting == counting)
         return;
     m_counting = counting;
@@ -240,6 +270,10 @@ void IdleController::activity()
     if (m_state == State::ScreenOff && m_sinceScreenOffRequest.isValid()
         && m_sinceScreenOffRequest.elapsed() < IgnoreAfterScreenOffMs)
         return;
+    if (m_state == State::ScreenOff && m_sinceResume.isValid() && m_sinceResume.elapsed() < IgnoreAfterResumeMs) {
+        qCInfo(lcIdle) << "input" << m_sinceResume.elapsed() << "ms after the resume: not taken as a key";
+        return;
+    }
     // The screensaver is left by key presses only (see eventFilter): while it shows, the shell
     // has the screen and its keys, and some keys browse the screensaver instead of ending it.
     if (m_state == State::Screensaver) {

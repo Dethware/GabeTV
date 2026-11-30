@@ -115,10 +115,16 @@ screensaver.
 
 ### Idle (`power/IdleController.*`)
 
-States Active → Screensaver → ScreenOff, then suspend. Counts only while the shell is on
-screen. Activity: keys reaching the shell, controller input (also during games), gamescope's
-`GAMESCOPE_INPUT_COUNTER`, the global keys, resume. Its event filter lets Left, Right and
-Return through to the screensaver; other keys only wake.
+States Active → Screensaver → ScreenOff, then suspend. Counts only while the shell or the
+app it shows is on screen (`counting`). Handing the screen between the two, gamescope shows
+neither for a moment, so counting stops only once that has lasted 1.5 s, and never within
+the change that started it: the screensaver taking the screen from an app would otherwise
+end itself at once. When counting stops, the screensaver gives way. Activity: keys reaching
+the shell, controller input (also during games), gamescope's `GAMESCOPE_INPUT_COUNTER`, the
+global keys, resume. For a second after a resume that may have been the remote's, activity
+other than a key press reaching the shell is ignored: the input counter moves by itself as
+the machine resumes. Its event filter lets Left, Right and Return through to the
+screensaver; other keys only wake.
 
 Three kinds of activity hold the chain back. Input restarts the idle time. Foreground
 (`watching`, set in `Main.qml`: a photo's video, the shown app playing something that isn't

@@ -154,6 +154,7 @@ private:
     // The ready window after a resume ran out without the remote: something else woke us.
     void readyWindowEnded();
     void saveTime(const QString &key, int &member, int seconds);
+    void applyCounting(bool counting);
 
     bool m_counting = false;
     bool m_audioPlaying = false;
@@ -166,6 +167,10 @@ private:
     QElapsedTimer m_sinceWatched;
     QElapsedTimer m_sinceWake;
     QElapsedTimer m_sinceScreenOffRequest;
+    // Since a resume the remote didn't hold (while it isn't known yet what woke us).
+    QElapsedTimer m_sinceResume;
+    // Runs while neither the shell nor its app has the screen; counting stops when it ends.
+    QTimer m_countingLost;
     QTimer m_tick;
     // Runs out when the music has really stopped (not just between two tracks).
     QTimer m_audioStopped;
