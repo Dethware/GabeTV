@@ -12,7 +12,7 @@ gamescope. Everything of ours runs inside or next to that session.
 
 | Part | What it is | Runs as | Its notes |
 |---|---|---|---|
-| `shell/` | The TV's home screen: places with apps, games and photos, the screensaver, idle and power | An X11 window in the Gaming Mode session, a user service | [shell/DEVELOPMENT.md](shell/DEVELOPMENT.md) |
+| `shell/` | The TV's home screen: places with apps, games, photos and the weather, the screensaver, idle and power | An X11 window in the Gaming Mode session, a user service | [shell/DEVELOPMENT.md](shell/DEVELOPMENT.md) |
 | `controllers/` | The only program that talks to the Joy-Cons and the Pro Controller | A system service running as the user | [controllers/DEVELOPMENT.md](controllers/DEVELOPMENT.md) |
 | `apps/webapp/` | A website as a program of its own; YouTube is its first site | A user service per site the shell starts and shows | [apps/webapp/DEVELOPMENT.md](apps/webapp/DEVELOPMENT.md) |
 | `apps/visualizer/` | A music visualizer: Milkdrop presets drawn by libprojectM to what the machine plays, the good ones marked by the viewer | A user service the shell starts and shows | [apps/visualizer/DEVELOPMENT.md](apps/visualizer/DEVELOPMENT.md) |

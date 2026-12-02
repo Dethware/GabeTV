@@ -1,10 +1,13 @@
 import QtQuick
 import TvShell.Audio
 import TvShell.Common
+import TvShell.Weather
 
-// The bar above the places: a tab per place and Settings. Left/right only move the highlight;
-// OK switches to the highlighted place (the highlight stays on the tab; Down goes into it).
-// While something plays in the background, it sits left of Settings; OK there toggles pause.
+// The bar above the places: a tab per place, and at the right the weather now, the time and
+// Settings (a cog). Left/right only move the highlight; OK switches to the highlighted place
+// (the highlight stays on the tab; Down goes into it). While something plays in the
+// background, it sits left of the weather; OK there toggles pause. The weather and the time
+// can't be highlighted.
 FocusScope {
     id: bar
 
@@ -16,6 +19,9 @@ FocusScope {
     property string nowPlayingTitle
     property string nowPlayingArtist
     property bool nowPlayingPaused
+
+    // The place whose weather shows here.
+    required property WeatherForecast weather
 
     signal tabActivated(int index)
     signal settingsActivated()
@@ -70,8 +76,8 @@ FocusScope {
     NowPlayingButton {
         id: nowPlaying
 
-        anchors.right: settingsButton.left
-        anchors.rightMargin: 32
+        anchors.right: weatherAndTime.left
+        anchors.rightMargin: 40
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.nowPlayingTitle.length > 0
         source: bar.nowPlayingSource
@@ -87,13 +93,46 @@ FocusScope {
         onVisibleChanged: if (!visible && activeFocus) settingsButton.forceActiveFocus()
     }
 
-    BarButton {
+    Row {
+        id: weatherAndTime
+
+        anchors.right: settingsButton.left
+        anchors.rightMargin: 24
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 32
+
+        WeatherNow {
+            anchors.verticalCenter: parent.verticalCenter
+            forecast: bar.weather
+        }
+
+        ClockText {
+            anchors.verticalCenter: parent.verticalCenter
+            color: "white"
+            font.pixelSize: 40
+        }
+    }
+
+    Rectangle {
         id: settingsButton
 
         anchors.right: parent.right
-        anchors.rightMargin: 48
+        anchors.rightMargin: 40
         anchors.verticalCenter: parent.verticalCenter
-        text: qsTr("Settings")
+        width: 72
+        height: 72
+        radius: 8
+        color: activeFocus ? "white" : "transparent"
+
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Settings")
+
+        CogIcon {
+            anchors.centerIn: parent
+            width: 44
+            height: 44
+            color: settingsButton.activeFocus ? "#101418" : "#90a4ae"
+        }
 
         KeyNavigation.left: nowPlaying.visible ? nowPlaying
                             : tabRepeater.count > 0 ? tabRepeater.itemAt(tabRepeater.count - 1) : null

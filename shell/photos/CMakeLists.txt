@@ -31,6 +31,7 @@ qt_add_qml_module(tvshell_photos
         ViewerSettings.h
     DEPENDENCIES
         TARGET tvshell_common
+        TARGET tvshell_weather
 )
 
 # The generated type registration includes the headers by name.
@@ -43,4 +44,5 @@ target_link_libraries(tvshell_photos
         Qt6::Quick
         Qt6::Multimedia
         tvshell_common
+        tvshell_weather
 )

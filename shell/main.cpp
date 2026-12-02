@@ -24,6 +24,7 @@ Q_IMPORT_QML_PLUGIN(TvShell_AppsPlugin)
 Q_IMPORT_QML_PLUGIN(TvShell_YouTubePlugin)
 Q_IMPORT_QML_PLUGIN(TvShell_ControllersPlugin)
 Q_IMPORT_QML_PLUGIN(TvShell_AssistantPlugin)
+Q_IMPORT_QML_PLUGIN(TvShell_WeatherPlugin)
 // Shared with the programs the shell shows (../shared).
 Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)
 

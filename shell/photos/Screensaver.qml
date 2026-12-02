@@ -1,9 +1,13 @@
 import QtQuick
+import QtQuick.Effects
+import TvShell.Common
 import TvShell.Photos
+import TvShell.Weather
 
 // The photo screensaver: photos from the chosen Immich albums, one at a time on a timer, in an
 // order shuffled once when it starts. Left/right browse (the screensaver stays), OK opens the
-// photo in the viewer, other keys end it (IdleController). Without albums: a moving clock.
+// photo in the viewer, other keys end it (IdleController). The time and the weather now sit
+// bottom right, drifting; without albums they are all there is, moving every minute.
 //
 // It starts invisible and fades in once the first photo is up (or after a few seconds), so
 // the screen never goes black first. The next run's order and its first photo are prepared
@@ -13,6 +17,8 @@ FocusScope {
 
     required property ImmichClient immich
     required property ScreensaverSettings settings
+    // The place whose weather shows with the time.
+    required property WeatherForecast weather
     // True while shown: starts a new run (new order) each time.
     property bool running
 
@@ -247,26 +253,68 @@ FocusScope {
         }
     }
 
-    // No albums chosen (or nothing loaded yet): the clock, moving every minute.
-    Text {
-        id: clock
+    // The time and the weather now. Over photos: bottom right, outlined like the photo's
+    // date, gliding to a spot nearby every few minutes. Without photos (no albums chosen, or
+    // nothing loaded yet): dimmed, at a new random spot every minute. Either way it never
+    // sits on the same OLED pixels for long.
+    Row {
+        id: timeAndWeather
+
+        function drift() {
+            if (saver.slideshow) {
+                x = saver.width - width - 48 - Math.random() * 64
+                y = saver.height - height - 48 - Math.random() * 48
+            } else {
+                x = Math.random() * Math.max(0, saver.width - width)
+                y = Math.random() * Math.max(0, saver.height - height)
+            }
+        }
 
         z: 2
-        visible: !saver.slideshow
-        color: "#808080"
-        font.pixelSize: 96
-        text: Qt.formatTime(new Date(), "hh:mm")
+        spacing: 32
+        opacity: saver.slideshow ? 1 : 0.5
+
+        layer.enabled: saver.slideshow
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: "black"
+            shadowBlur: 0.6
+            shadowOpacity: 0.9
+            shadowHorizontalOffset: 0
+            shadowVerticalOffset: 0
+        }
+
+        Behavior on x { enabled: saver.slideshow; NumberAnimation { duration: 4000; easing.type: Easing.InOutSine } }
+        Behavior on y { enabled: saver.slideshow; NumberAnimation { duration: 4000; easing.type: Easing.InOutSine } }
+
+        WeatherNow {
+            anchors.verticalCenter: parent.verticalCenter
+            forecast: saver.weather
+            iconSize: 96
+            pixelSize: 64
+        }
+
+        ClockText {
+            anchors.verticalCenter: parent.verticalCenter
+            running: saver.running
+            color: "white"
+            style: Text.Outline
+            styleColor: "black"
+            font.pixelSize: 96
+            font.weight: Font.DemiBold
+        }
 
         Timer {
-            interval: 60000
+            interval: saver.slideshow ? 5 * 60 * 1000 : 60 * 1000
             repeat: true
             triggeredOnStart: true
-            running: saver.running && !saver.slideshow
-            onTriggered: {
-                clock.text = Qt.formatTime(new Date(), "hh:mm")
-                clock.x = Math.random() * Math.max(0, saver.width - clock.width)
-                clock.y = Math.random() * Math.max(0, saver.height - clock.height)
-            }
+            running: saver.running
+            onTriggered: timeAndWeather.drift()
+        }
+
+        Connections {
+            target: saver
+            function onSlideshowChanged() { timeAndWeather.drift() }
         }
     }
 }

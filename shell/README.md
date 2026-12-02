@@ -29,9 +29,20 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   its date and place. Videos carry a play badge in an album and play with OK; while one is
   open, a bar along the bottom shows how far it is, Left and Right jump back and forward,
   and Back returns to moving between photos.
+- **Weather**: the forecast from yr.no for Blackeberg, Södermalm and Upplands Väsby, a tab
+  each (Left and Right switch). A graph like yr.no's: symbols, clouds and fog (one row,
+  high over middle over low over fog), temperature with the range it will likely stay in
+  (red above 0 °C, blue below, on the same scale for all three places), precipitation (and
+  the most that is likely), wind with its direction, and humidity. The rest of today and
+  tomorrow (from noon on, the day after too) are shown in detail on 40 % of the width, the
+  rest of the 10 days on the remainder. It updates about every half
+  hour.
+- **Time and weather**: the top bar shows the time and Blackeberg's weather now, next to
+  Settings (the cog).
 - **Screensaver**: after a while without input, photos from the albums you choose, one at a
-  time, with their date and place. Left/right browse without leaving it, OK opens the photo,
-  any other key ends it. Without albums: a clock.
+  time, with their date and place, and the time and weather in a corner. Left/right browse
+  without leaving it, OK opens the photo, any other key ends it. Without albums: the time
+  and weather, at a new spot every minute.
 - **Screen off and sleep**: later still, the screen turns off, and later the machine
   sleeps. Defaults: screensaver after 5 minutes, screen off after 30, sleep after 60.
   The machine goes to sleep only once the remote has been left alone for about 30

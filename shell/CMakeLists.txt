@@ -51,6 +51,8 @@ add_subdirectory(power)
 add_subdirectory(switch)
 add_subdirectory(apps)
 add_subdirectory(audio)
+# Before photos, whose screensaver shows the weather.
+add_subdirectory(weather)
 add_subdirectory(photos)
 add_subdirectory(steam)
 add_subdirectory(youtube)
@@ -81,6 +83,7 @@ qt_add_qml_module(tvshell
         TARGET tvshell_youtube
         TARGET tvshell_controllers
         TARGET tvshell_assistant
+        TARGET tvshell_weather
 )
 
 target_link_libraries(tvshell
@@ -103,4 +106,5 @@ target_link_libraries(tvshell
         tvshell_youtubeplugin
         tvshell_controllersplugin
         tvshell_assistantplugin
+        tvshell_weatherplugin
 )

@@ -4668,6 +4668,57 @@ one wake from screen off (11:19) and the shell's start-up. After a resume the li
 there 1.3 s after the wait began; every wake took one `Wake`, the TV reporting on 12.4–13.7 s
 after it (1.6 s at start-up, the TV on already). No wake has needed sending again yet.
 
+## Clock and weather (2026-12-02)
+
+Asked for by the user: a clock, the weather now for Blackeberg, and a weather place for
+Blackeberg, Södermalm and Upplands Väsby with a graph like yr.no's detail graph (without
+pressure; the next two days on about 40 % of the width).
+
+- Source: MET Norway's Locationforecast 2.0, `complete`
+  (https://docs.api.met.no/doc/locationforecast/datamodel), the data behind yr.no. MET's
+  terms (https://developer.yr.no/doc/TermsOfService/): identify with a User-Agent naming
+  the program and a contact, at most 4 decimals in coordinates, respect `Expires`, use
+  `If-Modified-Since`, spread requests at random minutes, credit the data (CC BY 4.0).
+  The User-Agent `GabeTV github.com/Dethware/GabeTV` was agreed with the user.
+- One request for Blackeberg at 16:16 UTC: `200`, `Expires` 31 minutes later, the forecast
+  made at 15:29 UTC; 87 time steps, hourly up to 23:00 UTC on the third day (56 h), then
+  every 6 hours at 00/06/12/18 UTC to 10 days out. The hourly steps carry `next_1_hours`
+  (symbol, precipitation with min and max), the 6-hourly ones `next_6_hours`, back to back.
+  Present in every step: temperature with its 10th/90th percentile, dew point, humidity,
+  wind with its percentiles and direction, clouds high/middle/low; fog only in the hourly
+  part.
+- Icons: yr's SVG symbols from https://github.com/metno/weathericons (MIT), one per symbol
+  code. Qt 6.12's SVG renderer draws them right (checked offscreen with the host's Qt).
+- Coordinates from the GeoNames list the shell already has (`shell/make-places.py`):
+  Blackeberg 59.3486, 17.8791; Södermalm 59.3128, 18.0758; Upplands Väsby 59.5184, 17.9113.
+- Decided with the user: time and weather in the top bar, Settings shrunk to a cog beside
+  them; time and weather on the screensaver too, never still for long (OLED); the dew point
+  left out, humidity kept, the rest kept until it's seen on the TV.
+- The graph was first looked at offscreen with the host's Qt 6.12 (a test program with the
+  weather module) before it went to the machine: grid labels of neighbouring panels ran
+  into each other (now inset), and hourly symbols past the two days crowded into the
+  6-hourly ones (now every 6 hours, in step with MET's stretches).
+- After the first look on the TV, the user asked for panels framed apart with their names,
+  one temperature scale for all three places, and the clouds as yr.no draws them. How yr
+  does it, read from its page's SVG
+  (https://www.yr.no/en/details/graph/2-6620801/Sweden/Stockholm%20County/Stockholm%20Municipality/Blackeberg):
+  four clip paths over one row, one per layer, each from its own top edge down to the
+  stack's common bottom, drawn high, middle, low, fog in that order with a pattern each
+  (diagonal lines 3, 4 and 5 px apart, getting thicker and darker from high to low; fog
+  as rounded horizontal dashes). The stack is centred on the row, each layer a quarter of
+  the row at 100 % (at 16:00: high 100, middle 100, low 100, fog 0 gave edges at 0.125,
+  0.375, 0.625 and 0.875). Ours draws the same stack, hatched in JS: a `ShapePath` filled
+  from a tiled, layered image (`fillItem`) drew nothing in an offscreen test.
+- A slip on the way: during the first layout the graph's height went to hundreds of
+  millions of pixels (the symbol size from a negative width), and the hatching looped over
+  it for half a minute. Sizes are now kept sane until the layout has settled.
+- The detailed part first ended 48 hours from now, mid-day, marked with a line of its own;
+  the user asked what that line was. Decided with the user: whole days on one scale or
+  the other, never a day split. The detailed part ends at a local midnight: after tomorrow
+  in the morning, after the day after tomorrow from noon on. MET's hourly steps reach
+  about 56 hours ahead, so in the evening the last detailed hours fall back to 6-hour
+  steps; the scale doesn't change for that.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

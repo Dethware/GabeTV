@@ -9,6 +9,7 @@ import TvShell.Power
 import TvShell.Session
 import TvShell.Steam
 import TvShared.Input
+import TvShell.Weather
 import TvShell.YouTube
 
 Window {
@@ -526,11 +527,34 @@ Window {
         id: mediaProxy
     }
 
+    // The weather places, a fixed list for now; the first shows in the top bar and the
+    // screensaver.
+    WeatherForecast {
+        id: blackeberg
+        name: "Blackeberg"
+        latitude: 59.3486
+        longitude: 17.8791
+    }
+
+    WeatherForecast {
+        id: sodermalm
+        name: "Södermalm"
+        latitude: 59.3128
+        longitude: 18.0758
+    }
+
+    WeatherForecast {
+        id: vasby
+        name: "Upplands Väsby"
+        latitude: 59.5184
+        longitude: 17.9113
+    }
+
 
     FocusScope {
         id: home
 
-        readonly property Item currentPlace: [homePlace, games, photos][topBar.currentTab]
+        readonly property Item currentPlace: [homePlace, games, photos, weatherPlace][topBar.currentTab]
 
         // Fresh albums and memories each time Photos is opened. (Not from the tab's own change
         // signal: its handler can run before currentPlace has followed the tab.)
@@ -552,7 +576,8 @@ Window {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            tabs: [qsTr("Home"), qsTr("Games"), qsTr("Photos")]
+            tabs: [qsTr("Home"), qsTr("Games"), qsTr("Photos"), qsTr("Weather")]
+            weather: blackeberg
 
             KeyNavigation.down: home.currentPlace
             onSettingsActivated: root.showPage("settings")
@@ -628,6 +653,20 @@ Window {
             onLeftUpward: topBar.forceActiveFocus()
             onAlbumOpened: (albumId, name) => root.openAlbum(albumId, name)
             onMemoryOpened: memory => root.openMemory(memory)
+        }
+
+        WeatherPlace {
+            id: weatherPlace
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: topBar.bottom
+            anchors.bottom: parent.bottom
+            visible: home.currentPlace === weatherPlace
+            forecasts: [blackeberg, sodermalm, vasby]
+
+            KeyNavigation.up: topBar
+            KeyNavigation.priority: KeyNavigation.AfterItem
         }
     }
 
@@ -805,6 +844,7 @@ Window {
         running: visible
         immich: immich
         settings: screensaverSettings
+        weather: blackeberg
 
         // The photo opens in the viewer, with the screensaver's order to browse.
         onPhotoOpened: index => {

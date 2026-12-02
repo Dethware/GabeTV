@@ -6,6 +6,8 @@ qt_add_qml_module(tvshell_common
     URI TvShell.Common
     QML_FILES
         ChoiceDialog.qml
+        ClockText.qml
+        CogIcon.qml
         FitGrid.qml
         BarButton.qml
         SettingRow.qml

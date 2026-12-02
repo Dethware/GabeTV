@@ -35,11 +35,12 @@ own too when it uses the module's C++ types.
 | Folder | Module | What |
 |---|---|---|
 | (top) | `TvShell` | `main.cpp`, `Main.qml`, `TopBar.qml`, `SettingsPage.qml`: what puts the topics together |
-| `common/` | `TvShell.Common` | The network layer, and controls used across topics (`ChoiceDialog`, `FitGrid`, `BarButton`, `SettingRow`) |
+| `common/` | `TvShell.Common` | The network layer, and controls used across topics (`ChoiceDialog`, `FitGrid`, `BarButton`, `SettingRow`, `ClockText`, `CogIcon`) |
 | `session/` | `TvShell.Session` | Taking the screen, global keys, the session bus service, Steam's log |
 | `power/` | `TvShell.Power` | Idle (screensaver → screen off → sleep), the remote's connection for sleep, the power dialog |
 | `audio/` | `TvShell.Audio` | The system volume and its display, what plays in the background |
 | `photos/` | `TvShell.Photos` | Immich, the photos place, the viewer, the screensaver, place names |
+| `weather/` | `TvShell.Weather` | The forecast from MET Norway (yr.no), the weather place and its graph, the weather now; yr's icons (`icons/`, MIT) |
 | `steam/` | `TvShell.Steam` | Steam's installed games and the games place |
 | `switch/` | `TvShell.Switch` | A Switch game's name and icon, read from its file by the shell itself (`format/`, also built into the `switch-gameinfo` tool) |
 | `apps/` | `TvShell.Apps` | Programs the shell starts and shows (`ManagedApp`), how long they stay loaded (`AppSettings`), the Home place, app tiles and logos |
@@ -49,7 +50,7 @@ own too when it uses the module's C++ types.
 | `../shared/input/` | `TvShared.Input` | Controller input as keys (`GamepadInput`), shared with the web app (`../shared/DEVELOPMENT.md`) |
 
 Dependencies point one way: topics may use `common/` (and `audio/` uses `apps/` for the
-logos); `common/` knows none of them. Where `common/` needs something of a topic, the topic
+logos, `photos/` uses `weather/` for the screensaver); `common/` knows none of them. Where `common/` needs something of a topic, the topic
 hands it over at start: the network layer adds the Immich API key through a rule the photos
 module gives it (`NetworkAccessManager::addRequestRule`, set up in `main.cpp`). The build
 puts all modules under `build/qml/TvShell/…` for the tools; at run time they come from the
@@ -223,7 +224,42 @@ screen; presses during a transition only move `index`, and the next transition g
 straight there. Backgrounds are a separate `PhotoBackdrop` pair under the layers that
 crossfades in place (500 ms): Immich's thumbnail decoded at 96×54 (blur) or 3×2 (gradient),
 blurred with `MultiEffect` and darkened. Date and place sit above the layers (z 2) and drift
-to a nearby spot every 5 minutes (OLED).
+to a nearby spot every 5 minutes (OLED); so do the time and the weather, bottom right. With
+no photos to show, the time and weather alone, dimmed, jump to a random spot every minute.
+
+### Weather (`weather/WeatherForecast.*`, `weather/WeatherPlace.qml`, `ForecastGraph.qml` and its panels)
+
+One `WeatherForecast` per location, made in `Main.qml` (a fixed list for now; the first is
+the one in the top bar and the screensaver). It asks MET Norway's Locationforecast 2.0
+(`complete`, the data behind yr.no) under MET's terms: a User-Agent naming the program and
+its repository, coordinates at 4 decimals, the next request only after the answer's
+`Expires` plus a random 1–10 minutes (at least 10 minutes apart), `If-Modified-Since` with
+the last `Last-Modified`, and an hour's pause after a 429. Failures retry after 1, 2, 5, 10,
+then every 15 minutes. The answer and its two headers are kept in
+`~/.cache/tvshell/weather/`, so a start or a wake shows the last forecast at once. Its
+schedule runs off a one-minute tick that compares wall-clock times, since timers don't
+count the time asleep; the same tick moves "now" (the symbol and temperature of the step
+the current hour is in).
+
+The answer is turned into lists of numbers (`series`: one entry per time step, hourly for
+about 2.5 days, then every 6 hours; `periods`: back-to-back stretches of 1, then 6 hours,
+with a symbol and precipitation), which the QML draws: `ForecastGraph` holds the time axis
+(the detailed days over `splitFraction` of the width: whole days, ending at the midnight
+after tomorrow, or from `afternoonHour` on the one after that, so no day is split between
+two scales), the day names, the symbols,
+and helpers that turn a series into points (`line`, `band`) and a range into round grid
+steps (`scale`). Each panel (`CloudPanel`, `TemperaturePanel`, `PrecipitationPanel`,
+`WindPanel`, `HumidityPanel`) is a `GraphPanel`: its own frame with its name written
+upwards on the left, the day lines (fainter ones at 06, 12 and 18 in the detailed days)
+and the line for now; inside it draws its series with
+`Shape` and its grid with `GraphGrid`. The temperature axis is taken over all places (the
+graph's `peers`), so switching places keeps it. The clouds are one row, drawn as yr.no
+does: a stack around the row's middle with high over middle over low over fog, each layer
+as thick as its cover (all four at 100 % fill the row), hatched by layer and fog in
+dashes; the hatching is computed in JS against the edges sampled at every pixel
+(`profile`). Symbols and wind arrows go every 3 hours in the detailed days and every 6
+after, aligned with MET's 6-hour stretches (00, 06, 12, 18 UTC). The icons are yr's SVGs,
+named by symbol code. MET's data is CC BY 4.0: the place credits it.
 
 ### Photos (`photos/ImmichClient.*`, `photos/ImmichConfig.*`, `photos/PhotosPlace.qml`, `AlbumGroups.qml`, `PhotoGrid.qml`, `PhotoViewer.qml`, `PhotoTile.qml`, `PhotoLayer.qml`)
 
