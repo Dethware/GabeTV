@@ -8,6 +8,8 @@ Column {
 
     // An asset map from ImmichClient (`date` "yyyy-MM-dd", `place` "District, City" or "City, Country").
     property var asset: null
+    // Both lines to the right edge (where the text sits on the screen's right).
+    property bool alignRight: false
     readonly property string date: asset && asset.date
                                    ? Qt.formatDate(new Date(asset.date + "T12:00:00"), "d MMMM yyyy") : ""
     readonly property string place: asset && asset.place ? asset.place : ""
@@ -26,6 +28,8 @@ Column {
     }
 
     Text {
+        // Not an anchor: undoing one leaves the text where the anchor last put it.
+        x: info.alignRight ? info.width - width : 0
         visible: text.length > 0
         color: "white"
         style: Text.Outline
@@ -36,6 +40,7 @@ Column {
     }
 
     Text {
+        x: info.alignRight ? info.width - width : 0
         visible: text.length > 0
         color: "#e0e0e0"
         style: Text.Outline

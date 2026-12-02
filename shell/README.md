@@ -40,9 +40,10 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
 - **Time and weather**: the top bar shows the time and Blackeberg's weather now, next to
   Settings (the cog).
 - **Screensaver**: after a while without input, photos from the albums you choose, one at a
-  time, with their date and place, and the time and weather in a corner. Left/right browse
-  without leaving it, OK opens the photo, any other key ends it. Without albums: the time
-  and weather, at a new spot every minute.
+  time, with their date and place, and the time and weather. About once a minute, as a new
+  photo comes in, the texts glide away and come back elsewhere on the left or right side of
+  the screen (top, middle or bottom). Left/right browse without leaving it, OK opens the photo, any other key ends it.
+  Without albums: the time and weather, moving every minute.
 - **Screen off and sleep**: later still, the screen turns off, and later the machine
   sleeps. Defaults: screensaver after 5 minutes, screen off after 30, sleep after 60.
   The machine goes to sleep only once the remote has been left alone for about 30

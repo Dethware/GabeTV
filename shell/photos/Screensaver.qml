@@ -6,8 +6,9 @@ import TvShell.Weather
 
 // The photo screensaver: photos from the chosen Immich albums, one at a time on a timer, in an
 // order shuffled once when it starts. Left/right browse (the screensaver stays), OK opens the
-// photo in the viewer, other keys end it (IdleController). The time and the weather now sit
-// bottom right, drifting; without albums they are all there is, moving every minute.
+// photo in the viewer, other keys end it (IdleController). The time and the weather now, and
+// the photo's date and place, move between slots on the screen's left and right sides
+// (OLED); without albums the time and weather are all there is.
 //
 // It starts invisible and fades in once the first photo is up (or after a few seconds), so
 // the screen never goes black first. The next run's order and its first photo are prepared
@@ -94,6 +95,8 @@ FocusScope {
 
     function photoRevealing(layer) {
         fadeIn()
+        if (Date.now() - textsMoved >= 60 * 1000)
+            moveTexts()
         shownIndex = layer.photoIndex
         if (settings.background !== "black")
             (backdropA.z > backdropB.z ? backdropB : backdropA).load(backgroundUrlAt(shownIndex))
@@ -109,6 +112,7 @@ FocusScope {
         backdropB.reset()
         fade.stop()
         opacity = 0
+        placeTexts()
         if (!running)
             prepare() // the next run's order
         else if (settings.albums.length === 0)
@@ -225,96 +229,115 @@ FocusScope {
         }
     }
 
-    // Date and place, bottom left. It moves to a new spot nearby every few minutes, gliding
-    // slowly, so it never sits on the same OLED pixels for long without jumping around.
-    PhotoInfo {
-        id: info
+    // When the time and the date and place last moved.
+    property real textsMoved: 0
 
-        function drift() {
-            x = 48 + Math.random() * 64
-            y = saver.height - height - 48 - Math.random() * 48
-        }
+    // The time to the bottom right, the date and place to the bottom left.
+    function placeTexts() {
+        textsMoved = Date.now()
+        timeSpot.place(1, 2, 0)
+        infoSpot.place(0, 2, 0)
+    }
 
-        asset: saver.slideshow && saver.shownIndex >= 0 ? saver.assets[saver.shownIndex] : null
-        x: 72
-        y: saver.height - height - 72
+    // A small nudge for a slot in `row`: in from the top or the bottom, or up or down from
+    // the middle.
+    function shiftFor(row) {
+        return row === 1 ? (Math.random() - 0.5) * 80 : Math.random() * 80
+    }
+
+    // Both to new slots: the time to another of the six (left or right, top, middle or
+    // bottom), the date and place to a slot on the other side, so they never meet. Each
+    // always leaves its slot: sliding off only to come back nearby looks like a mistake.
+    function moveTexts() {
+        textsMoved = Date.now()
+        textMover.restart()
+        let side
+        let row
+        do {
+            side = Math.floor(Math.random() * 2)
+            row = Math.floor(Math.random() * 3)
+        } while (side === timeSpot.side && row === timeSpot.row)
+        timeSpot.moveTo(side, row, shiftFor(row))
+        let infoRow
+        do
+            infoRow = Math.floor(Math.random() * 3)
+        while (1 - side === infoSpot.side && infoRow === infoSpot.row)
+        infoSpot.moveTo(1 - side, infoRow, shiftFor(infoRow))
+    }
+
+    // Over photos they move with a photo, at most once a minute (or after 5 minutes on the
+    // same one); without photos, every minute.
+    Timer {
+        id: textMover
+        interval: saver.slideshow ? 5 * 60 * 1000 : 60 * 1000
+        repeat: true
+        running: saver.running
+        onTriggered: saver.moveTexts()
+    }
+
+    // Date and place, bottom left to start with.
+    EdgeRoamer {
+        id: infoSpot
+
         // Above the photo layers (they raise themselves to z 1 when revealed).
         z: 2
-        visible: saver.slideshow && saver.settings.showInfo && hasInfo
 
-        Behavior on x { NumberAnimation { duration: 4000; easing.type: Easing.InOutSine } }
-        Behavior on y { NumberAnimation { duration: 4000; easing.type: Easing.InOutSine } }
+        PhotoInfo {
+            id: info
 
-        Timer {
-            interval: 5 * 60 * 1000
-            repeat: true
-            running: info.visible
-            onTriggered: info.drift()
+            alignRight: infoSpot.side === 1
+            visible: saver.slideshow && saver.settings.showInfo && hasInfo
         }
     }
 
-    // The time and the weather now. Over photos: bottom right, outlined like the photo's
-    // date, gliding to a spot nearby every few minutes. Without photos (no albums chosen, or
-    // nothing loaded yet): dimmed, at a new random spot every minute. Either way it never
-    // sits on the same OLED pixels for long.
-    Row {
-        id: timeAndWeather
+    // A new photo's date and place wait while the old ones move out of sight.
+    Binding {
+        target: info
+        property: "asset"
+        value: saver.slideshow && saver.shownIndex >= 0 ? saver.assets[saver.shownIndex] : null
+        when: !infoSpot.leaving
+        restoreMode: Binding.RestoreNone
+    }
 
-        function drift() {
-            if (saver.slideshow) {
-                x = saver.width - width - 48 - Math.random() * 64
-                y = saver.height - height - 48 - Math.random() * 48
-            } else {
-                x = Math.random() * Math.max(0, saver.width - width)
-                y = Math.random() * Math.max(0, saver.height - height)
-            }
-        }
+    // The time and the weather now, bottom right to start with. Over photos: outlined like the
+    // photo's date. Without photos (no albums chosen, or nothing loaded yet): dimmed.
+    EdgeRoamer {
+        id: timeSpot
 
         z: 2
-        spacing: 32
-        opacity: saver.slideshow ? 1 : 0.5
 
-        layer.enabled: saver.slideshow
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            shadowColor: "black"
-            shadowBlur: 0.6
-            shadowOpacity: 0.9
-            shadowHorizontalOffset: 0
-            shadowVerticalOffset: 0
-        }
+        Row {
+            id: timeAndWeather
 
-        Behavior on x { enabled: saver.slideshow; NumberAnimation { duration: 4000; easing.type: Easing.InOutSine } }
-        Behavior on y { enabled: saver.slideshow; NumberAnimation { duration: 4000; easing.type: Easing.InOutSine } }
+            spacing: 32
+            opacity: saver.slideshow ? 1 : 0.5
 
-        WeatherNow {
-            anchors.verticalCenter: parent.verticalCenter
-            forecast: saver.weather
-            iconSize: 96
-            pixelSize: 64
-        }
+            layer.enabled: saver.slideshow
+            layer.effect: MultiEffect {
+                shadowEnabled: true
+                shadowColor: "black"
+                shadowBlur: 0.6
+                shadowOpacity: 0.9
+                shadowHorizontalOffset: 0
+                shadowVerticalOffset: 0
+            }
 
-        ClockText {
-            anchors.verticalCenter: parent.verticalCenter
-            running: saver.running
-            color: "white"
-            style: Text.Outline
-            styleColor: "black"
-            font.pixelSize: 96
-            font.weight: Font.DemiBold
-        }
+            WeatherNow {
+                anchors.verticalCenter: parent.verticalCenter
+                forecast: saver.weather
+                iconSize: 96
+                pixelSize: 64
+            }
 
-        Timer {
-            interval: saver.slideshow ? 5 * 60 * 1000 : 60 * 1000
-            repeat: true
-            triggeredOnStart: true
-            running: saver.running
-            onTriggered: timeAndWeather.drift()
-        }
-
-        Connections {
-            target: saver
-            function onSlideshowChanged() { timeAndWeather.drift() }
+            ClockText {
+                anchors.verticalCenter: parent.verticalCenter
+                running: saver.running
+                color: "white"
+                style: Text.Outline
+                styleColor: "black"
+                font.pixelSize: 96
+                font.weight: Font.DemiBold
+            }
         }
     }
 }

@@ -4719,6 +4719,27 @@ pressure; the next two days on about 40 % of the width).
   about 56 hours ahead, so in the evening the last detailed hours fall back to 6-hour
   steps; the scale doesn't change for that.
 
+## Screensaver texts move between the sides (2026-12-02)
+
+- Seen on the TV: over photos, the time and the date looked fixed. They moved every 5
+  minutes, by at most 64×48 px. The one movement that showed was the date sliding up or
+  down when a photo had a place line and the next didn't; the user liked that.
+- Decided with the user: the texts slide off while fading out and slide in elsewhere,
+  fading in. The first version went anywhere along all four edges with 1.5 s each way;
+  seen on the TV, the user asked for a slightly faster fade (now 1 s) and only the left and
+  right sides: top, middle or bottom, with a small random nudge up or down (up to 80 px).
+- They move with a photo, at most once a minute (the photo default is 15 s, and moving the
+  time on every photo would be restless). The time goes to another slot, the date to one
+  on the other side, so they never meet. Without photos the dimmed clock moves the same
+  way every minute, in the same slots rather than anywhere on the screen.
+- Seen on the TV in that version: the date and place on the left with the place still
+  aligned right, and once a date cut off ("19 Ap"). The lines were aligned with a
+  conditional anchor; undoing an anchor leaves the item where it was, so after a turn on
+  the right side the lines kept their offset, and the date's layer (sized to the block)
+  cut off what stuck out. They are now placed by `x`. Also the date sometimes slid off and
+  came back to nearly the same place (same side, same row, another small nudge), which
+  looked like a mistake; it now always goes to another slot.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

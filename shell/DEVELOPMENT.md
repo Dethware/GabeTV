@@ -223,9 +223,15 @@ beside a portrait photo would show it). `index` is the target, `shownIndex` what
 screen; presses during a transition only move `index`, and the next transition goes
 straight there. Backgrounds are a separate `PhotoBackdrop` pair under the layers that
 crossfades in place (500 ms): Immich's thumbnail decoded at 96×54 (blur) or 3×2 (gradient),
-blurred with `MultiEffect` and darkened. Date and place sit above the layers (z 2) and drift
-to a nearby spot every 5 minutes (OLED); so do the time and the weather, bottom right. With
-no photos to show, the time and weather alone, dimmed, jump to a random spot every minute.
+blurred with `MultiEffect` and darkened. Date and place, and the time and the weather, sit
+above the layers (z 2), each in an `EdgeRoamer`: a slot on the screen's left or right side
+(top, middle or bottom, nudged up to 80 px), which they leave by sliding towards the new slot
+while fading out and reach by sliding in from that side (1 s each). They start at the bottom
+corners and move together with a photo's reveal, at most once a minute (5 minutes on the same
+photo): the time to another slot, the date and place to one on the other side (aligned right
+on the right), each always to a slot other than its own, and a new photo's ones wait (a `Binding` held while leaving) until the old ones are out
+of sight. A size change in place glides (4 s), keeping the text to its slot. With no photos to
+show, the time and weather alone, dimmed, move the same way every minute (OLED either way).
 
 ### Weather (`weather/WeatherForecast.*`, `weather/WeatherPlace.qml`, `ForecastGraph.qml` and its panels)
 

@@ -7,6 +7,7 @@ qt_add_qml_module(tvshell_photos
     QML_FILES
         AlbumGroups.qml
         AlbumPicker.qml
+        EdgeRoamer.qml
         PhotoBackdrop.qml
         PhotoGrid.qml
         PhotoInfo.qml
