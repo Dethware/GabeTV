@@ -205,7 +205,7 @@ Screen off is
 resume, then three more times two seconds apart: sent once right after a resume it can go
 unheeded, and the screen then stays dark (see the log, 2026-11-22). What is being watched
 (`watching`) keeps it awake. A shell that starts (a deploy, a restart) sends screen on once
-too, and `TvPower` wakes the TV once: gamescope may still have the screen asleep from the
+too, and `TvPower` wakes the TV: gamescope may still have the screen asleep from the
 shell before, and both only act on changes otherwise.
 
 ### Screensaver (`photos/Screensaver.qml`, `ScreensaverLayer.qml`, `PhotoBackdrop.qml`, `PhotoInfo.qml`, `photos/ScreensaverSettings.*`)
@@ -464,7 +464,14 @@ machine sleeps later by the usual idle times. The dialog's Sleep also goes throu
 The TV follows the screen (`power/TvPower.*`): whenever IdleController tells gamescope to put
 the screen to sleep (`screenSleeping`), TvPower sends the TV to standby over HDMI-CEC
 through SteamOS's cecd (D-Bus `CecDevice1.Standby(0)`), and wakes it when the screen wakes
-(`Wake`: Image View On and Active Source); the soundbar follows the TV. After a resume with
+(`Wake`: Image View On and Active Source); the soundbar follows the TV. A wake is checked:
+every 1.5 s the TV is asked for its power status (Give Device Power Status through cecd's
+`SendReceiveRawMessage`) until it reports on; standby twice, 4 s after a wake, means the
+wake went unheeded and it is sent again (up to four times, 45 s in all). Coming on, the TV
+drops the HDMI link and its CEC address for about 10 s and answers nothing, which counts as
+on its way. A wake after a resume waits for the link first (an HDMI connector `connected`
+in sysfs, cecd with a physical and a logical address, and 2 s since the resume, 10 s at
+most): one sent a second after a resume went unheeded. After a resume with
 the screen meant to be on (a sleep Steam started, which cecd turned the TV off for), it
 wakes the TV again. This needs Steam's HDMI CEC settings set so the TV can't act on the
 machine: "Sleep when turning off the TV" off (the TV's answer to our standby would put the

@@ -4637,6 +4637,37 @@ front) turned the screen on, which sent the user back into the game at once; the
 moved to `:1`, the release went there, where no grab was active, and after 800 ms the
 press counted as held. Handing the screen to the game now ends a Power press under way.
 
+## The TV stayed off after a resume (2026-12-01)
+
+22:14:29 the remote woke the machine; a key at 22:14:30 turned the screen on and TvPower
+sent cecd's `Wake` once, about a second after the resume, while gamescope was still setting
+the HDMI output up again ("selecting connector HDMI-A-1", "drmModeAtomicCommit: Cannot
+allocate memory"). The TV stayed in standby. Nothing tried again: the shell took the TV
+for on, and Home pressed four times (22:16–22:17) sent nothing, the screen being on already.
+cecd's "TV did not respond to wake immediately" is no clue: it logs that at every wake (112
+times in three days), the working ones included.
+
+A working wake, recorded at 22:29 (connector state from sysfs, cecd's addresses, and Give
+Device Power Status through cecd's `SendReceiveRawMessage`, answered `90 00` on, `90 01`
+standby):
+
+- 22:29:23.4 `Wake` sent. Before it: `HDMI-A-1` connected, disabled, DPMS off; physical
+  address 3.0.0.0; the TV answers standby.
+- 22:29:24.4 the connector reads disconnected (enabled, DPMS on), gamescope "cannot find any
+  connected connector"; 22:29:25 cecd loses its physical address (65535) and logical
+  address. The TV answers nothing.
+- 22:29:32–35 the address and the connector are back; 22:29:36.7 the TV answers on.
+
+So a TV coming on takes about 13 s, 10 of them without a link, and can't be asked meanwhile.
+The machine's side of the link (connector connected, cecd with its addresses) is there in
+standby, so a wake can wait for it. Decided with the user: a wake waits for the link, is
+checked, and is sent again while the TV stays in standby.
+
+Deployed 2026-12-02 and used through the day: two resumes woken by the remote (08:30, 11:00),
+one wake from screen off (11:19) and the shell's start-up. After a resume the link was
+there 1.3 s after the wait began; every wake took one `Wake`, the TV reporting on 12.4–13.7 s
+after it (1.6 s at start-up, the TV on already). No wake has needed sending again yet.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
