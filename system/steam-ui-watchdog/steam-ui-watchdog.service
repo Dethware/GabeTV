@@ -1,5 +1,5 @@
 [Unit]
-Description=Ends Steam's interface process when it hangs
+Description=Keeps Steam's interface from hanging when its menu opens
 # Part of Steam's Gaming Mode session: starts and stops with it.
 PartOf=graphical-session.target
 

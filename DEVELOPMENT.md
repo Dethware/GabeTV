@@ -45,9 +45,16 @@ How they meet:
   price: Steam's menu hangs when it is opened while a window Steam didn't start is one of
   gamescope's apps, which the shell's window always is, and making the shell a game Steam
   runs instead takes the screen out of the shell's hands
-  ([log](docs/gabecube-findings.md), "Steam unstable"). The watchdog
-  (`system/steam-ui-watchdog`) ends a hang after 15 s; Steam may stay slow afterwards
-  until it is restarted.
+  ([log](docs/gabecube-findings.md), "Steam unstable"). The hang is a focus fight between
+  the two popup windows of Steam's menu, which leaves the interface's page behind on style
+  recalculations ([log](docs/gabecube-findings.md), "Steam's menu hang, captured"). The
+  watchdog (`system/steam-ui-watchdog`) breaks the fight within milliseconds by hiding the
+  menu popup for 0.1 s, from outside, through X's RECORD extension. A hang that gets
+  through anyway is ended after 15 s; Steam may then stay slow until it is restarted. The
+  same menu asks cecd to wake the TV each time it opens; opened quickly many times, the
+  wakes overflow cecd's message channel and a bug in cecd drops its CEC device for good
+  ([log](docs/gabecube-findings.md), "cecd's dropped device"). The watchdog restarts cecd
+  when a `/dev/cecN` has no device on the bus; a fix for cecd is drafted for upstream.
 - **Programs are plain folders under `/home`**, built against the libraries SteamOS ships,
   with the few it lacks next to them. No Flatpak or similar.
 - **SteamOS can't build anything** (no compiler, stripped headers): everything is built in
@@ -163,6 +170,15 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
    others rather than the session everything lives in. Steam in a gamescope of its own,
    nested as one window, was tried by hand: no menu hangs, about 1 % slower, with a few
    settings it needs ([log](docs/gabecube-findings.md), "Steam in a nested gamescope").
+
+## Known bugs
+
+- cecd drops its CEC device for good when Steam's menu sends it wakes faster than it
+  handles them ([log](docs/gabecube-findings.md), "The TV stayed off: cecd had dropped its
+  device" and "cecd's dropped device"). Until cecd restarts, every CEC call fails: the TV
+  doesn't wake with the screen or go to standby, and the soundbar's volume doesn't change.
+  The watchdog restarts cecd within about 20 s. The fix belongs in cecd: it is drafted with
+  a test for Valve's `linux-cec`, not yet sent.
 
 ## Open questions
 

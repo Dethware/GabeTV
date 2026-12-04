@@ -4740,6 +4740,587 @@ pressure; the next two days on about 40 % of the width).
   came back to nearly the same place (same side, same row, another small nudge), which
   looked like a mistake; it now always goes to another slot.
 
+## Steam's menu hang, captured (2026-12-03)
+
+Reported by the user on 12-02: a hang at 16:09:46, opened from the shell, with the watchdog
+on. It lasted about 36 s, because the watchdog ended one process at 16:10:01 and another at
+16:10:22. `GPU process exited unexpectedly: exit_code=9` came at the first kill, and Steam
+rebuilt its interface in software mode. Steam was not nested: the nested gamescope of
+11-30 had only been tried by hand.
+
+The setup: Steam restarted fresh (01:15, GPU mode) and the watchdog stopped. A capture
+script ran on gabecube: `~/steam-hang-tools/hang-stacks.py`, kept there with its recording
+in `stacks-1203-012019/`. After 4 s with a web helper at 85 % or more of a core, it records:
+- 10 rounds of `eu-stack -m --sysroot=/proc/PID/root` over the busiest threads;
+- then 3 s of `strace -xx` on the busy browser and client threads;
+- X's input focus, sampled 20 times;
+- the processes' sockets and X's extension opcodes.
+
+`ptrace_scope` is 0 on SteamOS, so this needs no root. The user opened Steam's menu over
+the shell again and again.
+
+What happened, from the shell's journal:
+- 01:20:15.58: "Steam opened its menu", and the shell released the screen.
+- 01:20:15.717: Home on the remote. The shell claimed the screen back, 137 ms after the
+  menu opened.
+- 01:20:15.9 to 01:20:18.2: Home again, about every 200 ms, with no further effect.
+- 01:20:19: the capture started.
+
+The hang on 12-02 had no Home press after the menu opened. So a quick Home is not needed
+for it.
+
+**The processes during the hang:**
+- A page process (renderer, pid 70304): 99 % on its main thread.
+- The GPU process: 94 %, always in `GL_TexSubImage2D`, uploading textures into Mesa.
+- Steam's browser process: 76 % on its main thread, in libxcb.
+- Xwayland: 36 %.
+- Steam's client: 23 %.
+
+**The browser fought over X's input focus.** Decoded from its X connections over 3 s:
+- It sent 825 `SetInputFocus`, about 275 a second. They alternated between two of its
+  own windows:
+  - `0x1600012`, 615×2161 at the left edge: Steam's menu;
+  - `0x1600006`, a full-screen window.
+  
+  Both are override-redirect, `_NET_WM_WINDOW_TYPE_NOTIFICATION`, `STEAM_GAME` 769. Each
+  sits in a managed parent of the same size (`0x1600011`, `0x1600005`).
+- After each one came FocusOut and FocusIn, as X events and as XInput2 events.
+- It sent 586 each of `UngrabPointer`, `UngrabKeyboard`, `XIPassiveUngrabDevice`, plus
+  2930 XKB requests.
+- gamescope rewrote its focus properties on the root window about 70 times a second:
+  `GAMESCOPE_FOCUSABLE_APPS`, `…_WINDOWS`, `…_FOCUSED_APP`, `…_FOCUSED_WINDOW` and the
+  three `…_FOCUS_DISPLAY` atoms.
+- Steam's client read them back each time (920 `GetProperty`), and that was all it did on
+  X.
+- X's focus, sampled every 250 ms, was on Steam's menu, on the shell (`0x600011`) and on
+  Big Picture's window (`0x2000035`) in turn.
+
+**The page kept spinning after the fight stopped.** From 01:20:27 the focus stayed on the
+shell, and the browser, Xwayland and Steam's client went idle. The page process stayed at
+100 % until Steam was restarted (01:23). Its main thread was in the same place in all 16
+samples, both during the fight and after it: a deep recursion (two frames repeating more
+than 20 times) under the same chain from the message loop. That is Blink walking its
+document tree, a rendering lifecycle update (style, layout or paint). It is not V8: there
+were no JIT frames. libcef has no symbols, so the step can't be named. This matches 11-28,
+where no root property changed during a hang: that was likely this second phase.
+
+So the hang has two parts:
+1. A focus fight between Steam's two override-redirect windows, with gamescope and the
+   shell's window in the middle. This time the shell claimed the screen during it.
+2. The page is left rendering without end.
+
+### The second capture (01:28 to 01:34)
+
+The setup was the same, plus one more recorder: gamescope's focus properties and the base
+layer, each change timestamped (`xprop -root -spy` through `focus-spy.sh`, log in
+`focus-spy-2.log`). The user went round a cycle: the Steam button on the controller, B,
+then Home on the remote.
+
+- From 01:29:38: Quick Access opened and closed 30 times over Big Picture. No focus burst,
+  no hang.
+- From 01:31:56 to 01:33:41: the cycle 70 times, about one every 1.3 s.
+  - Home: the shell claimed the screen.
+  - 0.4–1.1 s later, the Steam button: "Steam opened its menu", and the shell released
+    the screen.
+  - B closed the menu. The shell logs nothing for that.
+- **Every claim set off a burst of focus writes.** After the shell took the screen,
+  gamescope rewrote its focus properties every frame with the same values: about 100
+  writes in the first half second, with or without the menu having been open just
+  before. Otherwise there were a few writes a second. The burst is a short focus fight
+  that settles by itself.
+- The last cycle:
+  - Home at 01:33:41.25;
+  - the menu opened at 01:33:41.75, 0.49 s later, with the burst likely still running
+    (106 writes in that half second);
+  - gamescope's properties were quiet from 01:33:41.8 on, Steam focused;
+  - Steam didn't settle, and the capture started at 01:33:45.
+  
+  Many earlier openings came as soon after Home and didn't hang.
+- **This time the fight was Steam's alone.** Over 3 s, Steam's browser sent 1258
+  `SetInputFocus`, about 420 a second, alternating between its menu (`0x1600012`) and
+  its full-screen window (`0x1600006`). Before each one it sent `QueryTree`,
+  `GetWindowAttributes` and `GetProperty`. gamescope's focused app stayed Steam, and it
+  wrote nothing.
+- X's focus, sampled every 250 ms, alternated between Big Picture and the menu.
+- The page, browser and GPU processes were each at 100–120 % of a core. The page
+  process had grown to 2 GB when Steam was restarted at about 01:36. The page's stacks
+  are as in the first capture.
+
+So the fight doesn't need gamescope once it has started. Both captures, and 12-02 16:09,
+began with Steam's menu opening over the shell. The shell then releases the screen, and
+the focus moves from the shell to Steam right as the menu comes up. Once it doesn't
+settle, Steam's two windows keep taking focus from each other.
+
+The release can't be the whole story, though: menus opened from inside Steam hung too
+(11-22 21:31, 11-28 12:58). The shell's window was there each time, a focusable app that
+Steam didn't start. With the shell as a Steam game (the placeholder shortcut, 11-28), no
+menu hung.
+
+Still open:
+- How gamescope picks the X focus with Steam's override-redirect windows and an app that
+  Steam didn't start, and why Steam's windows lose it. gamescope's source is public.
+- What Steam's full-screen window `0x1600006` is.
+- Whether the page's loop starts the fight or follows from it.
+
+### gamescope's focus rules, read from its source (2026-12-03)
+
+Read from gamescope 3.17.0, `src/steamcompmgr.cpp`
+(https://github.com/ValveSoftware/gamescope). gabecube runs `3.17.0-3`, which reports
+itself as "3.17.0+", so Valve's build may differ in places.
+
+- **Which window is in focus.** Under Steam's control, gamescope takes the first app in
+  `GAMESCOPECTRL_BASELAYER_APPID` that has a window, and focuses that app's window. The
+  candidates are visible windows with a game ID (`STEAM_GAME`) or Steam's own. With the
+  shell in front that is the shell's window; once it steps aside, it is Big Picture.
+- **Steam's menu windows can only be "override" windows** (dropdowns over the focused
+  window). An override-redirect window qualifies only if it comes from the same process
+  or the same app as the focused window. So with the shell focused, Steam's menu windows
+  don't count. With Big Picture focused, both do. When both qualify, gamescope ranks
+  them. "Full-screen" there means `_NET_WM_STATE_FULLSCREEN`, not the size. Both skip
+  the taskbar and neither has that flag, so they tie, and among dropdowns the more
+  recently mapped one wins.
+- **Keyboard focus** goes to the focused window, not the override. If the focus is
+  already on a subwindow of the same top-level window, gamescope leaves it there.
+- **gamescope takes the focus back.** When its keyboard window gets a FocusOut and the
+  focus went to another top-level window it knows, gamescope sets the focus back
+  (`XSetInputFocus`). It does the same when the focus dropped to None. It does this
+  after each batch of X events, and writes no property while doing so. So the property
+  recorder can't see it, and it may have gone on unseen while gamescope's properties
+  were quiet in the second capture.
+- The full re-evaluation (focus, override, `_NET_ACTIVE_WINDOW` and the
+  `GAMESCOPE_FOCUS*` properties) runs whenever something marks focus dirty. The bursts
+  of about 100 property writes after each claim are such re-evaluations, every frame.
+
+*Inferred from this, then refuted by the third capture below:* Steam's browser puts the
+keyboard focus on its menu, gamescope pulls it back, and Chromium answers with its other
+window.
+
+To see who sets the focus, a recorder now exists:
+`~/steam-hang-tools/focus-record.py` on gabecube. It uses X's RECORD extension through
+libXtst, needs no root, and logs:
+- every client's `SetInputFocus`, with the client's resource base (`0x1600000` made
+  `0x1600012`);
+- every FocusIn and FocusOut that X delivers.
+
+gamescope itself can't be traced as deck: it holds capabilities, so `/proc` and ptrace
+are closed to deck.
+
+### The third capture: who sets the focus (01:50 to 01:54)
+
+The same cycle by the user: the Steam button, B, Home. The menu hung **on B**, as it
+closed, after the menu had opened over the shell at 01:51:29.5.
+
+The recorders started at 01:50:41 died 4 s later: they were in the ssh session's scope,
+which ends with the session. The first two runs only lived because their ssh command
+never returned. Captured by hand once the user reported the hang:
+- stacks at 01:52:00, the same as before;
+- the focus recorder from 01:52:20 to 01:53:25, 950,000 lines, kept as
+  `focus-record-hang.log.gz`;
+- the two windows' properties.
+
+**Only Steam's browser sets the focus.** Over 65 s, client `0x1600000` sent 266,000
+`SetInputFocus`, about 4,000 a second, alternating between `0x1600012` and `0x1600006`.
+No other client set the focus once. gamescope (client `0x200000`, which made the
+`steamcompmgr` window) only received the FocusIn and FocusOut events.
+
+**What the windows are:**
+- Both are Chromium popups: `WM_WINDOW_ROLE "popup"`, override-redirect,
+  `_NET_WM_WINDOW_TYPE_NOTIFICATION`, `STEAM_GAME` 769, from the browser's process.
+  Neither carries `STEAM_OVERLAY`.
+- Each sits inside a holder window (`0x1600011`, `0x1600005`, not override-redirect).
+- The holders are children of Big Picture's window (`0x2000035`), not of the root.
+- So to gamescope the focus never leaves Big Picture's top-level window, and its FocusOut
+  check ("focus stayed within the same toplevel") has nothing to correct.
+- The full-screen popup is 3840×2160, the menu popup 615×2161.
+
+So the fight is inside Steam: two of its popups take the keyboard focus whenever the
+other has it. gamescope and the shell take no part once it runs. From the earlier
+captures, it starts when the menu opens or closes. What lets it start is still only
+known from the record: it has only been seen with the shell's window there.
+
+The recorder had a bug on the way: its SIGTERM handler could never run while libXtst
+blocked, so `timeout` didn't end it. It now has no handler.
+
+### Steam updated itself (01:53)
+
+The Steam restart that ended the third hang (01:53:44) installed a new Steam client: its
+"installing update" window showed on the TV. The client build went from 1795567705 (the
+build in all three captures) to 1796257707, with the updater built 12-03 00:14. Whether
+the hang still happens on the new build is not known yet.
+
+After that restart Big Picture stayed in front. That was expected: the shell had stepped
+aside for the menu before the hang, and only Home takes the screen back.
+
+### The fourth capture, on the new build: the start, and hiding the popups (01:56 to 01:58)
+
+**Setup.** The recorders now ran as transient user units (`systemd-run --user`), so they
+outlive the ssh session. Steam was on build 1796257707, in GPU mode. The same cycle as
+before (Steam button, B, Home). It hung on the second opening. The recordings are in
+`~/steam-hang-tools/`: `focus-record-4.log`, `focus-spy-4.log`, `stacks-1203-015701/`.
+
+**The two openings, from the focus record:**
+- **01:56:55.551, normal.**
+  - The shell released the screen.
+  - gamescope set the focus to Big Picture.
+  - *Then* Steam's browser set it to its menu popup and its full-screen popup in turn,
+    gamescope once more to Big Picture, and Steam's browser three more times to the
+    full-screen popup.
+  - It settled there within 6 ms.
+- 01:56:57.440: Home. gamescope gave the focus to the shell.
+- **01:56:57.956, the hang.**
+  - Steam's browser set the focus to its menu popup *before* gamescope had moved it off
+    the shell.
+  - gamescope set it back to the shell. That is its FocusOut correction: the focus had
+    left its keyboard window for another top-level window.
+  - The shell's release arrived, and gamescope moved the focus to Big Picture.
+  - From then on Steam's browser alternated between its two popups, never settling.
+  - gamescope set nothing more.
+
+So in this one pair, the normal opening had gamescope move the focus to Big Picture
+first. The hanging one had Steam's browser move it first, while the shell was still in
+front, and gamescope bounce it back to the shell. One pair is not enough to call it the
+cause.
+
+**Hiding the popups from outside**, with `xdotool windowunmap`, during the hang:
+- The menu popup `0x1600012`, at 01:57:38.1:
+  - the fight stopped at once (3930 `SetInputFocus` a second before, 0 after);
+  - the browser and GPU processes went idle;
+  - the page process went on at about 125 % of a core, growing from 1.27 to 1.30 GB in
+    10 s.
+- The full-screen popup `0x1600006` too, at 01:58:07.1:
+  - Steam's browser set the focus once to its holder `0x1600005`, then nothing;
+  - the page process was still at about 125 %, at 1.37 GB.
+- Its main thread was entirely in libcef, as in the earlier captures.
+
+So the page's endless loop doesn't need the fight once it runs. Ending the fight doesn't
+end the hang, and only a restart does.
+
+The window logger only lists the root's children. The popups' holders are children of
+Big Picture's window, so it never saw them.
+
+### Recording during normal use (from 2026-12-03 02:01)
+
+The focus recorder runs on, with the watchdog on, to collect more openings and hangs:
+- the transient user unit `hang-focus-record`, appending to
+  `~/steam-hang-tools/focus-record-long.log`;
+- gone after a reboot; stopped with `systemctl --user stop hang-focus-record`.
+
+To be read with the shell's journal ("Steam opened its menu", claims and releases) and the
+watchdog's kills. The question: in every hang, does Steam's browser take the focus for its
+menu before gamescope has moved it off the shell, and in every normal opening, after?
+
+### Two hangs during use, and the race idea refuted (02:05 to 02:39)
+
+The user cycled through the menu again (the Steam button, B, Home), with the focus
+recorder and the watchdog on. There were 15 openings over the shell and two hangs, after
+the openings at 02:06:16.717 and 02:38:44.669. The watchdog ended them (02:06:32 and
+02:06:52, two processes; 02:38:59).
+
+For each opening, the focus requests in the 0.3 s around "Steam opened its menu":
+- **13 of 15, the two hangs among them**, went the same way:
+  - Steam's browser set the focus to its menu popup three times first;
+  - gamescope bounced it to the shell (its FocusOut correction), then to Big Picture
+    as the shell's release arrived;
+  - Steam's browser moved it to its full-screen popup.
+  
+  The normal ones then settled there within 25 ms, with one or two more requests at
+  about +0.1 s.
+- **2 of 15** (02:05:49.8, 02:38:37.5) had gamescope set Big Picture first. Neither
+  hung.
+- **In both hangs**, within 3 ms of gamescope's move to Big Picture, Steam's browser
+  set the focus back to its menu popup, and from then on alternated between the two.
+  In the 02:38:44 one, gamescope set Big Picture once more at +4 ms.
+
+So the order that looked like the trigger at 01:56 is how nearly every opening over the
+shell goes. Whether Steam or gamescope moves first doesn't decide it.
+
+What the hangs had in common:
+- they came at the end of fast runs of openings: 8 openings about 1.4 s apart before
+  02:06:16, 4 before 02:38:44;
+- the earlier hangs did too (01:20, 01:33, 01:56).
+
+*Inferred:* a race inside Steam, between its menu closing and opening again, with the
+popups' focus handling left inconsistent.
+
+The same fast cycling made cecd drop the TV at 01:19 (the next entry).
+
+### The same cycle without the shell: no hangs (02:45 to 02:50)
+
+The user did the fast cycle with only Big Picture in front: the Steam button, B, over and
+over, with no Home, so the shell never came to the front. It ran for about 4.5 minutes,
+with the focus recorder and the watchdog on. **No hang.** The watchdog ended nothing.
+
+The focus record had 157 bursts of focus requests, one per opening or closing.
+- **gamescope set the focus in none of them.**
+- Steam's browser alone moved the focus: to its menu popup, then to its full-screen
+  popup, or back the other way. The new IDs were `…27` and `…25`.
+- It settled within a few requests every time.
+
+Over the shell, gamescope steps in on nearly every opening (13 of 15 earlier). The menu
+opens while the shell is gamescope's focused app. Steam's popups take the focus, and the
+popups sit inside Big Picture's window, which isn't the window gamescope wants focused.
+So gamescope sets the focus back to the shell, then moves it to Big Picture once the
+shell's release arrives.
+
+So today, hangs came only when the menu opened while Big Picture was not in front, and
+gamescope moved the focus under Steam's popups. That fits one earlier result: no hang with
+the shell as a Steam game (11-28).
+
+As the user put it: Steam opens its menu while its own interface is off the screen, and
+Steam's popups have their focus taken away from outside while they open. The hang can
+show up only at the next focus change, as on B at 01:51.
+
+*Not explained:* the menus opened from inside Steam that hung on 11-22 (21:31) and 11-28
+(12:58). At 12:58 the shell hadn't done anything for an hour. Either the shell isn't the
+only way into the hang, or something else moved the focus then; it wasn't recorded.
+
+### The Steam button, read alongside Steam (02:57 to 03:01)
+
+The question was whether the shell could see the Steam button itself and step aside before
+Steam's menu opens, so that the menu opens with Big Picture in front.
+
+- **Only the Steam Controller opens Steam's menu.** The Nintendo controllers' Home goes to
+  the shell and never reaches Steam.
+- **Reading it.** Steam reads the controller through its hidraw devices: the 2026 Steam
+  Controller's two USB dongles, `28de:1304` and `28de:1305`, nine interfaces. deck can read
+  them (an ACL from Steam's udev rules), and hidraw gives every reader a copy of each report.
+  While Steam runs, the kernel offers no gamepad device for it; `hid_steam` shows one only
+  while no one has the hidraw device open. The puck's keyboard and mouse devices carry no
+  Steam button.
+- **The report layout**, from SDL's `SDL_hidapi_steam_triton.c` and `controller_structs.h`
+  (packed): byte 0 is the report ID (0x42 state, 0x45 state over BLE, 0x47 state with a
+  timestamp), byte 1 a sequence number, bytes 2–5 the buttons, little-endian. The Steam
+  button is `0x00010000`. A report read from `hidraw5` matched.
+- **A read-only probe**, `~/steam-hang-tools/steam-button-probe.py` (unit
+  `hang-steam-button`), logged the button with timestamps next to the focus recorder. The
+  user pressed it 11 times, 8 of them over the shell.
+  - The button was held 122–200 ms.
+  - **Steam acts on the release.** Steam's web helper set the focus to its menu popup
+    24–71 ms after the release, 150–230 ms after the press.
+  - The shell's "Steam opened its menu" came at the same moment as that focus change.
+  - gamescope applies a base-layer change within 1–2 ms (seen at every claim and release
+    today).
+  - So stepping aside on the release, never mind the press, would leave tens of
+    milliseconds before the menu takes the focus.
+- **Three hangs in those 8 openings over the shell**: openings at 02:59:17.1, 02:59:41.0 and
+  03:00:12.4, ended by the watchdog at 02:59:32, 03:00:02 and 03:00:32. That's a higher rate
+  than earlier (2 in 15 at 02:05). Steam had not been restarted since 01:58 and had been
+  had its interface killed by the watchdog six times since. Whether that matters is not known.
+
+### Stepping aside at the Steam button: tried, still hangs (03:06 to 03:08)
+
+The shell now reads the Steam Controller's hidraw devices itself (`session/SteamButton.*`,
+read-only, on a thread of its own). It steps aside as the Steam button is let go after a
+short press with no other button, instead of waiting for Steam's blur write.
+
+Deployed at 03:06:49, after a fresh Steam start (03:06:24). The user did the fast cycle again
+(Steam button, B, Home), with the focus recorder and the watchdog on.
+- **It worked as built.** On all 18 presses, the shell released the screen within 1 ms of
+  the button's release. Steam's blur write followed 50–75 ms later, and was ignored as
+  already handled.
+- **The 18th opening (03:07:57.25) hung anyway.** The watchdog ended it at 03:08:12. One in
+  18, about the rate before.
+- **gamescope no longer bounced the focus to the shell.** But it still set the focus to Big
+  Picture several times around every opening:
+  - at the release itself, as the focused app switched;
+  - again 5–32 ms later;
+  - again at the menu's opening (+50–71 ms), in between Steam's own requests.
+  
+  With Big Picture in front all along (02:45 to 02:50), gamescope set the focus in none of
+  157 bursts.
+- **Steam also reacted to becoming the focused app**: its full-screen popup took the focus
+  1–8 ms after the release, before the menu opened.
+
+So switching the focused app shortly before the menu opens still leaves gamescope and Steam
+moving the focus while the menu's popups open. Why gamescope sets it at the menu's opening
+is not known. One explanation would be that Steam maps or unmaps its popups differently
+after the switch, and gamescope re-evaluates on every map. The recorder doesn't log
+mapping yet, so this is untested.
+
+### Stepping aside at the press: still hangs; given up (03:11 to 03:13)
+
+The shell stepped aside the moment the Steam button was pressed instead, about 150 ms
+earlier. Deployed at 03:11:44, after a fresh Steam start (03:11:17). The same fast cycle.
+- 10 presses, every one handled as built.
+- **The 9th opening hung** (press at 03:12:32.3); the watchdog ended it at 03:12:49.
+- Around each press, gamescope set the focus to Big Picture at +0–6 ms and again at
+  +4–31 ms, and Steam's full-screen popup took it at +1–20 ms. Then all was quiet until the
+  menu opened, 135–196 ms after the press.
+- **At the opening, gamescope set the focus to Big Picture again**, in between Steam's own
+  requests. It did so in the hanging opening as in the others.
+
+So no head start, of 60 ms or 150 ms, makes the opening look like one over a Big Picture
+that has been in front all along: gamescope still steps in as the menu's popups open.
+The user: likely a dead end for the shell. Until something else turns up, the menu hang
+stays the watchdog's to end. A report for Valve with what was found here is drafted
+(`steam-menu-hang-report.md`, not in the repository).
+
+What differs at the menu's opening isn't known. Steam may show or hide its popups
+differently after a recent switch of the focused app, so that gamescope re-evaluates the
+focus. The recorder doesn't log mapping, so this is untested.
+
+### Inside the stuck page: a style recalculation per focus change (2026-12-03, 03:20)
+
+**Naming the stack without symbols.**
+- Steam's `libcef.so` is Valve's build of CEF 126 (`126.0.0-6478v.3183+g659afd3+chromium-
+  126.0.6478.183`, build ID `036c5781…`). It's dated 11-13, so it's the same library in all
+  four captures.
+- It exports only about 3000 symbols, and its debug file (`libcef.so.dbg`) isn't shipped.
+- Its load address in the first capture's page process came from the stacks themselves.
+  The right address puts every return address just after a call instruction:
+  `0x7f372ae00000` fits 57 of 57, the next best 7.
+- With that, each frame's function was found (Chromium keeps frame pointers:
+  `push rbp; mov rbp,rsp` after padding). Its trace-event and histogram strings name it.
+- Scripts: `findbase.py`, `frames.py` and `callees.py`, kept in `~/steam-hang-tools/` on
+  gabecube. They run against a copy of `libcef.so` and a `stacks.txt` from `hang-stacks.py`.
+
+The page's main thread, the same in every sample, from the bottom up:
+- `RendererMain`, `RunLoop::Run`, `ThreadControllerImpl::DoWork` / `RunTask`: a task posted
+  to the page, not JavaScript (no V8 frames).
+- Five unnamed frames. One of them calls a function with the string "PseudoClass" (Blink's
+  invalidation for pseudo-classes such as `:focus`). Another calls
+  `Document::UpdateStyleAndLayout`.
+- `Document::UpdateStyleAndLayoutTree` ("UpdateLayoutTree", `elementCount`),
+  `Document::updateStyle`, `Document::recalcStyle` / `rebuildLayoutTree`.
+- A recursion of two frames, more than 20 deep: the style recalculation walking down the
+  element tree, then the matching for one element.
+
+So the page spends its time recalculating the whole document's style, task after task.
+
+*Inferred:* the tasks are the focus changes Steam's browser process passes on to the page,
+one for each of its 4000 `SetInputFocus` a second. Each costs a full style recalculation.
+The page can't keep up, so they queue:
+- that would make the memory grow;
+- the page would never get to idle work (garbage collection, DevTools: unanswered on
+  11-28);
+- it would keep working through the queue after the fight stops (01:57:38, about 40 s,
+  maybe 150,000 changes, into the fight).
+
+If that's right, the page isn't looping; it's behind.
+
+To test it: hide the menu popup within a second or two of a fight starting, and see
+whether the page recovers by itself within seconds.
+
+### Breaking the fight early: the page recovers (03:20 to 03:35)
+
+A test of the idea above: `~/steam-hang-tools/fight-breaker.py` (unit `hang-fight-breaker`,
+log `fight-breaker.log`) watches every client's `SetInputFocus` through RECORD. When one
+client sets the focus too often between two or more windows, it unmaps the narrowest of
+them (Steam's menu popup) and logs the web helpers' CPU. Steam was restarted fresh at 03:20
+for it, the watchdog stayed on, and the user did the fast cycle (Steam button, B, Home).
+
+- **03:21, unmapping only** (threshold: 150 requests in 0.5 s).
+  - One fight, caught 4 ms after the threshold; the page went from 93 % to normal within
+    about a second, with no hang and no kill.
+  - But after that the menu never showed again: blur, no menu.
+  - Steam maps its popups once and leaves them mapped. Their holders are mapped and
+    unmapped as the menu opens and closes. So a popup unmapped from outside stays unmapped.
+  - Mapped back by hand (03:24:40), the menu rendered again.
+- **03:26, unmap, then map back 0.5 s later.** 46 openings, 5 fights, each broken. No hang,
+  no kill. The user noticed a slight delay before the menu on some openings.
+- **03:29, map back after 0.1 s.** 23 openings, 4 fights broken. No fight started again in
+  the 0.5 s after the map-back (0 requests each time). The delay seemed the same, so it
+  isn't the map-back; more likely the page catching up on what queued before the break.
+- **Thresholds, from the recorded data:** normal openings never had more than 12 requests
+  in any 100 ms (74 openings); fights had 45–115 in their first 20 ms. The threshold went to
+  30 in 100 ms.
+- **03:31, a proper hang, the breaker's own fault.**
+  - A fight at 03:32:05.3 was caught 15 ms in.
+  - The next opening's fight (03:32:06.8) fell into the breaker's 2 s pause after a break
+    and ran unchecked for about 0.5 s (about 2000 changes) before it was broken at
+    03:32:07.3.
+  - The fight stopped, but the page stayed at 100 % until the watchdog killed it at
+    03:32:22.
+  - So half a second of fight left the page more than 15 s behind: the pile-up is that
+    costly.
+  - The pause went down to 0.15 s, just past the map-back.
+- **03:33 to 03:34:** 58 openings, no fight at all, so the shorter pause wasn't tested.
+  That's unlikely at the earlier rate of about 1 in 9. That run came after the watchdog's
+  kill had made Steam rebuild its interface (03:32:22), and whether that matters is not
+  known.
+
+So breaking the fight within milliseconds, and mapping the popup back, ends what used to
+be a 15 s hang and a kill in about a second, with the menu working afterwards. This
+strongly supports the reading that the page isn't looping but behind. Whether the menu then
+always shows correctly, and how it behaves over days, is still to be seen.
+
+Left running from 03:35, with the watchdog on, until the next reboot (a transient unit). The
+focus recorder and the Steam button probe were stopped at 03:14, with their logs kept and
+compressed.
+
+### The breaker over a day, and a repro with its final settings (2026-12-03, 03:35 to 18:35)
+
+Settings since 03:32:48: a fight is more than 30 `SetInputFocus` from one client in 0.1 s;
+the menu popup is mapped back 0.1 s after the unmap; the breaker pauses 0.15 s after a
+break.
+
+- **03:35 to 18:30, normal use:** 39 menu openings, one fight (03:36:00), broken. The
+  watchdog killed nothing. gabecube didn't reboot, so the transient unit kept running.
+- **18:30 to 18:35, the fast cycle again** (Steam button, B, Home): 130 openings, 9 fights.
+  - Each fight was detected at 31 requests and unmapped 3–5 ms later.
+  - The popup was mapped back 0.1 s after that, and the following 0.5 s had 0–1 requests.
+    No fight started again.
+  - The watchdog killed nothing.
+  - Steam's web helpers reached 90 % of a core in 2 one-second samples in the 20 s after the
+    breaks.
+  - The user: no obvious hang.
+
+The breaker turns the menu hang into a short stutter. So far it has handled 22 fights in
+about 380 openings, with one hang: the one let through by its earlier 2 s pause.
+
+### In the watchdog (2026-12-03, 18:37)
+
+Decided with the user: the breaker belongs in `system/steam-ui-watchdog`, as its first layer,
+with the 15 s kill as the backstop. It records through RECORD on a thread of its own and
+reads the windows' widths with `XGetGeometry`. Its settings are as above: 30 changes in
+0.1 s, the popup hidden for 0.1 s. The user services have no `DISPLAY`, so it defaults to
+`:0`.
+
+Installed at 18:37:25, replacing the temporary breaker. In the user's fast cycle:
+- 103 menu openings, 7 fights broken.
+- No kill, and the user saw nothing wrong.
+- The watchdog's process: about 18 MB, 0.5 % of a core.
+
+## cecd's dropped device: the cause, a rescue and a fix (2026-12-03, 18:40 to 19:10)
+
+Follows "The TV stayed off: cecd had dropped its device". The user: this belongs with the menu hang. Same trigger.
+
+- **It happened again**, at 02:46:10, after the manual restart at 02:35:07: 15 "TV did not
+  respond to wake immediately", 2.3 s apart, during the fast menu cycling with Big Picture
+  alone (02:45 to 02:50), then "Deregistering path …/Cec0". From then on the shell's `Wake`
+  and `Standby` and `cec-audio-control`'s volume failed with "Unknown object", until 18:55.
+- **The cause, from cecd's source.** cecd is `linux-cec` (Valve's, Rust:
+  https://gitlab.steamos.cloud/holo/linux-cec; gabecube runs the package `cecd 0.3.0-3`;
+  `main` is at 0.4.0, 2026-11-20).
+  - System messages, Steam's wakes among them, reach each device task through a tokio
+    `broadcast` channel of capacity 10 (`system.rs`, `channel(10)`).
+  - A wake keeps the device task busy for about 2.3 s: `WAKE_TRIES` 2 × `WAKE_DELAY` 1 s,
+    plus the active-source attempts. Those are the log lines 2.3 s apart.
+  - Steam's menu asks for a wake every time it opens. Opened faster than that, more than
+    ten queue up, and the receiver gets `RecvError::Lagged`.
+  - The device loop takes any error for the end of the channel (`device.rs`: `let Ok(message)
+    = message else { break; }`), leaves the loop and deregisters the device. Nothing ever
+    registers it again.
+  - The configuration task (`system.rs`) has the same pattern: on a lag it returns an error
+    and stops handling `ReloadConfig`.
+  - Still so on `main`. No issue or merge request about it in that project; #6 (remote keys
+    ignored for 2 s after every wake) is about the same wake.
+- **The rescue, in the watchdog** (`system/steam-ui-watchdog`, its third part).
+  - Every 10 s it compares the `/dev/cecN` nodes with cecd's objects on the session bus
+    (`busctl --user --list tree com.steampowered.CecDaemon1`).
+  - A node missing its `…/Devices/CecN` on two looks in a row gets cecd restarted, at most
+    once a minute. Nothing is done while cecd isn't on the bus at all.
+  - Installed at 18:54:57. It found the device dropped since 02:46 and restarted cecd
+    within 20 s. cecd found `/dev/cec0`, registered `Cec0`, and the device became active.
+- **The fix, for upstream:** a lag is logged and skipped; only a closed channel ends either
+  loop.
+  - A test, `test_system_message_lag`, holds the device busy while 20 messages are
+    broadcast, then checks the device is still on the bus and takes requests. Without the
+    fix it fails with the same `UnknownObject`; with it, all 105 cecd tests pass, and
+    `cargo fmt --check` is clean.
+  - Patch and a merge request text: `cecd-broadcast-lag.patch` and
+    `cecd-broadcast-lag-mr.md`, not in the repository and not posted.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
