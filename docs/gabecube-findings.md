@@ -5281,6 +5281,28 @@ Installed at 18:37:25, replacing the temporary breaker. In the user's fast cycle
 - No kill, and the user saw nothing wrong.
 - The watchdog's process: about 18 MB, 0.5 % of a core.
 
+## The TV stayed off: cecd had dropped its device (2026-12-03)
+
+At 02:32:20 a key woke the screen from off, and the TV stayed in standby. The shell's
+`TvPower` waited the full 10 s for the link, then woke anyway: cecd answered
+"Unknown object '/com/steampowered/CecDaemon1/Devices/Cec0'", and after 45 s it gave up.
+Its standby at 02:16:21 had failed the same way (the TV went off by itself later, without a
+signal), and so had every volume change of `cec-audio-control` since 01:29.
+
+- cecd had dropped its one device at 01:19:42 ("Deregistering path …/Cec0") and never took
+  it back; `/dev/cec0` was there all along and the HDMI output read connected. The first
+  time in its log since 11-30.
+- Just before: Steam's menu opened and closed many times from 01:19:14 (the Steam button
+  and Home pressed fast in turns), and cecd logged "TV did not respond to wake
+  immediately" 12 times, every 2.3 s, from 01:19:17 until the drop. Steam sends a CEC Wake
+  on every opening of its menu (seen 11-28, "Steam unstable"); the TV was on, and cecd
+  takes no answer to a wake as a failure. *Inferred:* the wakes piling up made cecd give up
+  on the device. Its condition for dropping a device is not known.
+- The kernel's `enabling link 1 failed: 19` at 02:32:20 is gamescope enabling the output
+  while the TV was in standby, not part of the cause.
+- `systemctl --user restart cecd.service` (02:35:07) brought the device back at once; a Wake
+  then brought the TV on, and it answered `90 00` (on).
+
 ## cecd's dropped device: the cause, a rescue and a fix (2026-12-03, 18:40 to 19:10)
 
 Follows "The TV stayed off: cecd had dropped its device". The user: this belongs with the menu hang. Same trigger.
