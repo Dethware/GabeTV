@@ -604,10 +604,8 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
 - One way to show that something is loaded or paused: the Home tiles of loaded apps (Ring
   Fit's included) have a dot, the running Steam game's tile a "Paused" label, and the
   tile menus differ too (Close and Force close on Home, a dialog in Games).
-- Settings: the rows with a choice (`SettingRow`) change their value with Left and Right as
-  soon as they have the focus, and values get changed by accident on the way through (the
-  idle times, more than once). Make them work like a combo box: the row only shows its
-  value; OK opens the list of choices, and nothing changes until one is picked there.
+- Settings rows that work like a combo box
+  ([#3](https://github.com/Dethware/GabeTV/issues/3)).
 - Installed apps, defined outside the shell: an app is installed when it has a manifest
   (its name and other details) and an icon file, and the shell reads those in place of
   naming each app in its code and drawing its logo itself. The manifest would also say how
@@ -625,10 +623,8 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
 - An overlay layer: one place for what is shown on top of whatever has the screen (the
   volume display, probably the Assistant's ring).
 - The remote and sleep, open after the redesign: the machine's power button and Steam's
-  power menu still suspend at once with the remote connected, so the remote can't wake the
-  machine afterwards (the shell could take the power key from logind as it does the
-  sleep key). Not known yet whether Steam lights the screen by itself after a resume.
-  A bumped table, maybe even a vibrating floor, is enough for the remote to wake the
+  power menu ([#4](https://github.com/Dethware/GabeTV/issues/4)). And a bumped table,
+  maybe even a vibrating floor, is enough for the remote to wake the
   machine (most likely three times in one evening of someone packing nearby), and each
   such wake keeps the machine up for the remote's next 30 minutes.
 - Remotes behind one interface. The TV's own remote (IR, once the LG TV is here) may be

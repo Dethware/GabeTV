@@ -54,7 +54,9 @@ How they meet:
   same menu asks cecd to wake the TV each time it opens; opened quickly many times, the
   wakes overflow cecd's message channel and a bug in cecd drops its CEC device for good
   ([log](docs/gabecube-findings.md), "cecd's dropped device"). The watchdog restarts cecd
-  when a `/dev/cecN` has no device on the bus; a fix for cecd is drafted for upstream.
+  when a `/dev/cecN` has no device on the bus. Both are reported to Valve; their state is in
+  [#1](https://github.com/Dethware/GabeTV/issues/1) and
+  [#2](https://github.com/Dethware/GabeTV/issues/2).
 - **Programs are plain folders under `/home`**, built against the libraries SteamOS ships,
   with the few it lacks next to them. No Flatpak or similar.
 - **SteamOS can't build anything** (no compiler, stripped headers): everything is built in
@@ -173,12 +175,9 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
 
 ## Known bugs
 
-- cecd drops its CEC device for good when Steam's menu sends it wakes faster than it
-  handles them ([log](docs/gabecube-findings.md), "The TV stayed off: cecd had dropped its
-  device" and "cecd's dropped device"). Until cecd restarts, every CEC call fails: the TV
-  doesn't wake with the screen or go to standby, and the soundbar's volume doesn't change.
-  The watchdog restarts cecd within about 20 s. The fix belongs in cecd: it is drafted with
-  a test for Valve's `linux-cec`, not yet sent.
+Known bugs are GitHub issues with the label `bug`:
+https://github.com/Dethware/GabeTV/issues?q=label%3Abug. Those caused by Steam or SteamOS
+also have the label `upstream` and link to where they are reported.
 
 ## Open questions
 

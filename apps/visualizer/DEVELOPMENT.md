@@ -198,7 +198,8 @@ set -a; . /run/user/1000/gamescope-environment; set +a
 
 - The delay from the machine's output to what is heard (HDMI, the TV, the soundbar): the
   picture may come before the sound. The program could hold the sound back by that much.
-- `SoundCapture` doesn't reconnect if the stream or the connection fails.
+- `SoundCapture` doesn't reconnect after a failure
+  ([#7](https://github.com/Dethware/GabeTV/issues/7)).
 - Whether the marks belong in the repository too, as a list to keep or share.
 
 ## Build, deploy, debug

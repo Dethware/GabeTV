@@ -5370,6 +5370,36 @@ Follows "The TV stayed off: cecd had dropped its device". The user: this belongs
   service, was weighed and set aside: it would have to keep up with what SteamOS Manager
   expects across SteamOS updates, for little gain.
 
+## Steam's menu hang: a repro script for Valve (2026-12-04)
+
+For the bug report, posted by the user as https://github.com/ValveSoftware/SteamOS/issues/3166
+with the script attached (neither is in the repository): `steam-menu-focus-poc.py`, one
+Python file on libX11 alone, plays only the shell's part. A plain X11 window with its own
+`STEAM_GAME` ID puts that ID first in the base layer, removes it when Steam writes
+`GAMESCOPE_BLUR_MODE`, and puts it back 1.5 s later. Steam sends no X signal when its menu
+closes, so the return is on a timer.
+
+- Run on gabecube at 16:43 with the shell and the watchdog stopped, the user cycling the
+  Steam button and B: the menu hung at the 9th opening, 74 s in.
+- The focus record shows the same start as with the shell: the web helper focuses the menu
+  popup (0x160001f), gamescope sets the focus back to the script's window, then to Big
+  Picture. Then the web helper alternates between the menu popup and the full-screen popup
+  (0x160001d), 3300 to 4200 `SetInputFocus` a second, still going 26 s later.
+- The watchdog, started again at 16:45 with the fight still running, broke it on its first
+  look ("31 changes in 0.1 s"). No page process had to be ended in the next 40 s, and the
+  user found Steam's interface working afterwards.
+
+## Known bugs move to GitHub issues (2026-12-04)
+
+Decided with the user: our bugs are issues on https://github.com/Dethware/GabeTV/issues
+(label `bug`), linked to where they are reported upstream (label `upstream`). The docs link
+to them in place of describing the bugs. The first seven: #1 Steam's menu hang
+(ValveSoftware/SteamOS#3166), #2 cecd's dropped device (holo/linux-cec #8, #6), #3 Settings
+rows changing values on the way through, #4 the remote not waking the machine after the
+power button or Steam's power menu, #5 the web app's "double free or corruption" on exit,
+#6 a music video left in its first two seconds pausing, #7 the visualizer's sound capture
+not reconnecting.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

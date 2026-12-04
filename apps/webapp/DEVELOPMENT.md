@@ -178,11 +178,9 @@ Lines a script logs with `console.log("webapp: …")` go to the program's log.
 
 ## Open
 
-- Stopping the program once ended in "double free or corruption" on the way out (the log,
-  "Building it"): something is torn down in the wrong order at exit.
-- For about two seconds after a YouTube video opens, the player's actions aren't there yet:
-  a music video without a mark counts as an ordinary video until then, and leaving it in
-  that time pauses it.
+- Bugs: [#5](https://github.com/Dethware/GabeTV/issues/5) ("double free or corruption" on
+  exit), [#6](https://github.com/Dethware/GabeTV/issues/6) (a music video left in its
+  first two seconds pauses).
 
 - Which page Chromium's player follows when a site opens more than one (one player per
   process). YouTube has one.
