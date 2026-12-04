@@ -5321,6 +5321,33 @@ Follows "The TV stayed off: cecd had dropped its device". The user: this belongs
   - Patch and a merge request text: `cecd-broadcast-lag.patch` and
     `cecd-broadcast-lag-mr.md`, not in the repository and not posted.
 
+### How the fix gets to Valve (2026-12-04)
+
+- `holo/linux-cec` on Valve's GitLab (https://gitlab.steamos.cloud/holo/linux-cec) takes
+  registrations, but a new account can't fork, so it can't open a merge request. Its three
+  merge requests are all from Valve's own branches, and the project has no forks.
+- Outside fixes come as a patch attached to an issue: #4 (a wake missed after resume) and
+  #7 (logical address flags) did, and Valve committed both with the issue's author as the
+  commit's author (775266b, f9b3351).
+- OpenGamingCollective's GitHub `linux-cec` is a mirror of Valve's stuck at cecd 0.3.0 since
+  July, wholly contained in Valve's `main`. Its PR for the resume wake was closed unmerged on
+  the day the same change landed in Valve's `main` through issue #4.
+- So the fix became a `git format-patch` commit against Valve's `main`, attached to an issue.
+  The user posted it as #8 (https://gitlab.steamos.cloud/holo/linux-cec/-/issues/8).
+- The other open issues are near it. #6 is the 2 s wake itself: the device task sleeps
+  through the wake's retries, so the remote's keys stall for about 2 s every time Steam's
+  menu opens, and its attached patch keeps the retries as a deadline in the run loop
+  instead. With that, wakes would no longer pile up, so it should also keep #8 from
+  happening in practice. #5 reconfigures a DP-to-HDMI adapter's CEC device after resume.
+  Their patches need a sign-in to download; whether #6's applies together with #8's is
+  untested.
+- Decided with the user: no cecd of our own for now; we wait for Valve. Remote input over CEC
+  is off here (`uinput = false`), so #6's stall doesn't reach us, and the watchdog brings a
+  dropped device back within about 20 s. The drop took fast menu cycling, which only the
+  hang tests did. A patched cecd under `/home`, started through a drop-in for the user
+  service, was weighed and set aside: it would have to keep up with what SteamOS Manager
+  expects across SteamOS updates, for little gain.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
