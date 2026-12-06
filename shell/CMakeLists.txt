@@ -68,8 +68,9 @@ qt_add_qml_module(tvshell
     URI TvShell
     QML_FILES
         Main.qml
-        TopBar.qml
+        MenuDialog.qml
         SettingsPage.qml
+        TopBar.qml
     DEPENDENCIES
         TARGET tvshell_common
         TARGET tvshell_session

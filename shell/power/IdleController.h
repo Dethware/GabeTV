@@ -35,7 +35,7 @@
 // false, which happens about 30 minutes after the remote was last used; until then it waits
 // with the screen off. Two ways to get there:
 //   idle         screen off, then suspendAfter seconds without input;
-//   sleep()      asked for (the remote's Power, the power dialog's Sleep): screen off now,
+//   sleep()      asked for (the remote's Power, the menu's Sleep): screen off now,
 //                asleep as soon as the remote lets go.
 //
 // The ready state: after a sleep the remote didn't hold, a wake where the remote connects
@@ -104,7 +104,7 @@ public:
     // Any user input, from anywhere: restarts the idle time and turns the screen back on, but
     // doesn't end the screensaver (key presses decide that, in eventFilter).
     Q_INVOKABLE void activity();
-    // Back to Active from anything: explicit wake-ups (Home, Assistant, the power dialog).
+    // Back to Active from anything: explicit wake-ups (Home, Assistant, the menu).
     Q_INVOKABLE void wake();
     // The remote's Power: screen off now, wherever we are.
     Q_INVOKABLE void screenOff();

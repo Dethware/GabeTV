@@ -1,14 +1,19 @@
 import QtQuick
 import TvShell.Power
 
-// Opened by holding the remote's Power. Back or Cancel closes it, and so does a while without
-// a key.
+// The shell's menu, over whatever is on screen (the shell, an app, a game, Steam), as Steam's
+// own menu is over a game: opened by holding the remote's Power. Back, Cancel, Power or a
+// while without a key dismisses it, back to what was on screen.
 FocusScope {
     id: dialog
 
     required property PowerActions actions
 
+    // Gone, by a choice or dismissed.
     signal closed()
+    // Gone without a choice.
+    signal dismissed()
+    signal settingsRequested()
     signal screenOffRequested()
     // Sleep was picked. Not done here: the idle chain waits for the remote to let go first.
     signal sleepRequested()
@@ -30,8 +35,17 @@ FocusScope {
         closed()
     }
 
+    function dismiss() {
+        close()
+        dismissed()
+    }
+
     function activate(action) {
         switch (action) {
+        case "settings":
+            close()
+            settingsRequested()
+            break
         case "screenOff":
             close()
             screenOffRequested()
@@ -59,7 +73,7 @@ FocusScope {
             break
         }
         default:
-            close()
+            dismiss()
         }
     }
 
@@ -69,11 +83,11 @@ FocusScope {
         id: untouched
 
         interval: 20000
-        onTriggered: dialog.close()
+        onTriggered: dialog.dismiss()
     }
 
-    Keys.onBackPressed: close()
-    Keys.onEscapePressed: close()
+    Keys.onBackPressed: dismiss()
+    Keys.onEscapePressed: dismiss()
 
     Rectangle {
         anchors.fill: parent
@@ -99,7 +113,7 @@ FocusScope {
             Text {
                 color: "white"
                 font.pixelSize: 48
-                text: qsTr("Power")
+                text: qsTr("Menu")
             }
 
             ListView {
@@ -114,6 +128,7 @@ FocusScope {
                 keyNavigationEnabled: true
 
                 model: [
+                    { action: "settings", label: qsTr("Settings") },
                     { action: "screenOff", label: qsTr("Turn off screen") },
                     { action: "sleep", label: qsTr("Sleep") },
                     { action: "restart", label: qsTr("Restart") },

@@ -16,6 +16,7 @@ FocusScope {
     required property IdleController idle
     required property ScreensaverSettings screensaver
     required property ViewerSettings viewer
+    required property AlbumPlaces places
     required property YouTubeSettings youtube
     required property AppSettings apps
     required property ImmichClient immich
@@ -32,6 +33,8 @@ FocusScope {
     readonly property var suspendDurations: [0, 300, 600, 1800, 3600]
     readonly property var transitionKinds: ["slide", "fade", "none"]
     readonly property var backgroundKinds: ["blur", "gradient", "black"]
+    // How long an album's place is kept; 0 = not at all, -1 = for good.
+    readonly property var placeDurations: [0, 3600, 86400, 604800, 2592000, -1]
 
     function formatDuration(seconds) {
         if (seconds === 0)
@@ -65,6 +68,17 @@ FocusScope {
 
     function backgroundName(background) {
         return background === "blur" ? qsTr("Blurred photo") : background === "gradient" ? qsTr("Colour gradient") : qsTr("Black")
+    }
+
+    function placeDurationName(seconds) {
+        switch (seconds) {
+        case 0: return qsTr("No")
+        case 3600: return qsTr("For an hour")
+        case 86400: return qsTr("For a day")
+        case 604800: return qsTr("For a week")
+        case 2592000: return qsTr("For a month")
+        default: return qsTr("Always")
+        }
     }
 
     function cycle(values, current, direction) {
@@ -148,6 +162,10 @@ FocusScope {
             { label: qsTr("Background"),
               value: () => backgroundName(viewer.background),
               change: d => viewer.background = cycle(backgroundKinds, viewer.background, d) },
+            { label: qsTr("Go back to the last photo of an album"),
+              value: () => placeDurationName(places.keepFor),
+              change: d => places.keepFor = placeDurations[Math.max(0, Math.min(placeDurations.length - 1,
+                                                          placeDurations.indexOf(places.keepFor) + d))] },
         ],
         // Apps: what happens to an app that is left with nothing playing
         [

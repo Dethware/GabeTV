@@ -4,8 +4,6 @@ qt_add_library(tvshell_power STATIC)
 
 qt_add_qml_module(tvshell_power
     URI TvShell.Power
-    QML_FILES
-        PowerDialog.qml
     SOURCES
         IdleController.cpp
         IdleController.h

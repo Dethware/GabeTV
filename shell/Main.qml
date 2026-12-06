@@ -34,6 +34,13 @@ Window {
     property ManagedApp shownApp: null
     // The screen was turned off over a running game: back to the game when it's on again.
     property bool gameOnWake: false
+    // What was on screen when the menu opened, and when Settings opened (see whatIsInFront):
+    // what dismissing the menu, or closing Settings, goes back to.
+    property string menuOver: "shell"
+    property string settingsOver: "shell"
+    // Settings opened over an app: the app, and the shell's page under it.
+    property ManagedApp settingsApp: null
+    property string settingsReturnPage: "home"
     readonly property var apps: [youtube, jellyfin, eden, visualizer]
 
     // Show a managed app, starting it if needed and continuing it if leaving it paused it.
@@ -67,13 +74,35 @@ Window {
         }
     }
 
+    // What has the screen: "app" (a managed app), "game" (a running game), "steam" (Steam's
+    // own interface) or "shell".
+    function whatIsInFront() {
+        if (shownApp !== null)
+            return "app"
+        if (baseLayer.gameRunning && !runningGame.frozen)
+            return "game"
+        if (baseLayer.available && !baseLayer.onScreen)
+            return "steam"
+        return "shell"
+    }
+
+    // Back to what had the screen before the shell came in front for the menu or Settings.
+    // An app gets it back by itself (BaseLayer.frontApp) once the shell has nothing to show.
+    function returnTo(front) {
+        if (front === "game")
+            returnToGame()
+        else if (front === "steam")
+            baseLayer.claim = false
+    }
+
     function openYouTube() {
         if (shownApp === youtube)
             return
         youtubeReturnPage = page
         // Coming from another app the shell wasn't on screen, but Steam didn't have it either.
-        youtubeReturnToGame = baseLayer.gameRunning && !runningGame.frozen && shownApp === null
-        youtubeReturnToSteam = !youtubeReturnToGame && baseLayer.available && !baseLayer.onScreen && shownApp === null
+        const front = whatIsInFront()
+        youtubeReturnToGame = front === "game"
+        youtubeReturnToSteam = front === "steam"
         leaveApp()
         openApp(youtube)
     }
@@ -93,6 +122,11 @@ Window {
 
     function showPage(name) {
         page = name
+        // Settings left some other way (Home): nothing to go back to.
+        if (name !== "settings") {
+            settingsOver = "shell"
+            settingsApp = null
+        }
         if (name === "settings")
             settingsPage.forceActiveFocus()
         else if (name === "photos")
@@ -108,7 +142,7 @@ Window {
         photoGrid.title = name
         photoGrid.assets = Qt.binding(() => immich.albumAssets)
         photoGrid.loading = Qt.binding(() => immich.albumLoading)
-        photoGrid.currentIndex = 0
+        photoGrid.open("album:" + albumId)
         showPage("photos")
     }
 
@@ -116,7 +150,7 @@ Window {
         photoGrid.title = memory.title
         photoGrid.assets = memory.assets
         photoGrid.loading = false
-        photoGrid.currentIndex = 0
+        photoGrid.open("memory:" + memory.id)
         showPage("photos")
     }
 
@@ -217,24 +251,48 @@ Window {
         steamGoneDialog.open()
     }
 
-    function openPowerDialog() {
+    // Settings, over whatever had the screen (`front`, from whatIsInFront); closing it goes
+    // back there. Over an app, the app is left (it pauses unless it plays on in the
+    // background) and opened again afterwards.
+    function openSettings(front) {
+        const app = front === "app" ? shownApp : null
+        const returnPage = page === "settings" ? settingsReturnPage : page
+        leaveApp()
+        showPage("settings")
+        settingsOver = front
+        settingsApp = app
+        settingsReturnPage = returnPage
+    }
+
+    function closeSettings() {
+        const front = settingsOver
+        const app = settingsApp
+        showPage(settingsReturnPage)
+        if (front === "app" && app !== null)
+            openApp(app)
+        else
+            returnTo(front)
+    }
+
+    function openMenu() {
+        menuOver = whatIsInFront()
         stepInFrontOfGame()
         idle.wake()
         baseLayer.claim = true
-        powerDialog.open()
+        menuDialog.open()
     }
 
     // Steam button / Quick Access → Steam gets the screen. Home → back to the shell.
-    // Power: short → screen off (again → on); held → power dialog. All of them also over a
+    // Power: short → screen off (again → on); held → the menu. All of them also over a
     // running game, which freezes while the shell is in front of it.
     BaseLayer {
         id: baseLayer
         window: root
         overGame: runningGame.frozen
-        // The shell itself takes the screen for the screensaver, screen off and the power
-        // dialog; the app gets it back afterwards.
+        // The shell itself takes the screen for the screensaver, screen off and the menu; the
+        // app gets it back afterwards.
         frontApp: root.shownApp !== null && root.shownApp.ready && idle.state === IdleController.Active
-                  && !powerDialog.visible ? root.shownApp.appId : 0
+                  && !menuDialog.visible ? root.shownApp.appId : 0
         // Over a frozen game, Steam's menu goes over the game, running again.
         onSteamMenuOpened: {
             if (runningGame.frozen)
@@ -248,13 +306,13 @@ Window {
                 root.offerSteamRecovery()
                 return
             }
-            const alreadyHome = onScreen && root.page === "home" && !powerDialog.visible
+            const alreadyHome = onScreen && root.page === "home" && !menuDialog.visible
                               && idle.state === IdleController.Active
             root.stepInFrontOfGame()
             idle.wake()
             claim = true
-            if (powerDialog.visible)
-                powerDialog.close()
+            if (menuDialog.visible)
+                menuDialog.close()
             if (gameDialog.visible)
                 gameDialog.close()
             root.leaveApp()
@@ -267,8 +325,8 @@ Window {
         // The remote's YouTube key: YouTube, from anywhere.
         onYoutubePressed: {
             idle.wake()
-            if (powerDialog.visible)
-                powerDialog.close()
+            if (menuDialog.visible)
+                menuDialog.close()
             root.openYouTube()
             root.stepInFrontOfGame()
             claim = true
@@ -277,8 +335,8 @@ Window {
         onNetflixPressed: {
             root.stepInFrontOfGame()
             idle.wake()
-            if (powerDialog.visible)
-                powerDialog.close()
+            if (menuDialog.visible)
+                menuDialog.close()
             if (gameDialog.visible)
                 gameDialog.close()
             if (root.shownApp === jellyfin)
@@ -290,8 +348,8 @@ Window {
         }
         onMutePressed: systemVolume.toggleMute()
         onPowerPressed: {
-            if (powerDialog.visible) {
-                powerDialog.close()
+            if (menuDialog.visible) {
+                menuDialog.dismiss()
                 return
             }
             if (gameRunning && !runningGame.frozen && idle.state === IdleController.Active) {
@@ -300,7 +358,7 @@ Window {
             }
             idle.togglePower()
         }
-        onPowerHeld: root.openPowerDialog()
+        onPowerHeld: root.openMenu()
         onInputActivity: idle.activity()
     }
 
@@ -484,7 +542,7 @@ Window {
         onActivity: idle.activity()
         // LB/RB: previous/next place, directly (only on the home screen, not over dialogs).
         onShoulderPressed: direction => {
-            if (root.page !== "home" || powerDialog.visible || gameDialog.visible || steamGoneDialog.visible
+            if (root.page !== "home" || menuDialog.visible || gameDialog.visible || steamGoneDialog.visible
                     || runningGameDialog.visible)
                 return
             topBar.step(direction)
@@ -565,7 +623,7 @@ Window {
         visible: root.page === "home"
 
         // The controller's Start/≡ opens the settings from anywhere on the home page.
-        Keys.onMenuPressed: root.showPage("settings")
+        Keys.onMenuPressed: root.openSettings("shell")
         // Back from inside a place: up to the top bar, so there's always a way out.
         Keys.onBackPressed: topBar.forceActiveFocus()
         Keys.onEscapePressed: topBar.forceActiveFocus()
@@ -580,7 +638,7 @@ Window {
             weather: blackeberg
 
             KeyNavigation.down: home.currentPlace
-            onSettingsActivated: root.showPage("settings")
+            onSettingsActivated: root.openSettings("shell")
 
             // YouTube while it isn't shown: playing on in the background (music, say), playing
             // or paused (the web app ends it after a while paused), where OK plays and pauses
@@ -676,7 +734,9 @@ Window {
         anchors.fill: parent
         visible: root.page === "photos"
         immich: immich
+        places: albumPlaces
 
+        Keys.onMenuPressed: root.openSettings("shell")
         onClosed: root.showPage("home")
         onPhotoOpened: index => {
             photoViewer.index = index
@@ -694,6 +754,8 @@ Window {
         settings: viewerSettings
         assets: photoGrid.assets
 
+        Keys.onMenuPressed: root.openSettings("shell")
+        onIndexChanged: if (root.page === "viewer") photoGrid.rememberAt(index)
         onClosed: {
             photoGrid.currentIndex = index
             root.showPage("photos")
@@ -712,8 +774,9 @@ Window {
         apps: appSettings
         immich: immich
         controllers: controllerClient
+        places: albumPlaces
 
-        onClosed: root.showPage("home")
+        onClosed: root.closeSettings()
     }
 
     ChoiceDialog {
@@ -769,14 +832,21 @@ Window {
         onClosed: root.showPage(root.page)
     }
 
-    PowerDialog {
-        id: powerDialog
+    MenuDialog {
+        id: menuDialog
 
         anchors.fill: parent
         actions: powerActions
 
         onClosed: root.showPage(root.page)
-        onScreenOffRequested: idle.screenOff()
+        onDismissed: root.returnTo(root.menuOver)
+        onSettingsRequested: root.openSettings(root.menuOver)
+        onScreenOffRequested: {
+            // As with a short Power over a game: back to it when the screen is on again.
+            if (root.menuOver === "game")
+                root.gameOnWake = true
+            idle.screenOff()
+        }
         onSleepRequested: idle.sleep()
     }
 
@@ -821,6 +891,10 @@ Window {
 
     ViewerSettings {
         id: viewerSettings
+    }
+
+    AlbumPlaces {
+        id: albumPlaces
     }
 
     YouTubeSettings {

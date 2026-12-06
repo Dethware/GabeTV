@@ -34,10 +34,10 @@ own too when it uses the module's C++ types.
 
 | Folder | Module | What |
 |---|---|---|
-| (top) | `TvShell` | `main.cpp`, `Main.qml`, `TopBar.qml`, `SettingsPage.qml`: what puts the topics together |
+| (top) | `TvShell` | `main.cpp`, `Main.qml`, `TopBar.qml`, `SettingsPage.qml`, `MenuDialog.qml`: what puts the topics together |
 | `common/` | `TvShell.Common` | The network layer, and controls used across topics (`ChoiceDialog`, `FitGrid`, `BarButton`, `SettingRow`, `ClockText`, `CogIcon`) |
 | `session/` | `TvShell.Session` | Taking the screen, global keys, the session bus service, Steam's log |
-| `power/` | `TvShell.Power` | Idle (screensaver → screen off → sleep), the remote's connection for sleep, the power dialog |
+| `power/` | `TvShell.Power` | Idle (screensaver → screen off → sleep), the remote's connection for sleep, power off and restart |
 | `audio/` | `TvShell.Audio` | The system volume and its display, what plays in the background |
 | `photos/` | `TvShell.Photos` | Immich, the photos place, the viewer, the screensaver, place names |
 | `weather/` | `TvShell.Weather` | The forecast from MET Norway (yr.no), the weather place and its graph, the weather now; yr's icons (`icons/`, MIT) |
@@ -182,7 +182,7 @@ by itself before the machine went to sleep, which it does about 30 minutes after
 last used (see the log, "Two ways of going to sleep"). So `sleepIfDue()` puts the machine
 to sleep only with the screen off, nothing playing or watched, and the remote not
 connected; until then it waits. Sleep is due when the idle time is up or when it was asked
-for: the remote's Power and the power dialog's Sleep call `sleep()`, which turns the screen
+for: the remote's Power and the menu's Sleep call `sleep()`, which turns the screen
 off at once. Any input before the sleep calls it off. `RemoteLink` knows the remote as the
 paired device offering the Android TV Voice service and follows its `Connected` through
 bluez's signals, so a connection is seen as it happens.
@@ -267,7 +267,7 @@ dashes; the hatching is computed in JS against the edges sampled at every pixel
 after, aligned with MET's 6-hour stretches (00, 06, 12, 18 UTC). The icons are yr's SVGs,
 named by symbol code. MET's data is CC BY 4.0: the place credits it.
 
-### Photos (`photos/ImmichClient.*`, `photos/ImmichConfig.*`, `photos/PhotosPlace.qml`, `AlbumGroups.qml`, `PhotoGrid.qml`, `PhotoViewer.qml`, `PhotoTile.qml`, `PhotoLayer.qml`)
+### Photos (`photos/ImmichClient.*`, `photos/ImmichConfig.*`, `photos/AlbumPlaces.*`, `photos/PhotosPlace.qml`, `AlbumGroups.qml`, `PhotoGrid.qml`, `PhotoViewer.qml`, `PhotoTile.qml`, `PhotoLayer.qml`)
 
 Albums sorted by their newest photo (`endDate`), newest first, with its `year`; memories for
 today; album contents a month bucket at a time
@@ -282,6 +282,19 @@ or the row's last one if it is shorter, so passing through a short row doesn't l
 column. Left and Right past a row's end continue in the neighbouring row of albums (first
 or last album), headings skipped. The selected album is found again by its ID when the rows are rebuilt (each time
 Photos is opened, or when the width changes).
+
+`AlbumPlaces` keeps the photo each album and memory was last at (`album:<id>`,
+`memory:<id>`, by asset ID, so photos added to the album don't shift it), with the time of
+the visit; kept for the time chosen in Settings, Photos (`[photos] rememberPlaceFor`), in
+`~/.local/state/tvshell/album-places.json`, written 2 s after the last move. `PhotoGrid`
+remembers the photo a key moved it to and the viewer's (`rememberAt`). An album arrives a
+month at a time (`ImmichClient.albumAssets` replaced by a longer list each time, about 25 ms
+a month: 50 months, 4436 photos in 1.3 s). The grid's model is a `ListModel` of its own
+that grows with it instead of being replaced: replacing it put the view back at the top for
+every month, recreating the tiles there and requesting their thumbnails ahead of the ones
+on screen. Going back to a photo (`open(key)`), the grid stays empty until that photo has
+arrived, then fills and starts there, so the first thumbnails requested are those around
+it. A photo no longer in the album leaves it at the first.
 
 The viewer shows the cached thumbnail at once and loads the preview and full size after
 250 ms on a photo; the last image stays up until the next one has something to show.
@@ -349,8 +362,8 @@ For other programs `resume()` sends MPRIS Play, waiting up to 5 s for the player
 `Paused` if it doesn't yet.
 
 `Main.qml` holds which app is shown (`shownApp`). `BaseLayer.frontApp` is that app's ID while
-it is ready, the idle state is Active and the power dialog is closed; otherwise the shell
-itself has the screen, which is how the screensaver, screen off and the dialog appear over
+it is ready, the idle state is Active and the menu is closed; otherwise the shell
+itself has the screen, which is how the screensaver, screen off and the menu appear over
 it and how it returns afterwards. The shell stays on screen until a starting app's window
 is there. The rules that span the apps:
 
@@ -494,14 +507,22 @@ calibrating.
 In `SettingsPage`, an option without a `change` function is a button (the screensaver's
 album picker): its value is shown without the ‹ › that mean "Left and Right change this".
 
-### Power (`power/PowerActions.*`, `power/PowerDialog.qml`)
+### The menu and power (`MenuDialog.qml`, `power/PowerActions.*`)
 
 Power short press asks for sleep (`IdleController::sleep()`: screen off now, asleep once the
-remote lets go) or, with the screen off, turns it on; held 0.8 s it opens the dialog (Turn off
-screen, Sleep, Restart, Power off, Turn off controllers, Cancel), which closes itself after 20 s
-without a key. Its Turn off screen is `IdleController::screenOff()`: only the screen, the
-machine sleeps later by the usual idle times. The dialog's Sleep also goes through
-`IdleController::sleep()`; Restart and Power off go to logind.
+remote lets go) or, with the screen off, turns it on; held 0.8 s it opens the menu (Settings,
+Turn off screen, Sleep, Restart, Power off, Turn off controllers, Cancel), the shell's
+counterpart of Steam's menu over a game. It opens over whatever has the screen:
+`Main.whatIsInFront()` notes the app, game, Steam or the shell, the shell comes in front (a
+game freezes), and dismissing the menu (Back, Cancel, Power, 20 s without a key) goes back
+there (`returnTo`). Settings from it opens over the same: an app is left (`leaveApp`, so it
+pauses unless it plays on in the background) and opened again when Settings closes, a
+game stays frozen until then; Settings opened from the shell closes to the page it came
+from (an album or the viewer keep their place). Home during either goes to the shell as
+always. Its Turn off screen is `IdleController::screenOff()`: only the screen, the
+machine sleeps later by the usual idle times; over a game, the game comes back with the
+screen. The menu's Sleep also goes through `IdleController::sleep()`; Restart and Power off
+go to logind.
 
 The TV follows the screen (`power/TvPower.*`): whenever IdleController tells gamescope to put
 the screen to sleep (`screenSleeping`), TvPower sends the TV to standby over HDMI-CEC

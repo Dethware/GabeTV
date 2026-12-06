@@ -3,8 +3,8 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
-// What the power dialog can do: power off or restart the machine (logind, allowed for the active session
-// without root) and switch off controllers. Sleep goes through the idle chain
+// What the menu (MenuDialog) does for power: power off or restart the machine (logind, allowed
+// for the active session without root) and switch off controllers. Sleep goes through the idle chain
 // (IdleController::sleep), which waits for the remote to let go first.
 //
 // Controllers:

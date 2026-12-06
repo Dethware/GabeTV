@@ -24,7 +24,8 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   groups by the year of their newest photo with the newest album first. Moving up and down
   keeps to the column you chose, also across a short row; Left and Right carry on into the
   next or previous row at a row's end. An album opens a grid, OK opens a
-  photo full screen. Left/right move between photos, with a
+  photo full screen. Opened again, an album or memory goes back to the photo you were at
+  (for a week at first; Settings, Photos). Left/right move between photos, with a
   slide or crossfade and the photo's colours or a blurred copy behind it. Each photo shows
   its date and place. Videos carry a play badge in an album and play with OK; while one is
   open, a bar along the bottom shows how far it is, Left and Right jump back and forward,
@@ -82,13 +83,13 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
 | Select | OK | A |
 | Back | Back | B |
 | Switch place | top bar | LB / RB |
-| Settings | top bar | Start (≡) |
+| Settings | top bar, or the menu | Start (≡) |
 | Back to the shell | Home, from anywhere (again: the Home place) | Home on a Joy-Con |
 | YouTube | YouTube, from anywhere | Home → YouTube |
 | Jellyfin | Netflix, from anywhere | Home → Jellyfin |
 | Mute | Mute, from anywhere | |
 | Screen off and sleep / screen on | Power (short press) | |
-| Screen off, sleep, restart, power off, controllers off | Power (hold); the menu goes away by itself after 20 s | |
+| The menu: Settings, screen off, sleep, restart, power off, controllers off | Power (hold), over anything; it goes away by itself after 20 s | |
 
 When the screen goes off, the TV goes to standby (over HDMI-CEC), and it comes back on with
 the screen. For that, in Steam's Settings, Power, HDMI CEC, switch off "Enable remote
@@ -155,9 +156,13 @@ removes them, and the buttons reach the machine again.
 
 ## Settings
 
-In the shell: Settings in the top bar, or Start on the controller. Power (when the
+In the shell: Settings in the top bar, Start on the controller, or Settings in the menu
+(hold Power), which opens it over anything on screen, an app or a game too. Closing it goes
+back to where you were. Power (when the
 screensaver, screen off and sleep start), Controllers (below), Screensaver (albums, time per photo, transition,
-background, date and place), Photos (transition and background in the viewer), Apps
+background, date and place), Photos (transition and background in the viewer, and how
+long an album goes back to the photo you were at: not, an hour, a day, a week, a month or
+always; a week at first), Apps
 (the web app suspend time: how long a web app such as YouTube stays open when you leave it
 with nothing playing before it is suspended, half an hour at first, after which opening
 YouTube reloads the video where it was; and whether YouTube and Jellyfin stay loaded, or close after 10 minutes, 30 minutes or an hour; at
@@ -207,6 +212,7 @@ They are saved in `~/.config/tvshell/tvshell.conf`, except YouTube's (below):
 | | `background` | `blur`, `gradient` or `black` |
 | | `showInfo` | date and place on or off |
 | `[viewer]` | `transition`, `background` | as above, for the photo viewer |
+| `[photos]` | `rememberPlaceFor` | seconds an album keeps the photo you were at, 0 = not, -1 = always |
 | `[apps]` | `youtube/closeAfter`, `jellyfin/closeAfter` | seconds an app left with nothing playing stays loaded, 0 = until closed |
 
 The web app suspend time is `suspendAfter` (seconds, 0 = never) in

@@ -444,7 +444,7 @@ void IdleController::sleepIfDue()
     // Nothing during the ready window either: whether the remote woke us isn't known yet.
     if (m_state != State::ScreenOff || m_suspended || m_audioPlaying || m_watching || m_readyWindow.isActive())
         return;
-    // Asked for (Power, the power dialog, a wake by the remote alone), or the idle chain's time
+    // Asked for (Power, the menu, a wake by the remote alone), or the idle chain's time
     // is up. The idle chain only counts while the shell has the screen; asked for, it sleeps
     // whatever is on screen.
     const bool idleDue = m_counting && m_suspendAfter > 0 && idleSeconds() >= m_suspendAfter;

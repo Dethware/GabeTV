@@ -18,6 +18,8 @@ qt_add_qml_module(tvshell_photos
         Screensaver.qml
         ScreensaverLayer.qml
     SOURCES
+        AlbumPlaces.cpp
+        AlbumPlaces.h
         ImmichClient.cpp
         ImmichClient.h
         ImmichConfig.cpp

@@ -5400,6 +5400,32 @@ power button or Steam's power menu, #5 the web app's "double free or corruption"
 #6 a music video left in its first two seconds pausing, #7 the visualizer's sound capture
 not reconnecting.
 
+## Settings without losing the place in an album (2026-12-06)
+
+Reported by the user: going through an album, the screensaver came too soon; going out to
+Settings to change it lost the place in the album. The album and viewer stayed loaded all
+along, but Settings always closed to the Home page, opening the album again started at its
+first photo, and the remote had no way to Settings except the top bar.
+
+Decided with the user:
+
+- The power dialog becomes the Menu, with Settings as its first item, over anything on
+  screen, as Steam's menu is over a game. Dismissing it, or closing Settings opened from
+  it, goes back to what was on screen (an app, a game, Steam); this also changes the old
+  dialog's Cancel over a game, which used to leave the shell in front of the frozen game.
+- Settings opened in the shell closes to the page it came from.
+- Albums and memories go back to the photo last seen, kept for a time chosen in Settings
+  (not, an hour, a day, a week, a month, always); a week at first.
+
+Tried on the TV: the first version found the photo and lost it again, since every month of
+the album that arrived replaced the grid's model and put the selection back on the first
+photo. Kept by its ID, it went back to the photo, but the thumbnails at the album's start
+loaded first. Measured from gabecube: the biggest album, 4436 photos in 50 months, lists
+in 0.04 s and its months at about 25 ms each (1.3 s in all), so the list isn't slow; each
+replaced model rebuilt the tiles at the top and requested their thumbnails ahead of the
+ones on screen. With the grid's own list growing instead, and empty until the remembered
+photo has arrived, the user: better; some caching could help more.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
