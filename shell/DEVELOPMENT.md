@@ -518,7 +518,9 @@ game freezes), and dismissing the menu (Back, Cancel, Power, 20 s without a key)
 there (`returnTo`). Settings from it opens over the same: an app is left (`leaveApp`, so it
 pauses unless it plays on in the background) and opened again when Settings closes, a
 game stays frozen until then; Settings opened from the shell closes to the page it came
-from (an album or the viewer keep their place). Home during either goes to the shell as
+from (an album or the viewer keep their place). Start closes Settings as it opens it; the
+menu's Settings while Settings is open only closes the menu, keeping where Settings goes back
+to. Home during either goes to the shell as
 always. Its Turn off screen is `IdleController::screenOff()`: only the screen, the
 machine sleeps later by the usual idle times; over a game, the game comes back with the
 screen. The menu's Sleep also goes through `IdleController::sleep()`; Restart and Power off

@@ -255,8 +255,13 @@ Window {
     // back there. Over an app, the app is left (it pauses unless it plays on in the
     // background) and opened again afterwards.
     function openSettings(front) {
+        // Already open (Settings from the menu opened over it): it keeps where it goes back to.
+        if (page === "settings") {
+            showPage("settings")
+            return
+        }
         const app = front === "app" ? shownApp : null
-        const returnPage = page === "settings" ? settingsReturnPage : page
+        const returnPage = page
         leaveApp()
         showPage("settings")
         settingsOver = front
@@ -776,6 +781,8 @@ Window {
         controllers: controllerClient
         places: albumPlaces
 
+        // Start, which opens it, closes it too.
+        Keys.onMenuPressed: root.closeSettings()
         onClosed: root.closeSettings()
     }
 

@@ -83,7 +83,7 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
 | Select | OK | A |
 | Back | Back | B |
 | Switch place | top bar | LB / RB |
-| Settings | top bar, or the menu | Start (≡) |
+| Settings | top bar, or the menu | Start (≡); again to close |
 | Back to the shell | Home, from anywhere (again: the Home place) | Home on a Joy-Con |
 | YouTube | YouTube, from anywhere | Home → YouTube |
 | Jellyfin | Netflix, from anywhere | Home → Jellyfin |
@@ -157,8 +157,8 @@ removes them, and the buttons reach the machine again.
 ## Settings
 
 In the shell: Settings in the top bar, Start on the controller, or Settings in the menu
-(hold Power), which opens it over anything on screen, an app or a game too. Closing it goes
-back to where you were. Power (when the
+(hold Power), which opens it over anything on screen, an app or a game too. Closing it
+(Back, or Start again) goes back to where you were. Power (when the
 screensaver, screen off and sleep start), Controllers (below), Screensaver (albums, time per photo, transition,
 background, date and place), Photos (transition and background in the viewer, and how
 long an album goes back to the photo you were at: not, an hour, a day, a week, a month or
