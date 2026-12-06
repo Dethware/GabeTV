@@ -141,13 +141,12 @@ How they meet:
 | Photos | Built into the shell with the Immich API: albums, memories, viewer, screensaver. It uses a dedicated TV account that sees the albums shared with it and owns no photos | In the shell |
 | Steam games | Steam's library, started through Steam | In the shell |
 | Ring Fit Adventure, other Switch games | Eden, built from source, with the real Joy-Cons and Ring-Con through the controller service | Ring Fit plays; more games are next |
-| Music (Symfonium) | Android only, so Waydroid | Not started |
+| Music | A player program of its own (a user service with libmpv and MPRIS) and a Music place in the shell, streaming from Navidrome on mikoshi. Part of the music project, a private repository beside GabeTV that also moves playback between the TV, the phones and the workstation ([log](docs/gabecube-findings.md), "Music") | Planned, the music project's first stage |
 | Music visualizer | Our own program with libprojectM: every preset of the pack, the viewer marks the good ones and turns off the rest, and the good ones change when the song changes, not on a timer ([log](docs/gabecube-findings.md), "A music visualizer") | From a tile on Home. Where else it starts from (the screensaver while music plays, the power menu) is open |
 
 Waydroid, if it comes to that: it needs binder in the kernel, and the install scripts for
 SteamOS that exist modify the read-only root and break on updates. It is regular Android,
-not Android TV, so the TV versions of apps may not appear or behave. Symfonium is a paid app
-with Google Play licensing, so it also needs Google's services and a registered device.
+not Android TV, so the TV versions of apps may not appear or behave.
 
 ## Next
 
@@ -182,12 +181,9 @@ also have the label `upstream` and link to where they are reported.
 ## Open questions
 
 - How user profiles work.
-- Which server music comes from (Navidrome, Jellyfin, other).
 
 ## Ideas, not now
 
-- Moving playback between devices in the way of Spotify Connect, on an open stack, with
-  desktop, Android and TV clients. Prior art: Music Assistant.
 - Receiving from phones with an open protocol. Wanted: an FCast receiver
   (https://fcast.org/). Other candidates: YouTube's "link with TV code" and DIAL, AirPlay
   (UxPlay), DLNA/UPnP rendering, Spotify Connect (librespot). Google Cast needs device keys

@@ -5426,6 +5426,15 @@ replaced model rebuilt the tiles at the top and requested their thumbnails ahead
 ones on screen. With the grid's own list growing instead, and empty until the remembered
 photo has arrived, the user: better; some caching could help more.
 
+## Music (2026-12-06)
+
+What the user wants from music, the library on mikoshi, a survey of servers, clients and
+protocols, and a proposal, discussed with the user. Music turned out wider than the TV
+(the phones, the workstation, a hub on mikoshi), so it is a project of its own: `music`, a
+private repository beside GabeTV in `~/projects/homenet`, whose log holds all of it. What
+the TV gets from it: a player program and a Music place in the shell (`DEVELOPMENT.md`,
+Apps).
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
