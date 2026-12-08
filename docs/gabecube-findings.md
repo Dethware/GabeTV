@@ -5459,6 +5459,32 @@ The same day the remote woke the machine by itself six times while nobody was ho
 go 30 minutes later: about three hours awake with the screen off. The user is looking for a
 remote that wakes only on a key press, or whose movement wake can be told apart and used.
 
+## Place names for Uganda (2026-12-08)
+
+The albums the TV account sees: 7754 assets, 228 of them in Uganda. Immich's labels there:
+Soroti ×81, Kampala ×61, Bweyogerere ×35, Kireka ×16, Entebbe ×8, and nine more towns.
+
+- GeoNames `UG.zip`: 11 455 populated places (10 961 `PPL`, 40 `PPLX`). Admin levels:
+  `admin1` the four regions, `admin2` the 122 districts ("Wakiso District"), `admin3`
+  counties, then sub-counties and parishes. None of them is a town: Wakiso District
+  surrounds Kampala and holds Entebbe, Kireka and Bweyogerere.
+- Nearest GeoNames place for each photo: median 0.8 km, at most 2.5 km away.
+- Two rules for the town were tried on the photos and shown to the user:
+  - the district: "Buyira, Wakiso" where Immich says Entebbe, "Mukireku, Wakiso" for
+    Bweyogerere;
+  - the nearest town by Immich's rule (500+ people or a seat, no `PPLX`; 212 such places):
+    "Buyira, Entebbe", "Mukireku, Bweyogerere", "Ojingai, Soroti". On its own it names
+    Kampala's centre after a division ("Nakasero, Kampala Central Division") and Nakawa
+    after Kireka, so everything in Kampala District (`admin2` 37) counts as Kampala.
+  - **Chosen by the user: the nearest town.**
+- Result: Nakasero, Kampala ×42; Ojingai, Soroti ×27; Bukasa, Kampala ×25; Ongoratok,
+  Soroti ×15; Mukireku, Bweyogerere ×10; Gama, Soroti ×9; Buyira, Entebbe ×6… The Soroti
+  photos split into about ten villages. Sweden's and Czechia's lines in the list are
+  unchanged.
+- Doubtful: the 25 "Bukasa, Kampala" photos are ones Immich calls Bweyogerere. That Bukasa
+  (0.31667, 32.66667, coordinates rounded to a minute) is coded as Kampala District, close
+  to its eastern edge; it may be in Wakiso.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

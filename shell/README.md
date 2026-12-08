@@ -250,6 +250,6 @@ Needs Docker on your computer and SSH access to the Steam Machine as `deck@gabec
 - Jellyfin: text can't be typed with the remote (search, sign-in), and its interface has one
   size, made for a 4K screen.
 - "On this day" stays empty: the TV account owns no photos.
-- Finer place names ("Blackeberg, Stockholm") only for Sweden and the Czech Republic so far;
+- Finer place names ("Blackeberg, Stockholm") only for Sweden, the Czech Republic and Uganda so far;
   elsewhere the names come from Immich ("Stockholm, Sweden").
 - The Assistant button doesn't do anything with your voice yet.

@@ -327,8 +327,10 @@ requests for the Immich server only, and caches on disk (`~/.cache/tvshell/netwo
 
 Place names (`photos/PlaceLookup.*`): the nearest populated place to the photo's GPS and its
 town, from `places.tsv` next to the program, made by `./make-places.py` from GeoNames
-(CC BY 4.0). Sweden and the Czech Republic only: each country needs a rule there for which
-administrative level is the town. Elsewhere, or without the list, Immich's `city, country`.
+(CC BY 4.0). Sweden, the Czech Republic and Uganda only: each country needs a rule there
+for its town. In Sweden and Czechia that is an administrative level (the municipality); in
+Uganda no level fits, so it is the nearest town by Immich's own rule, and Kampala District
+counts as Kampala. Elsewhere, or without the list, Immich's `city, country`.
 Immich's own names are too coarse; see the log, "Place names".
 
 ### Managed apps (`apps/ManagedApp.*`, `apps/AppSettings.*`, `Main.qml`)
