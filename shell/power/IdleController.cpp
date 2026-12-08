@@ -43,6 +43,10 @@ constexpr int ScreenWakeRepeats = 3;
 // After a resume the remote didn't hold, the remote connecting within this long makes it the
 // remote's wake. It connected 64 to 148 ms after the resumes it caused (log, 2026-11-25).
 constexpr int ReadyWindowMs = 2000;
+// The remote's connection can drop and come back at once as it connects: 95 ms apart, right
+// after a wake (log, 2026-12-07). Sleeping on such a drop leaves the remote connected at sleep,
+// and then it can't wake us. So it has let go only once it has stayed away this long.
+constexpr int LetGoGraceMs = 2000;
 
 } // namespace
 
@@ -86,6 +90,10 @@ IdleController::IdleController(QObject *parent)
     m_readyWindow.setSingleShot(true);
     m_readyWindow.setInterval(ReadyWindowMs);
     connect(&m_readyWindow, &QTimer::timeout, this, &IdleController::readyWindowEnded);
+
+    m_letGoGrace.setSingleShot(true);
+    m_letGoGrace.setInterval(LetGoGraceMs);
+    connect(&m_letGoGrace, &QTimer::timeout, this, &IdleController::sleepIfDue);
 
     m_sinceActivity.start();
     m_tick.setInterval(TickMs);
@@ -155,10 +163,13 @@ void IdleController::setRemoteConnected(bool connected)
         return;
     m_remoteConnected = connected;
     emit remoteConnectedChanged();
-    if (connected && m_readyWindow.isActive())
-        enterReady();
-    else if (!connected)
-        sleepIfDue();
+    if (connected) {
+        m_letGoGrace.stop();
+        if (m_readyWindow.isActive())
+            enterReady();
+    } else {
+        m_letGoGrace.start();
+    }
 }
 
 void IdleController::setWatching(bool watching)
@@ -450,7 +461,7 @@ void IdleController::sleepIfDue()
     const bool idleDue = m_counting && m_suspendAfter > 0 && idleSeconds() >= m_suspendAfter;
     if (!m_sleepAsked && !idleDue)
         return;
-    if (m_remoteConnected) {
+    if (m_remoteConnected || m_letGoGrace.isActive()) {
         if (!m_waitingForRemote) {
             m_waitingForRemote = true;
             qCInfo(lcIdle) << "sleep is due; waiting for the remote to let go";

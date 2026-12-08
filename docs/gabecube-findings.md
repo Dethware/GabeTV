@@ -5435,6 +5435,30 @@ private repository beside GabeTV in `~/projects/homenet`, whose log holds all of
 the TV gets from it: a player program and a Music place in the shell (`DEVELOPMENT.md`,
 Apps).
 
+## The remote reconnected as the machine went to sleep (2026-12-07)
+
+Coming home in the evening, the remote couldn't wake the machine; only the machine's own
+power button did (19:39:53). From the shell's journal:
+
+- 15:21:15 the remote let go by itself; the shell suspended ("asked for").
+- 19:27:43.479 a resume; the shell waits to see whether the remote woke it.
+- 19:27:43.510 the remote connected: the ready state.
+- 19:27:43.614 bluez reported the remote disconnected ("remote let go"); the shell asked
+  logind to suspend at once.
+- 19:27:43.709 the remote connected again, 95 ms later, before the machine was asleep.
+  wake-log: "going to sleep; Bluetooth connected: Chromecast Remote".
+- Nothing woke the machine until the power button. A remote connected at sleep can't wake
+  it ("Waking the machine with the remote", 2026-11-22).
+
+The drop was not the remote letting go: it came back within a tenth of a second. Fix: a drop
+counts as letting go only once the remote has stayed away for 2 s (`IdleController`,
+`LetGoGraceMs`); `sleepIfDue()` waits while that runs.
+
+The same day the remote woke the machine by itself six times while nobody was home (11:22,
+11:59, 13:18, 13:48, 14:19, 14:51), each followed by the ready state until the remote let
+go 30 minutes later: about three hours awake with the screen off. The user is looking for a
+remote that wakes only on a key press, or whose movement wake can be told apart and used.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

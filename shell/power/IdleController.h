@@ -33,7 +33,8 @@
 // remote can wake the machine only if it let go of its connection by itself before the
 // machine went to sleep. So the machine is put to sleep only while `remoteConnected` is
 // false, which happens about 30 minutes after the remote was last used; until then it waits
-// with the screen off. Two ways to get there:
+// with the screen off. A drop of the connection counts as letting go only once the remote
+// has stayed away for LetGoGraceMs (it can drop and reconnect at once). Two ways to get there:
 //   idle         screen off, then suspendAfter seconds without input;
 //   sleep()      asked for (the remote's Power, the menu's Sleep): screen off now,
 //                asleep as soon as the remote lets go.
@@ -143,8 +144,8 @@ private:
     void applyAudioPlaying(bool playing);
     void takeSuspendKey();
     // Sleeps now if sleep is due (asked for, or the idle time is up) and nothing holds it
-    // back: music, something watched, the remote still connected. Called every tick and when
-    // the remote lets go.
+    // back: music, something watched, the remote still connected (or gone for less than
+    // LetGoGraceMs). Called every tick and when the remote has let go.
     void sleepIfDue();
     void suspend(const QString &reason);
     // Since the last input, or since something stopped being watched if that was later.
@@ -190,6 +191,9 @@ private:
     // Runs after a resume the remote didn't hold: the remote connecting before it ends makes
     // this the remote's wake.
     QTimer m_readyWindow;
+    // Runs after the remote's connection dropped: it has let go only once this ends with the
+    // remote still away.
+    QTimer m_letGoGrace;
 
     int m_screensaverAfter = 300;
     int m_screenOffAfter = 1800;

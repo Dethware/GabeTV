@@ -185,7 +185,10 @@ connected; until then it waits. Sleep is due when the idle time is up or when it
 for: the remote's Power and the menu's Sleep call `sleep()`, which turns the screen
 off at once. Any input before the sleep calls it off. `RemoteLink` knows the remote as the
 paired device offering the Android TV Voice service and follows its `Connected` through
-bluez's signals, so a connection is seen as it happens.
+bluez's signals, so a connection is seen as it happens. A drop counts as letting go only
+once the remote has stayed away for 2 s: the connection can drop and come back within a
+tenth of a second, and a sleep started in between leaves the remote connected and unable
+to wake the machine (log, "The remote reconnected as the machine went to sleep").
 
 The ready state: logind's `PrepareForSleep` notes whether the remote was connected as the
 machine went to sleep. If it wasn't, it may be what woke the machine: at resume the screen
