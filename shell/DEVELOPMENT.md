@@ -330,7 +330,9 @@ town, from `places.tsv` next to the program, made by `./make-places.py` from Geo
 (CC BY 4.0). Sweden, the Czech Republic and Uganda only: each country needs a rule there
 for its town. In Sweden and Czechia that is an administrative level (the municipality); in
 Uganda no level fits, so it is the nearest town by Immich's own rule, and Kampala District
-counts as Kampala. Elsewhere, or without the list, Immich's `city, country`.
+counts as Kampala. Elsewhere, or without the list, Immich's `city, country`. A photo within
+100 m of the previous photo with coordinates (in a month's bucket, or a memory) takes its name,
+so a spot halfway between two places doesn't flip between them with GPS noise.
 Immich's own names are too coarse; see the log, "Place names".
 
 ### Managed apps (`apps/ManagedApp.*`, `apps/AppSettings.*`, `Main.qml`)

@@ -5485,6 +5485,28 @@ Soroti ×81, Kampala ×61, Bweyogerere ×35, Kireka ×16, Entebbe ×8, and nine 
   (0.31667, 32.66667, coordinates rounded to a minute) is coded as Kampala District, close
   to its eastern edge; it may be in Wakiso.
 
+## Photos at one spot share a name (2026-12-08)
+
+The user saw photos taken metres apart in "Uganda 2026" with different names. Photos taken
+in a row (by time) compared, nearest place for each:
+
+- **The phone's position jumped.** Three times two photos 6 s apart are kilometres apart in
+  their files: 30 Nov 16:13 (6.5 km, Osuguru → Kasilo), 5 Dec 13:20 (0.9 km, Kireka →
+  Banda), 5 Dec 16:17 (8.9 km, Kampala → Mawanga), East Africa time. The shell can't tell
+  which is right; the user corrects them in Immich, together with the 23 photos that have
+  no location at all (on the travel days, and six taken within a minute of located ones).
+  The other name changes that day follow a drive from Kampala to Entebbe at car speed.
+- **A spot between two places.** 28 Nov, 13:30 to 15:26: 10 photos within 16 m, each
+  about 1.35 km from both Odera and Opiyai (the two distances within 13 m of each other);
+  the names split 5 / 5. The only such spot among the album's 47 spots (300 m groups).
+- Fix in the shell (`SpotNames` in `ImmichClient.cpp`): a photo within 100 m of the previous
+  photo with coordinates takes its name. First tried with "and within 10 minutes", which
+  renamed nothing: that visit's photos have gaps of 21 and 77 minutes.
+- Replayed over every album the TV account sees: 42 of 4179 located photos renamed, all at
+  spots between two neighbouring districts or villages (Djurgården / Ladugårdsgärdet ×11,
+  Řečkovice / Medlánky ×10, Övra Runby / Upplands Väsby ×6, Odera / Opiyai ×5, Staré
+  Město / Josefov ×3…).
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

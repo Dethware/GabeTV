@@ -15,6 +15,8 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 
 Q_LOGGING_CATEGORY(lcImmich, "tvshell.immich")
 
@@ -43,6 +45,54 @@ QString placeName(const PlaceLookup &places, const QJsonValue &latitude, const Q
     return parts.join(QStringLiteral(", "));
 }
 
+// Photos taken at one spot get one name. A spot about halfway between two places in the list
+// would otherwise get both, as a few metres of GPS noise decide which is nearer (ten photos
+// within 16 m near Soroti, named Odera and Opiyai; log, "Place names for Uganda"). A photo
+// within SpotMetres of the previous photo with coordinates takes its name, however much later
+// (that visit's photos spread over two hours). Fed the assets in time order: one timeline
+// bucket (a month) or one memory.
+class SpotNames
+{
+public:
+    explicit SpotNames(const PlaceLookup &places)
+        : m_places(places)
+    {
+    }
+
+    QString name(const QJsonValue &latitude, const QJsonValue &longitude, const QString &city, const QString &country)
+    {
+        const bool located = latitude.isDouble() && longitude.isDouble();
+        if (located && m_spot && metres(latitude.toDouble(), longitude.toDouble()) <= SpotMetres)
+            return m_name;
+        const QString name = placeName(m_places, latitude, longitude, city, country);
+        if (located) {
+            m_spot = true;
+            m_latitude = latitude.toDouble();
+            m_longitude = longitude.toDouble();
+            m_name = name;
+        }
+        return name;
+    }
+
+private:
+    static constexpr double SpotMetres = 100;
+
+    double metres(double latitude, double longitude) const
+    {
+        constexpr double metresPerDegree = 111195;
+        const double north = (latitude - m_latitude) * metresPerDegree;
+        const double east = (longitude - m_longitude) * metresPerDegree * std::cos(latitude * std::numbers::pi / 180);
+        return std::hypot(north, east);
+    }
+
+    const PlaceLookup &m_places;
+    // The spot: where the photo that named it was taken.
+    bool m_spot = false;
+    double m_latitude = 0;
+    double m_longitude = 0;
+    QString m_name;
+};
+
 // The assets of a timeline bucket (columns: id[], ratio[], isImage[], fileCreatedAt[],
 // localOffsetHours[], city[], country[], latitude[], longitude[], ...) with their local date
 // ("yyyy-MM-dd") and place.
@@ -58,14 +108,15 @@ QVariantList bucketAssets(const QJsonObject &columns, const PlaceLookup &places)
     const QJsonArray latitudes = columns.value(QStringLiteral("latitude")).toArray();
     const QJsonArray longitudes = columns.value(QStringLiteral("longitude")).toArray();
     QVariantList assets;
+    SpotNames names(places);
     for (qsizetype i = 0; i < ids.size(); ++i) {
         QVariantMap a = asset(ids.at(i).toString(), ratios.at(i).toDouble(1.5), images.at(i).toBool(true));
         const QDateTime when = QDateTime::fromString(created.at(i).toString(), Qt::ISODateWithMs);
         if (when.isValid())
             a.insert(QStringLiteral("date"),
                      when.toUTC().addSecs(qint64(offsets.at(i).toDouble() * 3600)).date().toString(Qt::ISODate));
-        a.insert(QStringLiteral("place"), placeName(places, latitudes.at(i), longitudes.at(i),
-                                                    cities.at(i).toString(), countries.at(i).toString()));
+        a.insert(QStringLiteral("place"), names.name(latitudes.at(i), longitudes.at(i), cities.at(i).toString(),
+                                                     countries.at(i).toString()));
         assets.append(a);
     }
     return assets;
@@ -172,6 +223,7 @@ void ImmichClient::refresh()
         for (const QJsonValue &value : array) {
             const QJsonObject memory = value.toObject();
             QVariantList assets;
+            SpotNames names(m_places);
             for (const QJsonValue &entry : memory.value(QStringLiteral("assets")).toArray()) {
                 const QJsonObject o = entry.toObject();
                 const double width = o.value(QStringLiteral("width")).toDouble();
@@ -184,9 +236,9 @@ void ImmichClient::refresh()
                     a.insert(QStringLiteral("date"), local.left(10));
                 const QJsonObject exif = o.value(QStringLiteral("exifInfo")).toObject();
                 a.insert(QStringLiteral("place"),
-                         placeName(m_places, exif.value(QStringLiteral("latitude")), exif.value(QStringLiteral("longitude")),
-                                   exif.value(QStringLiteral("city")).toString(),
-                                   exif.value(QStringLiteral("country")).toString()));
+                         names.name(exif.value(QStringLiteral("latitude")), exif.value(QStringLiteral("longitude")),
+                                    exif.value(QStringLiteral("city")).toString(),
+                                    exif.value(QStringLiteral("country")).toString()));
                 assets.append(a);
             }
             if (assets.isEmpty())
