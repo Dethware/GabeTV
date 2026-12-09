@@ -28,6 +28,7 @@ public:
     QVariantMap metadata() const;
     QString playbackStatus() const;
     QDBusObjectPath currentTrackPath() const;
+    static QStringList artists(const QVariantMap &track);
 
 private:
     // org.freedesktop.DBus.Properties.PropertiesChanged for the Player interface.

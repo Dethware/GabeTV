@@ -1,5 +1,6 @@
 #include "Mpris.h"
 
+#include "ItemModel.h"
 #include "Player.h"
 
 #include <QDBusConnection>
@@ -35,7 +36,8 @@ Mpris::Mpris(Player *player, QObject *parent)
         });
     };
     connect(player, &Player::currentChanged, this, controlsChanged);
-    connect(player, &Player::queueChanged, this, controlsChanged);
+    connect(player, &Player::currentIndexChanged, this, controlsChanged);
+    connect(player->queue(), &ItemModel::countChanged, this, controlsChanged);
     // The length is known only once the file has loaded.
     connect(player, &Player::durationChanged, this, [this] {
         playerPropertiesChanged({{QStringLiteral("Metadata"), metadata()}});
@@ -67,6 +69,17 @@ QDBusObjectPath Mpris::currentTrackPath() const
     return QDBusObjectPath(QStringLiteral("/org/mpris/MediaPlayer2/Track/") + QString(id).replace(notAllowed, QStringLiteral("_")));
 }
 
+// Every artist of the track (OpenSubsonic's `artists`), or the one `artist` it names.
+QStringList Mpris::artists(const QVariantMap &track)
+{
+    QStringList names;
+    for (const QVariant &artist : track.value(QStringLiteral("artists")).toList())
+        names.append(artist.toMap().value(QStringLiteral("name")).toString());
+    if (names.isEmpty())
+        names.append(track.value(QStringLiteral("artist")).toString());
+    return names;
+}
+
 QVariantMap Mpris::metadata() const
 {
     const QVariantMap track = m_player->current();
@@ -76,7 +89,7 @@ QVariantMap Mpris::metadata() const
         {QStringLiteral("mpris:trackid"), QVariant::fromValue(currentTrackPath())},
         {QStringLiteral("xesam:title"), track.value(QStringLiteral("title"))},
         {QStringLiteral("xesam:album"), track.value(QStringLiteral("album"))},
-        {QStringLiteral("xesam:artist"), QStringList{track.value(QStringLiteral("artist")).toString()}},
+        {QStringLiteral("xesam:artist"), artists(track)},
     };
     const qint64 length = m_player->duration() > 0 ? m_player->duration()
                                                    : track.value(QStringLiteral("duration")).toLongLong() * 1000;
@@ -113,7 +126,7 @@ qlonglong MprisPlayer::position() const
 bool MprisPlayer::canGoNext() const
 {
     const Player *player = m_mpris->player();
-    return player->currentIndex() + 1 < player->queue().size();
+    return player->currentIndex() + 1 < player->queue()->count();
 }
 
 bool MprisPlayer::canGoPrevious() const
@@ -123,7 +136,7 @@ bool MprisPlayer::canGoPrevious() const
 
 bool MprisPlayer::canPlay() const
 {
-    return !m_mpris->player()->queue().isEmpty();
+    return m_mpris->player()->queue()->count() > 0;
 }
 
 void MprisPlayer::Next()

@@ -1,8 +1,12 @@
 #include "Player.h"
 
+#include "ItemModel.h"
 #include "Lyrics.h"
 #include "NavidromeClient.h"
 
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QRandomGenerator>
 #include <QRegularExpression>
 
@@ -18,6 +22,8 @@ namespace {
 constexpr qint64 PlayedAfterMs = 4 * 60 * 1000;
 // previous() within the first seconds of a track goes to the one before.
 constexpr qint64 RestartWithinMs = 3000;
+// positionChanged at most this often while playing: enough for the time and the lyrics.
+constexpr qint64 PositionEveryMs = 250;
 
 // mpv's messages can name the stream's URL, which carries the sign-in.
 QString withoutUrls(const QString &message)
@@ -31,11 +37,17 @@ QString trackId(const QVariant &track)
     return track.toMap().value(QStringLiteral("id")).toString();
 }
 
+qint64 entryOf(const QVariant &track)
+{
+    return track.toMap().value(QStringLiteral("entry"), -1).toLongLong();
+}
+
 } // namespace
 
 Player::Player(NavidromeClient *client, QObject *parent)
     : QObject(parent)
     , m_client(client)
+    , m_queue(new ItemModel(this))
     , m_lyrics(new Lyrics(this))
 {
     m_mpv = mpv_create();
@@ -84,7 +96,7 @@ Player::~Player()
 
 QVariantMap Player::current() const
 {
-    return m_currentIndex >= 0 && m_currentIndex < m_queue.size() ? m_queue[m_currentIndex].toMap() : QVariantMap{};
+    return m_queue->get(m_currentIndex);
 }
 
 void Player::playTracks(const QVariantList &tracks, int start, bool shuffle)
@@ -99,28 +111,107 @@ void Player::playTracks(const QVariantList &tracks, int start, bool shuffle)
     load(queue, std::clamp(start, 0, int(queue.size()) - 1), false);
 }
 
+void Player::playNext(const QVariantList &tracks)
+{
+    if (m_queue->count() == 0)
+        playTracks(tracks, 0);
+    else
+        insert(m_currentIndex + 1, tracks);
+}
+
+void Player::addToQueue(const QVariantList &tracks)
+{
+    if (m_queue->count() == 0)
+        playTracks(tracks, 0);
+    else
+        insert(m_queue->count(), tracks);
+}
+
+void Player::removeAt(int index)
+{
+    if (index < 0 || index >= m_queue->count())
+        return;
+    if (index == m_currentIndex && index + 1 < m_queue->count()) {
+        // The next one takes over, playing or paused as this one was.
+        int64_t next = index + 1;
+        mpv_set_property(m_mpv, "playlist-pos", MPV_FORMAT_INT64, &next);
+    }
+    command({"playlist-remove", QByteArray::number(index)});
+    m_queue->remove(index);
+
+    const auto entries = m_queue->items();
+    const auto current = std::find_if(entries.begin(), entries.end(),
+                                      [&](const QVariant &track) { return entryOf(track) == m_currentEntry; });
+    if (current != entries.end()) {
+        m_currentIndex = int(current - entries.begin());
+        emit currentIndexChanged();
+    } else {
+        // The last one was current and is gone: the one before it, stopped.
+        m_currentEntry = -1;
+        m_currentIndex = -1;
+        setCurrentIndex(m_queue->count() - 1);
+    }
+    saveQueueSoon();
+}
+
+void Player::move(int from, int to)
+{
+    const int count = m_queue->count();
+    if (from == to || from < 0 || to < 0 || from >= count || to >= count)
+        return;
+    // mpv names the entry the moved one goes before, counted before the move.
+    command({"playlist-move", QByteArray::number(from), QByteArray::number(to > from ? to + 1 : to)});
+    m_queue->move(from, to);
+    const auto entries = m_queue->items();
+    for (int i = 0; i < entries.size(); ++i) {
+        if (entryOf(entries[i]) == m_currentEntry && i != m_currentIndex) {
+            m_currentIndex = i;
+            emit currentIndexChanged();
+        }
+    }
+    saveQueueSoon();
+}
+
 void Player::load(const QVariantList &tracks, int index, bool paused, qint64 startMs)
 {
     // Stopping clears mpv's playlist; its events about that come after the new queue is in.
     command({"stop"});
-    m_queue = tracks;
+    m_queue->setItems({});
     m_currentIndex = -1;
+    m_currentEntry = -1;
     m_startAt = startMs > 0 ? startMs : -1;
-    emit queueChanged();
+    emit currentIndexChanged();
     emit currentChanged();
 
     int flag = paused ? 1 : 0;
     mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &flag);
-    for (const QVariant &track : tracks)
-        command({"loadfile", m_client->streamUrl(trackId(track)).toEncoded(), "append"});
+    insert(0, tracks);
     int64_t position = index;
     mpv_set_property(m_mpv, "playlist-pos", MPV_FORMAT_INT64, &position);
+}
+
+void Player::insert(int row, const QVariantList &tracks)
+{
+    row = std::clamp(row, 0, m_queue->count());
+    QVariantList entries;
+    entries.reserve(tracks.size());
+    for (int i = 0; i < tracks.size(); ++i) {
+        QVariantMap entry = tracks[i].toMap();
+        entry.insert(QStringLiteral("entry"), m_nextEntry++);
+        entries.append(entry);
+        command({"loadfile", m_client->streamUrl(trackId(entry)).toEncoded(), "insert-at", QByteArray::number(row + i)});
+    }
+    m_queue->insert(row, entries);
+    if (m_currentIndex >= row && m_currentEntry >= 0) {
+        m_currentIndex += int(entries.size());
+        emit currentIndexChanged();
+    }
     saveQueueSoon();
 }
 
 void Player::jumpTo(int index)
 {
-    if (index < 0 || index >= m_queue.size())
+    if (index < 0 || index >= m_queue->count())
         return;
     int flag = 0;
     mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &flag);
@@ -130,7 +221,7 @@ void Player::jumpTo(int index)
 
 void Player::play()
 {
-    // At the end of the queue mpv is idle: play the last track again.
+    // At the end of the queue mpv is idle: play the current track again.
     if (m_idle) {
         jumpTo(std::max(m_currentIndex, 0));
         return;
@@ -155,7 +246,7 @@ void Player::togglePlay()
 
 void Player::next()
 {
-    if (m_currentIndex + 1 < m_queue.size())
+    if (m_currentIndex + 1 < m_queue->count())
         jumpTo(m_currentIndex + 1);
 }
 
@@ -173,19 +264,30 @@ void Player::seek(qint64 positionMs)
         return;
     m_seeking = true;
     command({"seek", QByteArray::number(positionMs / 1000.0, 'f', 3), "absolute"});
+    setPosition(positionMs, true);
+}
+
+void Player::seekBy(qint64 deltaMs)
+{
+    // Not past the end: that would skip to the next track.
+    const qint64 last = m_duration > 1000 ? m_duration - 1000 : 0;
+    seek(std::clamp(m_position + deltaMs, qint64(0), last));
 }
 
 void Player::restoreQueue()
 {
-    m_client->loadQueue([this](const QVariantList &tracks, const QString &currentId, qint64 positionMs) {
+    m_client->call(QStringLiteral("getPlayQueue"), {}, [this](const QJsonObject &response) {
+        const QJsonObject saved = response.value(QStringLiteral("playQueue")).toObject();
+        const QVariantList tracks = saved.value(QStringLiteral("entry")).toArray().toVariantList();
+        const QString currentId = saved.value(QStringLiteral("current")).toString();
         // Something chosen meanwhile wins.
-        if (tracks.isEmpty() || !m_queue.isEmpty())
+        if (tracks.isEmpty() || m_queue->count() > 0)
             return;
         const auto current = std::find_if(tracks.begin(), tracks.end(),
                                           [&](const QVariant &track) { return trackId(track) == currentId; });
         const int index = current == tracks.end() ? 0 : int(current - tracks.begin());
         qCInfo(lcPlayer) << "restored a queue of" << tracks.size() << "tracks at" << index;
-        load(tracks, index, true, positionMs);
+        load(tracks, index, true, saved.value(QStringLiteral("position")).toInteger());
     });
 }
 
@@ -237,12 +339,16 @@ void Player::propertyChanged(const mpv_event_property &property)
         if (index >= 0)
             setCurrentIndex(index);
     } else if (name == "time-pos") {
-        m_position = known ? qint64(*static_cast<double *>(property.data) * 1000) : 0;
-        emit positionChanged();
-        m_lyrics->setPosition(m_position);
+        // While seeking mpv still reports the old position; ours is already the new one.
+        if (!m_seeking)
+            setPosition(known ? qint64(*static_cast<double *>(property.data) * 1000) : 0, false);
         if (!m_reported && m_duration > 0 && m_position >= std::min(m_duration / 2, PlayedAfterMs)) {
             m_reported = true;
-            m_client->reportPlayed(trackId(current()));
+            m_client->call(QStringLiteral("scrobble"),
+                           {{QStringLiteral("id"), trackId(current())},
+                            {QStringLiteral("submission"), QStringLiteral("true")},
+                            {QStringLiteral("time"), QString::number(QDateTime::currentMSecsSinceEpoch())}},
+                           [](const QJsonObject &) {});
         }
     } else if (name == "duration") {
         m_duration = known ? qint64(*static_cast<double *>(property.data) * 1000) : 0;
@@ -250,8 +356,10 @@ void Player::propertyChanged(const mpv_event_property &property)
     } else if (name == "pause") {
         m_paused = known && *static_cast<int *>(property.data);
         updatePlaying();
-        if (m_paused)
+        if (m_paused) {
+            setPosition(m_position, true);
             saveQueueSoon();
+        }
     } else if (name == "idle-active") {
         m_idle = known && *static_cast<int *>(property.data);
         updatePlaying();
@@ -260,22 +368,31 @@ void Player::propertyChanged(const mpv_event_property &property)
 
 void Player::setCurrentIndex(int index)
 {
-    if (index == m_currentIndex)
+    const qint64 entry = entryOf(m_queue->get(index));
+    if (entry == m_currentEntry && entry >= 0) {
+        // The same entry, moved by changes before it.
+        if (index != m_currentIndex) {
+            m_currentIndex = index;
+            emit currentIndexChanged();
+        }
         return;
+    }
     m_currentIndex = index;
+    m_currentEntry = entry;
     m_announced = false;
     m_reported = false;
-    m_position = 0;
+    emit currentIndexChanged();
     emit currentChanged();
-    emit positionChanged();
+    setPosition(0, true);
 
     m_lyrics->clear();
     const QString id = trackId(current());
     if (!id.isEmpty()) {
-        m_client->lyrics(id, [this, id](const QJsonObject &lyricsList) {
-            if (trackId(current()) == id)
-                m_lyrics->setLyricsList(lyricsList);
-        });
+        m_client->call(QStringLiteral("getLyricsBySongId"), {{QStringLiteral("id"), id}},
+                       [this, id](const QJsonObject &response) {
+                           if (trackId(current()) == id)
+                               m_lyrics->setLyricsList(response.value(QStringLiteral("lyricsList")).toObject());
+                       });
     }
     updatePlaying();
     saveQueueSoon();
@@ -285,8 +402,11 @@ void Player::updatePlaying()
 {
     const bool playing = !m_paused && !m_idle && m_currentIndex >= 0;
     if (playing && !m_announced) {
+        // Navidrome's "now playing".
         m_announced = true;
-        m_client->reportPlaying(trackId(current()));
+        m_client->call(QStringLiteral("scrobble"),
+                       {{QStringLiteral("id"), trackId(current())}, {QStringLiteral("submission"), QStringLiteral("false")}},
+                       [](const QJsonObject &) {});
     }
     if (playing == m_playing)
         return;
@@ -298,6 +418,16 @@ void Player::updatePlaying()
     emit playingChanged();
 }
 
+void Player::setPosition(qint64 positionMs, bool now)
+{
+    m_position = positionMs;
+    m_lyrics->setPosition(positionMs);
+    if (now || !m_positionSent.isValid() || m_positionSent.elapsed() >= PositionEveryMs) {
+        m_positionSent.start();
+        emit positionChanged();
+    }
+}
+
 void Player::saveQueueSoon()
 {
     m_saveQueue.start();
@@ -306,10 +436,16 @@ void Player::saveQueueSoon()
 void Player::saveQueue()
 {
     QStringList ids;
-    ids.reserve(m_queue.size());
-    for (const QVariant &track : std::as_const(m_queue))
+    for (const QVariant &track : m_queue->items())
         ids.append(trackId(track));
-    m_client->saveQueue(ids, trackId(current()), m_position);
+    NavidromeClient::Parameters parameters;
+    for (const QString &id : std::as_const(ids))
+        parameters.append({QStringLiteral("id"), id});
+    if (const QString id = trackId(current()); !id.isEmpty()) {
+        parameters.append({QStringLiteral("current"), id});
+        parameters.append({QStringLiteral("position"), QString::number(m_position)});
+    }
+    m_client->call(QStringLiteral("savePlayQueue"), parameters, [](const QJsonObject &) {});
 }
 
 void Player::command(std::initializer_list<QByteArray> arguments)

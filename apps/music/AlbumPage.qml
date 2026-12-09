@@ -10,6 +10,7 @@ FocusScope {
     id: page
 
     required property NavidromeClient client
+    required property Library library
     required property Player player
     property string albumId
     property string playlistId
@@ -17,34 +18,18 @@ FocusScope {
     // Play, Shuffle or a track was chosen.
     signal played()
 
-    readonly property string tag: "album-" + (albumId || playlistId)
-    // The album or the playlist, with its tracks in `song`; null until Navidrome answers.
-    property var list: null
-    readonly property var tracks: list ? list.song || [] : []
+    // The album or the playlist, filling itself in.
+    readonly property Listing listing: albumId !== "" ? library.album(albumId) : library.playlist(playlistId)
+    // Its details once there, null until then.
+    readonly property var list: listing.status === Listing.Ready ? listing.info : null
     // A playlist's or a compilation's tracks name their artists.
     readonly property bool showArtists: playlistId !== "" || (list && list.isCompilation) || false
 
     function play(start, shuffle) {
-        if (tracks.length === 0)
+        if (listing.items.count === 0)
             return
-        player.playTracks(tracks, start, shuffle)
+        player.playTracks(listing.items.all(), start, shuffle)
         played()
-    }
-
-    Component.onCompleted: {
-        if (albumId !== "")
-            client.album(albumId, tag)
-        else
-            client.playlist(playlistId, tag)
-    }
-
-    Connections {
-        target: page.client
-
-        function onAnswered(tag, result) {
-            if (tag === page.tag)
-                page.list = result
-        }
     }
 
     Column {
@@ -92,7 +77,7 @@ FocusScope {
                 if (!page.list)
                     return ""
                 const parts = [page.playlistId !== "" ? "" : page.list.artist, page.list.year,
-                               Format.count(page.tracks.length, qsTr("track"), qsTr("tracks")),
+                               Format.count(page.listing.items.count, qsTr("track"), qsTr("tracks")),
                                Format.time((page.list.duration || 0) * 1000)]
                 return parts.filter(part => !!part).join("  ·  ")
             }
@@ -132,7 +117,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 48
         clip: true
-        model: page.tracks
+        model: page.listing.items
         highlightMoveDuration: 150
         preferredHighlightBegin: height / 3
         preferredHighlightEnd: height * 2 / 3
@@ -145,11 +130,11 @@ FocusScope {
         delegate: Rectangle {
             id: row
 
-            required property var modelData
+            required property var item
             required property int index
 
             readonly property bool highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-            readonly property bool playing: page.player.current.id === modelData.id
+            readonly property bool playing: page.player.current.id === row.item.id
 
             width: ListView.view.width
             height: 84
@@ -165,7 +150,7 @@ FocusScope {
                 width: 64
                 color: row.highlighted ? "#101418" : row.playing ? "#4fc3f7" : "#90a4ae"
                 font.pixelSize: 28
-                text: row.playing ? "▶" : page.playlistId !== "" ? row.index + 1 : (row.modelData.track || "")
+                text: row.playing ? "▶" : page.playlistId !== "" ? row.index + 1 : (row.item.track || "")
             }
 
             Column {
@@ -179,7 +164,7 @@ FocusScope {
                     color: row.highlighted ? "#101418" : row.playing ? "#4fc3f7" : "white"
                     font.pixelSize: 30
                     elide: Text.ElideRight
-                    text: row.modelData.title
+                    text: row.item.title
                 }
 
                 Text {
@@ -188,7 +173,7 @@ FocusScope {
                     color: row.highlighted ? "#37474f" : "#90a4ae"
                     font.pixelSize: 24
                     elide: Text.ElideRight
-                    text: row.modelData.artist || ""
+                    text: row.item.artist || ""
                 }
             }
 
@@ -200,7 +185,7 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 color: row.highlighted ? "#37474f" : "#90a4ae"
                 font.pixelSize: 26
-                text: Format.time((row.modelData.duration || 0) * 1000)
+                text: Format.time((row.item.duration || 0) * 1000)
             }
         }
     }
@@ -210,6 +195,6 @@ FocusScope {
         visible: !page.list
         color: "#90a4ae"
         font.pixelSize: 36
-        text: page.client.error !== "" ? page.client.error : qsTr("Loading…")
+        text: page.listing.status === Listing.Failed ? page.listing.error : qsTr("Loading…")
     }
 }

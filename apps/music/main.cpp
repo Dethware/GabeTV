@@ -1,6 +1,7 @@
 // music: the TV's music player, playing from Navidrome, as a program the shell shows
 // (DEVELOPMENT.md). Where Navidrome is and as whom: ~/.config/music/navidrome.conf.
 
+#include "Library.h"
 #include "Mpris.h"
 #include "NavidromeClient.h"
 #include "NavidromeConfig.h"
@@ -38,6 +39,7 @@ int main(int argc, char *argv[])
         qWarning("%s is missing or incomplete", qPrintable(NavidromeConfig::path()));
 
     NavidromeClient client(config);
+    Library library(&client);
     Player player(&client);
     Mpris mpris(&player);
     if (!mpris.start())
@@ -48,6 +50,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.setInitialProperties({
         {QStringLiteral("client"), QVariant::fromValue(&client)},
+        {QStringLiteral("library"), QVariant::fromValue(&library)},
         {QStringLiteral("player"), QVariant::fromValue(&player)},
     });
     QObject::connect(

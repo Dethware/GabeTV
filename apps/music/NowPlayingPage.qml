@@ -207,7 +207,7 @@ FocusScope {
         delegate: Item {
             id: entry
 
-            required property var modelData
+            required property var item
             required property int index
 
             readonly property bool highlighted: ListView.isCurrentItem && ListView.view.activeFocus
@@ -231,7 +231,7 @@ FocusScope {
                 Image {
                     anchors.fill: parent
                     anchors.margins: parent.border.width
-                    source: page.client.coverUrl(entry.modelData.coverArt || "", 200)
+                    source: page.client.coverUrl(entry.item.coverArt || "", 200)
                     sourceSize.width: 200
                     sourceSize.height: 200
                     fillMode: Image.PreserveAspectCrop
@@ -247,7 +247,7 @@ FocusScope {
                 color: entry.current ? "#4fc3f7" : "white"
                 font.pixelSize: 22
                 elide: Text.ElideRight
-                text: entry.modelData.title
+                text: entry.item.title
             }
         }
     }

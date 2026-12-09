@@ -7,24 +7,21 @@ FocusScope {
     id: page
 
     required property NavidromeClient client
+    required property Library library
     required property string artistId
 
     signal albumChosen(string id)
 
-    readonly property string tag: "artist-" + artistId
-    // The artist with their albums in `album`; null until Navidrome answers.
-    property var artist: null
-    readonly property var albums: artist ? (artist.album || []).slice().sort((a, b) => (a.year || 0) - (b.year || 0)) : []
+    // The artist with their albums, filling itself in.
+    readonly property Listing listing: library.artist(artistId)
+    readonly property var artist: listing.status === Listing.Ready ? listing.info : null
 
-    Component.onCompleted: client.artist(artistId, tag)
+    // One artist's albums by artist are theirs by year.
+    AlbumView {
+        id: albums
 
-    Connections {
-        target: page.client
-
-        function onAnswered(tag, result) {
-            if (tag === page.tag)
-                page.artist = result
-        }
+        sourceModel: page.listing.items
+        order: AlbumView.ByArtist
     }
 
     Text {
@@ -58,21 +55,21 @@ FocusScope {
         focus: true
         cellWidth: Math.floor(width / columns)
         cellHeight: cellWidth + 80
-        model: page.albums
+        model: albums
         highlightMoveDuration: 150
         preferredHighlightBegin: 0
         preferredHighlightEnd: height - cellHeight
         highlightRangeMode: GridView.ApplyRange
 
-        Keys.onReturnPressed: page.albumChosen(page.albums[currentIndex].id)
-        Keys.onEnterPressed: page.albumChosen(page.albums[currentIndex].id)
+        Keys.onReturnPressed: if (currentItem) page.albumChosen(currentItem.item.id)
+        Keys.onEnterPressed: if (currentItem) page.albumChosen(currentItem.item.id)
 
         delegate: CoverTile {
-            required property var modelData
+            required property var item
 
-            cover: page.client.coverUrl(modelData.coverArt || "", 320)
-            title: modelData.name
-            subtitle: modelData.year ? String(modelData.year) : ""
+            cover: page.client.coverUrl(item.coverArt || "", 320)
+            title: item.name
+            subtitle: item.year ? String(item.year) : ""
         }
     }
 
@@ -81,6 +78,6 @@ FocusScope {
         visible: grid.count === 0
         color: "#90a4ae"
         font.pixelSize: 36
-        text: page.client.error !== "" ? page.client.error : page.artist ? qsTr("No albums.") : qsTr("Loading…")
+        text: page.listing.status === Listing.Failed ? page.listing.error : page.artist ? qsTr("No albums.") : qsTr("Loading…")
     }
 }

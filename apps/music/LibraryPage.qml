@@ -14,6 +14,7 @@ FocusScope {
     id: page
 
     required property NavidromeClient client
+    required property Library library
     required property Player player
 
     signal albumChosen(string id)
@@ -25,40 +26,14 @@ FocusScope {
     property int currentTab: 0
 
     readonly property var orders: [
-        {name: qsTr("By name"), compare: (a, b) => a.name.localeCompare(b.name)},
-        {name: qsTr("By artist"), compare: (a, b) => (a.artist || "").localeCompare(b.artist || "") || (a.year || 0) - (b.year || 0)},
-        {name: qsTr("Recently added"), compare: (a, b) => (b.created || "").localeCompare(a.created || "")},
-        {name: qsTr("Most played"), compare: (a, b) => (b.playCount || 0) - (a.playCount || 0)},
+        {name: qsTr("By name"), order: AlbumView.ByName},
+        {name: qsTr("By artist"), order: AlbumView.ByArtist},
+        {name: qsTr("Recently added"), order: AlbumView.RecentlyAdded},
+        {name: qsTr("Most played"), order: AlbumView.MostPlayed},
     ]
     property int order: 0
 
-    // What Navidrome gave, all of it; null until it answers.
-    property var allAlbums: null
-    property var allArtists: null
-    property var allPlaylists: null
-
     readonly property bool sortable: currentTab <= 1
-    readonly property var items: {
-        if (currentTab <= 1) {
-            if (!allAlbums)
-                return []
-            const compilations = currentTab === 1
-            return allAlbums.filter(album => !!album.isCompilation === compilations).sort(orders[order].compare)
-        }
-        if (currentTab === 2)
-            return allArtists || []
-        return allPlaylists || []
-    }
-    readonly property bool loaded: currentTab <= 1 ? allAlbums !== null
-                                 : currentTab === 2 ? allArtists !== null : allPlaylists !== null
-
-    function load() {
-        if (!client.configured)
-            return
-        client.albums(NavidromeClient.ByName, "library-albums")
-        client.artists("library-artists")
-        client.playlists("library-playlists")
-    }
 
     function choose(item) {
         if (currentTab <= 1)
@@ -69,19 +44,12 @@ FocusScope {
             playlistChosen(item.id)
     }
 
-    Component.onCompleted: load()
+    AlbumView {
+        id: albums
 
-    Connections {
-        target: page.client
-
-        function onAnswered(tag, result) {
-            if (tag === "library-albums")
-                page.allAlbums = result
-            else if (tag === "library-artists")
-                page.allArtists = result
-            else if (tag === "library-playlists")
-                page.allPlaylists = result
-        }
+        sourceModel: page.library.albums
+        kind: page.currentTab === 1 ? AlbumView.Compilations : AlbumView.Releases
+        order: page.orders[page.order].order
     }
 
     // The tabs, Sort and Now playing.
@@ -153,7 +121,7 @@ FocusScope {
             TabButton {
                 id: nowPlayingButton
 
-                visible: page.player.queue.length > 0
+                visible: page.player.queue.count > 0
                 width: Math.min(implicitWidth, 560)
                 text: (page.player.playing ? "▶  " : "❚❚  ") + (page.player.current.title || "")
 
@@ -179,7 +147,7 @@ FocusScope {
         clip: true
         cellWidth: Math.floor(width / columns)
         cellHeight: cellWidth + 80
-        model: page.items
+        model: page.currentTab <= 1 ? albums : page.currentTab === 2 ? page.library.artists : page.library.playlists
         keyNavigationWraps: false
         highlightMoveDuration: 150
         preferredHighlightBegin: 0
@@ -192,17 +160,17 @@ FocusScope {
             else
                 event.accepted = false
         }
-        Keys.onReturnPressed: page.choose(page.items[currentIndex])
-        Keys.onEnterPressed: page.choose(page.items[currentIndex])
+        Keys.onReturnPressed: if (currentItem) page.choose(currentItem.item)
+        Keys.onEnterPressed: if (currentItem) page.choose(currentItem.item)
 
         delegate: CoverTile {
-            required property var modelData
+            required property var item
 
-            cover: page.client.coverUrl(modelData.coverArt || "", 320)
-            title: modelData.name
-            subtitle: page.currentTab <= 1 ? (modelData.artist || "") + (modelData.year ? "  ·  " + modelData.year : "")
-                    : page.currentTab === 2 ? Format.count(modelData.albumCount || 0, qsTr("album"), qsTr("albums"))
-                    : Format.count(modelData.songCount || 0, qsTr("track"), qsTr("tracks"))
+            cover: page.client.coverUrl(item.coverArt || "", 320)
+            title: item.name
+            subtitle: page.currentTab <= 1 ? (item.artist || "") + (item.year ? "  ·  " + item.year : "")
+                    : page.currentTab === 2 ? Format.count(item.albumCount || 0, qsTr("album"), qsTr("albums"))
+                    : Format.count(item.songCount || 0, qsTr("track"), qsTr("tracks"))
         }
     }
 
@@ -216,8 +184,8 @@ FocusScope {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         text: !page.client.configured ? qsTr("The TV isn't signed in to Navidrome. See the music player's README, Setup.")
-            : page.client.error !== "" ? page.client.error
-            : !page.loaded ? qsTr("Loading…")
+            : page.library.error !== "" ? page.library.error + " " + qsTr("Trying again in half a minute.")
+            : !page.library.loaded ? qsTr("Loading…")
             : qsTr("Nothing here.")
     }
 }

@@ -42,12 +42,16 @@ profiles), search, favourites, editing playlists.
 | `NowPlayingPage.qml` | What plays, its lyrics, the queue |
 | `CoverTile.qml`, `TabButton.qml`, `PlainButton.qml`, `Format.js` | A cover in a grid, a tab, a button; times and counts as text |
 | `navidrome/NavidromeConfig.*` | Where Navidrome is and as whom: `~/.config/music/navidrome.conf` |
-| `navidrome/NavidromeClient.*` | The Subsonic API: the lists, an album, a playlist, cover and stream URLs, lyrics, play reports, the saved queue |
-| `player/Player.*` | libmpv: the queue, playing, the position; reports plays and saves the queue through the client |
+| `navidrome/NavidromeClient.*` | Signed requests to the Subsonic API, and cover and stream URLs |
+| `navidrome/Library.*` | The library's albums, artists and playlists, kept and refreshed; a page's album, playlist or artist (`Listing`), filling itself in |
+| `navidrome/ItemModel.*` | A list of the API's objects as a model, for the library, a listing and the queue |
+| `navidrome/AlbumView.*` | The library's releases or compilations, in one of the orders |
+| `player/Player.*` | libmpv: the queue and changes to it, playing, the position, seeking; reports plays and saves the queue |
 | `player/Mpris.*` | The MPRIS player on the session bus, for `Player` |
 | `player/Lyrics.*` | The current track's lyrics: lines with their times and which one is sung now |
 | `music.service` | The user service the shell starts |
 | `Dockerfile`, `build.sh`, `deploy.sh` | The build image (the toolchain plus mpv), building, copying to the Steam Machine |
+| `test/try.sh`, `test/drive.sh` | Trying it without the TV (below) |
 
 From `../../shared`: `TvShared.App` (`OnScreen`, `ShellClient`, `quitOnTermination`) and
 `TvShared.Input` (`GamepadInput`, `FreshKeys`).
@@ -75,15 +79,25 @@ user=tv
 password=…
 ```
 
-Every request is Subsonic's token sign-in: `u`, `t` = md5(password + salt), `s` = a new
-salt, `v=1.16.1`, `c=gabetv-music`, `f=json`. Covers and streams are URLs with the same
-parameters, handed as they are to Qt Quick's `Image` and to mpv; neither logs them (mpv's
-messages are kept to warnings and its own, without the file name).
+Every request is Subsonic's token sign-in: `u`, `t` = md5(password + salt), `s` = the salt,
+`v=1.16.1`, `c=gabetv-music`, `f=json`. One salt for the whole run: a cover's URL is then
+the same every time it is asked for, and Qt Quick's image cache finds it (with a new salt
+per request, every tile downloaded its cover again whenever it was made). Covers and streams
+are URLs with these parameters, handed as they are to Qt Quick's `Image` and to mpv; neither
+logs them (mpv's messages are kept to warnings and its own, without the file name).
+Requests fail with a message for people, to the one that asked: a page shows its own.
 
-- **The lists:** `getAlbumList2` (`newest`, `frequent`, `alphabeticalByName`), 500 at a
-  time; the library has under 400 albums. OpenSubsonic's `isCompilation` splits Albums from
-  Compilations. Every mixtape has the same cover, so a tile always has its title under it.
-- **Artists:** `getArtists`, then `getArtist` for one artist's albums.
+- **The library** (`Library`): every album (`getAlbumList2`, `alphabeticalByName`, 500 at a
+  time; the library has under 400), every album artist (`getArtists`) and every playlist
+  (`getPlaylists`), kept for the whole run. A load updates the lists in place: rows change,
+  come and go by `id`, and a grid keeps its place. Loaded at start, again half a minute
+  after a failure, and when the player is shown more than five minutes after the last load.
+  `AlbumView` splits Albums from Compilations by OpenSubsonic's `isCompilation` and sorts by
+  name (`sortName`), artist and year, when added (`created`) or plays (`playCount`, left out
+  for an album nobody played). Every mixtape has the same cover, so a tile always has its
+  title under it.
+- **An album, a playlist, an artist** (`Listing`): `getAlbum`, `getPlaylist`, `getArtist`
+  when a page opens; the page owns it.
 - **Playing:** `stream` with `format=raw`: no transcoding, mpv decodes everything in the
   library (mp3, flac, ogg, mp2, wav, m4a).
 - **Lyrics:** OpenSubsonic's `getLyricsBySongId`. Navidrome answers from the files beside
@@ -102,7 +116,13 @@ messages are kept to warnings and its own, without the file name).
 
 libmpv's client API, sound only (`vid=no`, so a cover inside a file isn't a video, and
 `vo=null`). The queue is mpv's playlist of stream URLs; `Player` keeps each track's details
-beside it, as a list for QML. `gapless-audio=weak` and `prefetch-playlist=yes` for
+beside it as a model, and makes every change to both: playing a list, playing tracks next
+(`loadfile … insert-at`), adding them at the end, taking one out (`playlist-remove`; the
+current one: the next one takes over), moving one (`playlist-move`). Each entry has a number
+of its own (`entry`), so the same track can be in the queue twice and the current entry is
+known while entries before it come and go. Seeking goes to a position or by a step within
+the track, never past its last second. The position reaches QML at most four times a second
+while playing (mpv reports it far more often). `gapless-audio=weak` and `prefetch-playlist=yes` for
 gapless albums, `replaygain=album`. mpv's events wake Qt's event loop
 (`mpv_set_wakeup_callback`, then a queued call); `Player` observes `playlist-pos`,
 `time-pos`, `duration`, `pause` and `idle-active`. A track that fails to load is skipped and
@@ -111,6 +131,16 @@ track stays current; Play plays it again.
 
 `MUSIC_AUDIO_OUTPUT` sets mpv's `ao`, for running it where there is no sound server (`null`
 in a build container).
+
+## Trying it without the TV
+
+`test/try.sh up` starts a Navidrome of its own in Docker on localhost (the version mikoshi
+runs), with seven generated tracks: two albums with covers, a mixtape tagged as a
+compilation, a synced `.lrc`. Its user and made-up password are written to
+`build/test/config/music/navidrome.conf`. `test/try.sh run <name> <steps…>` runs the built
+program in the build image with Xvfb and xdotool, on a session bus of its own, with mpv's
+sound going nowhere, and takes the steps: keys, waits, screenshots, MPRIS reads and calls.
+Screenshots and the log land in `build/test/<name>/`. `test/try.sh down` stops Navidrome.
 
 ## The pages
 

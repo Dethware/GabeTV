@@ -40,6 +40,12 @@ qt_add_qml_module(music
         TabButton.qml
         Format.js
     SOURCES
+        navidrome/AlbumView.cpp
+        navidrome/AlbumView.h
+        navidrome/ItemModel.cpp
+        navidrome/ItemModel.h
+        navidrome/Library.cpp
+        navidrome/Library.h
         navidrome/NavidromeClient.cpp
         navidrome/NavidromeClient.h
         navidrome/NavidromeConfig.cpp

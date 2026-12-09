@@ -2,6 +2,8 @@
 
 #include <QJsonArray>
 
+#include <algorithm>
+
 Lyrics::Lyrics(QObject *parent)
     : QObject(parent)
 {
@@ -26,12 +28,13 @@ void Lyrics::setLyricsList(const QJsonObject &lyricsList)
     // which way it moves the lines is to be checked when it does.
     m_synced = chosen.value(QStringLiteral("synced")).toBool();
     m_lines.clear();
+    m_starts.clear();
     const QJsonArray lines = chosen.value(QStringLiteral("line")).toArray();
     for (const QJsonValue &line : lines) {
-        m_lines.append(QVariantMap{
-            {QStringLiteral("text"), line[QStringLiteral("value")].toString()},
-            {QStringLiteral("start"), m_synced ? line[QStringLiteral("start")].toInteger() : -1},
-        });
+        const qint64 start = m_synced ? line[QStringLiteral("start")].toInteger() : -1;
+        m_starts.append(start);
+        m_lines.append(QVariantMap{{QStringLiteral("text"), line[QStringLiteral("value")].toString()},
+                                   {QStringLiteral("start"), start}});
     }
     m_currentLine = -1;
     emit linesChanged();
@@ -42,6 +45,7 @@ void Lyrics::setLyricsList(const QJsonObject &lyricsList)
 void Lyrics::clear()
 {
     m_lines.clear();
+    m_starts.clear();
     m_synced = false;
     m_currentLine = -1;
     emit linesChanged();
@@ -53,13 +57,8 @@ void Lyrics::setPosition(qint64 positionMs)
     m_position = positionMs;
     if (!m_synced)
         return;
-    // The last line that has started; usually the same one or the next.
-    int line = -1;
-    for (int i = 0; i < m_lines.size(); ++i) {
-        if (m_lines[i].toMap().value(QStringLiteral("start")).toLongLong() > positionMs)
-            break;
-        line = i;
-    }
+    // The last line that has started.
+    const int line = int(std::upper_bound(m_starts.begin(), m_starts.end(), positionMs) - m_starts.begin()) - 1;
     if (line == m_currentLine)
         return;
     m_currentLine = line;

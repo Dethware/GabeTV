@@ -9,6 +9,7 @@ Window {
     id: root
 
     required property NavidromeClient client
+    required property Library library
     required property Player player
 
     // Shown by gamescope; outside it (on a desktop, while developing), always.
@@ -28,6 +29,7 @@ Window {
         focus: true
         initialItem: LibraryPage {
             client: root.client
+            library: root.library
             player: root.player
             onAlbumChosen: id => pages.push(albumPage, {albumId: id})
             onArtistChosen: id => pages.push(artistPage, {artistId: id})
@@ -44,6 +46,7 @@ Window {
 
         AlbumPage {
             client: root.client
+            library: root.library
             player: root.player
             onPlayed: pages.push(nowPlayingPage)
         }
@@ -54,6 +57,7 @@ Window {
 
         ArtistPage {
             client: root.client
+            library: root.library
             onAlbumChosen: id => pages.push(albumPage, {albumId: id})
         }
     }
@@ -66,6 +70,9 @@ Window {
             player: root.player
         }
     }
+
+    // Albums added meanwhile show up when the player is opened again.
+    onShownChanged: if (shown) library.refreshIfStale()
 
     OnScreen {
         id: onScreen

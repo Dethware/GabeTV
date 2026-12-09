@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -36,6 +37,8 @@ signals:
 
 private:
     QVariantList m_lines;
+    // When each line starts, for finding the sung one.
+    QList<qint64> m_starts;
     bool m_synced = false;
     int m_currentLine = -1;
     qint64 m_position = 0;
