@@ -16,7 +16,7 @@ class AppSettings : public QObject
     Q_OBJECT
     QML_ELEMENT
 
-    // Seconds by app ("youtube", "jellyfin"); 0 = keep it loaded.
+    // Seconds by app ("youtube", "jellyfin", "music"); 0 = keep it loaded.
     Q_PROPERTY(QVariantMap closeAfter READ closeAfter NOTIFY changed)
     // Seconds a web app left with nothing playing stays open; 0 = never suspended.
     Q_PROPERTY(int webAppSuspendAfter READ webAppSuspendAfter WRITE setWebAppSuspendAfter NOTIFY changed)
@@ -34,8 +34,10 @@ signals:
 
 private:
     // YouTube comes back where it was (as when it was part of the shell); Jellyfin closes
-    // after ten minutes.
-    QVariantMap m_closeAfter = {{QStringLiteral("youtube"), 0}, {QStringLiteral("jellyfin"), 600}};
+    // after ten minutes; the music player after half an hour paused (it saves its queue and
+    // comes back to it).
+    QVariantMap m_closeAfter = {{QStringLiteral("youtube"), 0}, {QStringLiteral("jellyfin"), 600},
+                                {QStringLiteral("music"), 1800}};
     // Open for half an hour, alongside the idle times (a woken YouTube reloads its video).
     int m_webAppSuspendAfter = 1800;
 };

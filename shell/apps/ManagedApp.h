@@ -37,8 +37,11 @@ class ManagedApp : public QObject
     // program appends its profile).
     Q_PROPERTY(QString mprisName READ mprisName WRITE setMprisName NOTIFY mprisNameChanged)
     // A web app's own bus name (apps/webapp, MediaKind), e.g. "local.webapp.youtube": whether
-    // what it plays keeps playing when left. Empty for other programs: they always pause.
+    // what it plays keeps playing when left. Empty for other programs: they pause, unless
+    // they are audioOnly.
     Q_PROPERTY(QString mediaKindName READ mediaKindName WRITE setMediaKindName NOTIFY mediaKindNameChanged)
+    // Everything it plays is sound (the music player): it is always background and coverOnly.
+    Q_PROPERTY(bool audioOnly MEMBER m_audioOnly NOTIFY mediaKindChanged)
     Q_PROPERTY(bool allWindows READ allWindows WRITE setAllWindows NOTIFY allWindowsChanged)
     // resume() continues it whatever paused it (a parked game: only the shell pauses it).
     Q_PROPERTY(bool alwaysResume MEMBER m_alwaysResume NOTIFY alwaysResumeChanged)
@@ -54,7 +57,7 @@ class ManagedApp : public QObject
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
     // What it has loaded keeps playing when the app is left (music, say; the web app decides
     // from the Settings), and shows only a cover (nothing on screen worth keeping it awake
-    // for). From mediaKindName.
+    // for). From mediaKindName, or audioOnly.
     Q_PROPERTY(bool background READ background NOTIFY mediaKindChanged)
     Q_PROPERTY(bool coverOnly READ coverOnly NOTIFY mediaKindChanged)
     // Leaving it paused it (pauseWhileAway), and it hasn't played since: opening it continues.
@@ -81,8 +84,8 @@ public:
     bool playing() const { return m_playing; }
     QString title() const { return m_title; }
     QString artist() const { return m_artist; }
-    bool background() const { return m_background; }
-    bool coverOnly() const { return m_coverOnly; }
+    bool background() const { return m_audioOnly || m_background; }
+    bool coverOnly() const { return m_audioOnly || m_coverOnly; }
     bool pausedWhileAway() const { return m_pausedByUs; }
 
     // Start the service unless it runs already. `ready` follows when its window appears.
@@ -170,6 +173,7 @@ private:
     // is soon.
     QTimer m_resumePending;
     bool m_alwaysResume = false;
+    bool m_audioOnly = false;
     QString m_title;
     QString m_artist;
     bool m_background = false;

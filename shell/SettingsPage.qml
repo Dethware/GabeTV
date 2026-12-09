@@ -175,6 +175,7 @@ FocusScope {
               change: d => apps.webAppSuspendAfter = stepIn(suspendDurations, apps.webAppSuspendAfter, d) },
             closeOption(qsTr("YouTube, left with nothing playing"), "youtube"),
             closeOption(qsTr("Jellyfin, left with nothing playing"), "jellyfin"),
+            closeOption(qsTr("Music, left paused"), "music"),
         ],
         // YouTube: what keeps playing when it is left, what SponsorBlock skips
         [

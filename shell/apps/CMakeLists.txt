@@ -8,6 +8,7 @@ qt_add_qml_module(tvshell_apps
         HomePlace.qml
         AppTile.qml
         JellyfinLogo.qml
+        MusicLogo.qml
         YouTubeLogo.qml
     SOURCES
         AppSettings.cpp

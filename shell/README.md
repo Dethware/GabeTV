@@ -61,6 +61,10 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   only goes black (the sound stays) and the machine doesn't sleep. Paused for 10 minutes,
   it's put away. When Jellyfin or a game starts playing, it pauses and stays paused;
   starting a Steam game asks first. A photo's video plays over it.
+- **Music**: the music player (Music on Home) always plays on when you leave it, the same
+  way, and shows in the top bar, where OK pauses and resumes it. Left paused for half an
+  hour, it closes; opened again, it is back where it was. See
+  [its README](../apps/music/README.md).
 - **A paused video**: leaving YouTube pauses a video, which then shows in the top bar; OK
   there, the tile or the YouTube button open YouTube and continue it. A video you paused
   yourself stays paused.
@@ -165,8 +169,8 @@ long an album goes back to the photo you were at: not, an hour, a day, a week, a
 always; a week at first), Apps
 (the web app suspend time: how long a web app such as YouTube stays open when you leave it
 with nothing playing before it is suspended, half an hour at first, after which opening
-YouTube reloads the video where it was; and whether YouTube and Jellyfin stay loaded, or close after 10 minutes, 30 minutes or an hour; at
-first YouTube stays and Jellyfin closes after 10 minutes) and YouTube (what keeps playing when you leave it: songs that show only their
+YouTube reloads the video where it was; and whether YouTube, Jellyfin and the music player stay loaded, or close after 10 minutes, 30 minutes or an hour; at
+first YouTube stays, Jellyfin closes after 10 minutes and the music player after 30 minutes paused) and YouTube (what keeps playing when you leave it: songs that show only their
 cover, music videos and podcasts at first, other videos too if you like; and what
 SponsorBlock skips: sponsors, self-promotion, reminders, intros, outros, recaps, non-music
 parts, filler; only sponsors at first). Changes apply at once.

@@ -30,7 +30,7 @@ Window {
     property bool youtubeReturnToSteam: false
     property bool youtubeReturnToGame: false
     // The managed app that has the screen in place of the shell (YouTube, Jellyfin, a Switch
-    // game in Eden, the visualizer), or null.
+    // game in Eden, the visualizer, the music player), or null.
     property ManagedApp shownApp: null
     // The screen was turned off over a running game: back to the game when it's on again.
     property bool gameOnWake: false
@@ -41,7 +41,19 @@ Window {
     // Settings opened over an app: the app, and the shell's page under it.
     property ManagedApp settingsApp: null
     property string settingsReturnPage: "home"
-    readonly property var apps: [youtube, jellyfin, eden, visualizer]
+    readonly property var apps: [youtube, jellyfin, eden, visualizer, music]
+    // What the top bar shows while it isn't shown: whichever plays; otherwise YouTube while
+    // what it has keeps playing when left or leaving paused it; otherwise the music player
+    // while it has a track. null for nothing.
+    readonly property ManagedApp barApp: {
+        const youtubeOnBar = shownApp !== youtube && (youtube.background || youtube.pausedWhileAway)
+        const musicOnBar = shownApp !== music && music.running && music.title.length > 0
+        if (musicOnBar && music.playing)
+            return music
+        if (youtubeOnBar)
+            return youtube
+        return musicOnBar ? music : null
+    }
 
     // Show a managed app, starting it if needed and continuing it if leaving it paused it.
     // The shell stays on screen until its window is there. What plays in the background goes
@@ -163,12 +175,14 @@ Window {
             openApp(eden)
         else if (appId === "visualizer")
             openApp(visualizer)
+        else if (appId === "music")
+            openApp(music)
     }
 
     // Close ends the program the way it ends itself; force close is for one that doesn't.
     function closeTile(appId, force) {
         const app = appId === "youtube" ? youtube : appId === "jellyfin" ? jellyfin : appId === "ringfit" ? eden
-                  : appId === "visualizer" ? visualizer : null
+                  : appId === "visualizer" ? visualizer : appId === "music" ? music : null
         if (!app)
             return
         if (force)
@@ -216,7 +230,10 @@ Window {
     }
 
     function launchPendingGame() {
-        if (youtube.playing && youtube.background) {
+        // What plays on in the background: YouTube or the music player.
+        const playingOn = apps.find(app => app.playing && app.background)
+        if (playingOn) {
+            gameDialog.app = playingOn
             gameDialog.title = qsTr("Start %1?").arg(pendingGameName)
             gameDialog.open()
         } else {
@@ -463,6 +480,22 @@ Window {
         }
     }
 
+    // The music player (apps/music), shown in place of the shell. Everything it plays is sound:
+    // it plays on when it is left, and what it shows is only a cover (audioOnly).
+    ManagedApp {
+        id: music
+        unit: "music.service"
+        windowClass: "music"
+        appId: 0x7E000006
+        mprisName: "org.mpris.MediaPlayer2.music"
+        audioOnly: true
+        onPlayingChanged: if (playing) root.onlyOnePlaying(music)
+        onExited: {
+            if (root.shownApp === music)
+                root.shownApp = null
+        }
+    }
+
     // The Joy-Cons and the Pro Controller, as the controller service reports them.
     ControllerClient {
         id: controllerClient
@@ -494,6 +527,13 @@ Window {
         interval: Math.max(1, appSettings.closeAfter.jellyfin) * 1000
         running: appSettings.closeAfter.jellyfin > 0 && jellyfin.running && root.shownApp !== jellyfin && !jellyfin.playing
         onTriggered: jellyfin.quit()
+    }
+
+    // The music player left paused: it saved its queue and comes back to it.
+    Timer {
+        interval: Math.max(1, appSettings.closeAfter.music) * 1000
+        running: appSettings.closeAfter.music > 0 && music.running && root.shownApp !== music && !music.playing
+        onTriggered: music.quit()
     }
 
     // The visualizer keeps nothing worth keeping: a minute after it is left, it closes.
@@ -645,17 +685,20 @@ Window {
             KeyNavigation.down: home.currentPlace
             onSettingsActivated: root.openSettings("shell")
 
-            // YouTube while it isn't shown: playing on in the background (music, say), playing
-            // or paused (the web app ends it after a while paused), where OK plays and pauses
-            // it; or a video that leaving paused, where OK opens YouTube to continue it.
-            nowPlayingSource: "youtube"
-            nowPlayingTitle: root.shownApp === youtube || !(youtube.background || youtube.pausedWhileAway) ? ""
-                           : youtube.title.length > 0 ? youtube.title : qsTr("YouTube")
-            nowPlayingArtist: youtube.artist
-            nowPlayingPaused: !youtube.playing
+            // root.barApp while it isn't shown. YouTube playing on in the background (music,
+            // say), playing or paused (the web app ends it after a while paused), or the music
+            // player: OK plays and pauses it. A YouTube video that leaving paused: OK opens
+            // YouTube to continue it.
+            nowPlayingSource: root.barApp === music ? "music" : "youtube"
+            nowPlayingTitle: root.barApp === null ? ""
+                           : root.barApp.title.length > 0 ? root.barApp.title : qsTr("YouTube")
+            nowPlayingArtist: root.barApp !== null ? root.barApp.artist : ""
+            nowPlayingPaused: root.barApp === null || !root.barApp.playing
             onNowPlayingActivated: {
-                if (youtube.background)
-                    youtube.togglePlay()
+                if (root.barApp === null)
+                    return
+                if (root.barApp.background)
+                    root.barApp.togglePlay()
                 else
                     root.openYouTube()
             }
@@ -676,7 +719,8 @@ Window {
             KeyNavigation.up: topBar
             KeyNavigation.priority: KeyNavigation.AfterItem
             runningApps: [youtube.running ? "youtube" : "", jellyfin.running ? "jellyfin" : "",
-                          eden.running ? "ringfit" : "", visualizer.running ? "visualizer" : ""]
+                          eden.running ? "ringfit" : "", visualizer.running ? "visualizer" : "",
+                          music.running ? "music" : ""]
             onAppOpened: appId => root.openTile(appId)
             onMenuRequested: (appId, name) => {
                 tileMenu.appId = appId
@@ -789,13 +833,16 @@ Window {
     ChoiceDialog {
         id: gameDialog
 
+        // What plays on in the background.
+        property ManagedApp app: null
+
         anchors.fill: parent
-        message: qsTr("YouTube is playing.")
+        message: app === music ? qsTr("Music is playing.") : qsTr("YouTube is playing.")
         choices: [qsTr("Pause it and play"), qsTr("Keep it playing"), qsTr("Cancel")]
 
         onChosen: index => {
-            if (index === 0)
-                youtube.pause()
+            if (index === 0 && app)
+                app.pause()
             if (index <= 1)
                 steamLibrary.launch(root.pendingGame)
         }

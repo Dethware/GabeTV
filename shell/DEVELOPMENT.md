@@ -339,9 +339,10 @@ Immich's own names are too coarse; see the log, "Place names".
 
 A managed app is a separate program the shell starts and shows itself, without Steam:
 YouTube (a web app, `../apps/webapp`), Jellyfin Desktop (`../apps/jellyfin-desktop`), Eden
-with a Switch game (`../apps/eden`) and the music visualizer (`../apps/visualizer`). Each
-runs as its own user service (`webapp@youtube.service`, `jellyfin-desktop.service`,
-`eden.service`, `visualizer.service`, installed with the program), so restarting the shell doesn't end it and the shell picks a running one up again.
+with a Switch game (`../apps/eden`), the music visualizer (`../apps/visualizer`) and the
+music player (`../apps/music`). Each runs as its own user service (`webapp@youtube.service`,
+`jellyfin-desktop.service`, `eden.service`, `visualizer.service`, `music.service`, installed
+with the program), so restarting the shell doesn't end it and the shell picks a running one up again.
 
 `ManagedApp` does three things for one such program:
 
@@ -357,7 +358,8 @@ runs as its own user service (`webapp@youtube.service`, `jellyfin-desktop.servic
   (`org.mpris.MediaPlayer2.chromium.instance<pid>`). It follows `PlaybackStatus` (`playing`)
   and `Metadata` (`title`, `artist`), and for a web app its own `local.webapp.<name>`
   (`mediaKindName`): `background`, whether what is loaded keeps playing when the app is
-  left, and `coverOnly`. Other programs are never `background`.
+  left, and `coverOnly`. A program the shell marks `audioOnly`, the music player, is both
+  always: everything it plays is sound. Other programs are never `background`.
 
 Pausing comes in two kinds. `pause()` pauses for good: it stays paused until someone plays
 it. `pauseWhileAway()` is the pause of leaving: `resume()` continues it when the app is
@@ -387,7 +389,8 @@ is there. The rules that span the apps:
   (`../apps/webapp/DEVELOPMENT.md`, Suspending).
 - **Closing a left app:** an app that is running, not shown and not playing is closed after
   the time in Settings, Apps (`AppSettings.closeAfter`, in `tvshell.conf` `[apps]`:
-  YouTube 0, kept; Jellyfin ten minutes), counted from when it was left or stopped playing,
+  YouTube 0, kept; Jellyfin ten minutes; the music player half an hour, after which it comes
+  back to the queue it saved), counted from when it was left or stopped playing,
   also for one found running at start. Eden has no such timer: a parked game stays. The
   visualizer closes a minute after it is left: it has nothing to keep.
 - **Idle:** time counts while the app is on screen (`frontAppOnScreen`); its `playing`
@@ -396,12 +399,15 @@ is there. The rules that span the apps:
   nothing itself: on screen while any app plays, it counts as watched. Keys go to the app's
   window, so the shell sees input there only through gamescope's input counter. Screen off
   over an app pauses it unless it is `background`; `aboutToSleep` pauses every app.
-- **The top bar** (`NowPlayingButton`) shows YouTube while it isn't shown and either plays
-  on in the background (OK plays and pauses it, `togglePlay()`: MPRIS `PlayPause`) or was
-  paused by leaving (OK opens it, which continues it). The web app ends a background
-  session after ten minutes paused, which takes it off the bar.
+- **The top bar** (`NowPlayingButton`) shows `Main.barApp` while it isn't shown: whichever
+  of YouTube and the music player plays; otherwise YouTube while what it has plays on in
+  the background or was paused by leaving; otherwise the music player while it has a track.
+  OK plays and pauses one that plays on (`togglePlay()`: MPRIS `PlayPause`), and opens
+  YouTube to continue a video leaving paused. The web app ends a background session after
+  ten minutes paused, which takes it off the bar; the music player stays on it until it
+  closes.
 - A Steam game started from the shell (`Main.launchGame()`) asks with a `ChoiceDialog` while
-  YouTube plays in the background.
+  YouTube or the music player plays in the background.
 
 YouTube is opened from its tile or the remote's YouTube key (`openYouTube()`), which
 remembers where it came from: a page of the shell, or Steam if Steam had the screen.

@@ -7,7 +7,7 @@ import TvShell.Apps
 Rectangle {
     id: button
 
-    // Where it plays from: "youtube" (more to come).
+    // Where it plays from: "youtube" or "music".
     property string source
     property string title
     property string artist
@@ -36,6 +36,13 @@ Rectangle {
             active: button.source === "youtube"
             visible: active
             sourceComponent: YouTubeLogo { width: 52 }
+        }
+
+        Loader {
+            anchors.verticalCenter: parent.verticalCenter
+            active: button.source === "music"
+            visible: active
+            sourceComponent: MusicLogo { width: 44 }
         }
 
         // Playing: three bars of different heights. Paused: two equal ones.

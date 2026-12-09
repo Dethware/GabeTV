@@ -5507,6 +5507,69 @@ in a row (by time) compared, nearest place for each:
   Řečkovice / Medlánky ×10, Övra Runby / Upplands Väsby ×6, Odera / Opiyai ×5, Staré
   Město / Josefov ×3…).
 
+## The music player, its own app (2026-12-08)
+
+Decided with the user for the music project's first stage, which aims at something that
+works before anything moves between devices:
+
+- **The player is built here, in GabeTV** (`apps/music`), not as a core in the music
+  project's private repository that GabeTV fetches at a pinned commit: nothing to set up
+  between the repositories before something plays. Its core (Navidrome's API, the player)
+  moves to the music project once a second device needs it.
+- **An app with its own screens, shown by the shell like the visualizer**, not a player
+  service with a Music place in the shell as first planned. One program instead of two and
+  a D-Bus interface between them to design; the shell needs only a tile, to let it play on
+  when it is left, and the top bar. A Music place in the shell can still come later.
+- **The TV signs in to Navidrome as its own user**, `tv`, which Navidrome already has. Each
+  person's view of the library waits for user profiles, which come before the further
+  music features.
+- On mikoshi first (in the `machines` repository): Navidrome backed up nightly, pinned to
+  0.65.0, with a lyrics plugin that fetches from LRCLIB. The player gets lyrics through
+  Navidrome's OpenSubsonic `getLyricsBySongId`.
+
+The scaffold (`apps/music`: the files as the finished app will have them, interfaces
+declared, nothing playing yet) builds in a toolchain image with SteamOS's mpv added, as
+Jellyfin's; with libmpv and the libraries SteamOS lacks, the folder is 18 MB.
+
+## The music player works (2026-12-08)
+
+The first version of `apps/music`, and the music player in the shell (a Home tile,
+`audioOnly`, the top bar, closing after half an hour paused, asking before a Steam game).
+Not on the TV yet.
+
+Tried on the development machine: a Navidrome 0.65.0 of its own in Docker on localhost,
+with seven generated tracks (sine tones as mp3, flac and ogg; two albums with covers, a
+jwz-style mixtape tagged as a compilation, a `.lrc` beside one track), and the program in
+the build image with Xvfb and xdotool for keys, screenshots taken from the X server, and
+`busctl` for MPRIS on a session bus of its own (`MUSIC_AUDIO_OUTPUT=null`, no sound server
+there). Seen working: the library and its tabs, an album, Play, Now playing with the synced
+line moving, the queue, next and pause from keys and from MPRIS, plays reported (Navidrome
+logged "Scrobbled" and the album's play count went to 1), the queue saved to Navidrome and
+restored paused at its position on the next start, an artist's page. The shell built with
+the Music tile and was looked at the same way, its window sized by hand (no gamescope).
+
+- **What Navidrome answers.** `getAlbumList2` gives OpenSubsonic's `isCompilation`, so
+  Albums and Compilations split by it. `playCount` is left out of an album nobody has played
+  (0 here). A compilation with no picture has no `coverArt`. `getPlayQueue` with nothing
+  saved answers ok with an empty `playQueue`. `getLyricsBySongId` gave the `.lrc` as synced
+  lines in milliseconds. Navidrome found a picture for the test artist on its own (its
+  metadata agents).
+- **A crash on quitting.** Saving the queue from `aboutToQuit` crashed inside
+  `QCryptographicHash::hash` (the MD5 of the sign-in), every time, also with nothing played;
+  SteamOS's Qt hashes through libcrypto. Not looked into further: the queue is now saved two
+  seconds after each change, on pause and every half minute while playing, and nothing is
+  sent on quit, which also covers the service being stopped.
+- **The first key in the queue was lost.** Now playing's queue follows the current track
+  through a `Binding` while it doesn't have the keys. When it got them, the binding put back
+  its old value after the first Right had moved the selection; `restoreMode:
+  Binding.RestoreNone` keeps whatever it is.
+
+## The music player on the TV (2026-12-09)
+
+Deployed the night before. On the TV it plays from Navidrome on mikoshi, and lyrics show
+(from the files beside the tracks and from Navidrome's lyrics plugin). The user: it works,
+and the interface needs a lot of work.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

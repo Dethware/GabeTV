@@ -27,6 +27,7 @@ placeholders, and nothing is packaged for anyone else's setup.
 | `shell/` | The TV's home screen | [shell/README.md](shell/README.md) |
 | `controllers/` | The service that owns the Joy-Cons and the Pro Controller | [controllers/README.md](controllers/README.md) |
 | `apps/webapp/` | YouTube (and other websites) as programs of their own | [apps/webapp/README.md](apps/webapp/README.md) |
+| `apps/music/` | The music player: our library from Navidrome | [apps/music/README.md](apps/music/README.md) |
 | `apps/visualizer/` | A music visualizer for whatever the machine plays | [apps/visualizer/README.md](apps/visualizer/README.md) |
 | `apps/eden/` | The Eden emulator, built for this machine | [apps/eden/README.md](apps/eden/README.md) |
 | `apps/jellyfin-desktop/` | Jellyfin's player, built for this machine | [apps/jellyfin-desktop/README.md](apps/jellyfin-desktop/README.md) |

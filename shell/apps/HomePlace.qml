@@ -4,9 +4,8 @@ import QtQuick
 import TvShell.Common
 import TvShell.Switch
 
-// The first place: apps, at stable positions. YouTube and Jellyfin for now; music and others
-// join later. Ring Fit Adventure (in Eden) stands here too, with the icon from its game file,
-// and the music visualizer.
+// The first place: apps, at stable positions: YouTube, Jellyfin, Ring Fit Adventure (in Eden,
+// with the icon from its game file), the music visualizer and the music player.
 FocusScope {
     id: place
 
@@ -44,10 +43,15 @@ FocusScope {
                 appId: "visualizer"
                 name: "Visualizer"
             }
+            ListElement {
+                appId: "music"
+                name: "Music"
+            }
         }
 
         delegate: AppTile {
-            logo: appId === "youtube" ? youtubeLogo : appId === "jellyfin" ? jellyfinLogo : null
+            logo: appId === "youtube" ? youtubeLogo : appId === "jellyfin" ? jellyfinLogo
+                : appId === "music" ? musicLogo : null
             icon: appId === "ringfit" ? ringFit.icon : ""
             running: place.runningApps.includes(appId)
         }
@@ -115,5 +119,10 @@ FocusScope {
     Component {
         id: jellyfinLogo
         JellyfinLogo {}
+    }
+
+    Component {
+        id: musicLogo
+        MusicLogo {}
     }
 }

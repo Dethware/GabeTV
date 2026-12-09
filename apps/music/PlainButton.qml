@@ -1,0 +1,28 @@
+import QtQuick
+
+// A button on a page: Play, Shuffle. Focus: white fill.
+Rectangle {
+    id: button
+
+    property string text
+
+    signal activated()
+
+    width: Math.max(220, label.implicitWidth + 64)
+    height: 80
+    radius: 40
+    color: activeFocus ? "white" : "#1d252c"
+
+    Keys.onReturnPressed: activated()
+    Keys.onEnterPressed: activated()
+
+    Text {
+        id: label
+
+        anchors.centerIn: parent
+        color: button.activeFocus ? "#101418" : "white"
+        font.pixelSize: 32
+        font.weight: Font.DemiBold
+        text: button.text
+    }
+}

@@ -1,0 +1,77 @@
+# music: the TV's music player, playing from Navidrome with libmpv. See DEVELOPMENT.md.
+
+cmake_minimum_required(VERSION 3.21)
+
+project(music
+    VERSION 0.1.0
+    LANGUAGES C CXX
+)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Pinned to what SteamOS 3.10.1 ships (see toolchains/steamos-3.10).
+find_package(Qt6 6.12 REQUIRED COMPONENTS DBus Gui Network Quick)
+find_package(SDL3 3.4 REQUIRED CONFIG)
+find_package(PkgConfig REQUIRED)
+# From SteamOS's own mpv package, in the build image (Dockerfile); bundled in lib/ (build.sh).
+pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
+
+qt_standard_project_setup(REQUIRES 6.12)
+
+set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
+
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../shared shared)
+
+qt_add_executable(music
+    main.cpp
+)
+
+qt_add_qml_module(music
+    URI Music
+    QML_FILES
+        AlbumPage.qml
+        ArtistPage.qml
+        CoverTile.qml
+        LibraryPage.qml
+        Main.qml
+        NowPlayingPage.qml
+        PlainButton.qml
+        TabButton.qml
+        Format.js
+    SOURCES
+        navidrome/NavidromeClient.cpp
+        navidrome/NavidromeClient.h
+        navidrome/NavidromeConfig.cpp
+        navidrome/NavidromeConfig.h
+        player/Lyrics.cpp
+        player/Lyrics.h
+        player/Mpris.cpp
+        player/Mpris.h
+        player/Player.cpp
+        player/Player.h
+    DEPENDENCIES
+        QtQuick
+        TARGET tvshared_app
+        TARGET tvshared_input
+)
+
+# The generated type registration includes the headers by name.
+target_include_directories(music PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/navidrome
+    ${CMAKE_CURRENT_SOURCE_DIR}/player
+)
+
+target_link_libraries(music
+    PRIVATE
+        Qt6::DBus
+        Qt6::Gui
+        Qt6::Network
+        Qt6::Quick
+        PkgConfig::MPV
+        tvshared_app
+        tvshared_appplugin
+        tvshared_input
+        tvshared_inputplugin
+)
