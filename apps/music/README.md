@@ -6,16 +6,27 @@ shows what plays. Open it from the Music tile on Home.
 
 ## Use
 
-- **The library:** Albums, Compilations (the mixtapes among them), Artists and Playlists
-  along the top. Left and Right move along them, OK switches, Down goes into the covers.
-  Sort, at the right, changes the order of the albums: by name, by artist, recently added,
-  most played. Now playing, at the far right, shows what plays and opens it.
-- **An album or a playlist:** Play, Shuffle, or OK on a track to play from it.
-- **Now playing:** OK plays and pauses, Left and Right go to the track before and after,
-  Down goes into the queue, where OK plays the chosen track. Lyrics show beside the cover,
-  the line being sung in white, when Navidrome has any.
+- **The library:** Home, Albums, Compilations (the mixtapes among them), Artists and
+  Playlists along the top. Left and Right move along them, OK switches, Down goes in.
+  Home has rows of the albums played lately, added lately and played most. Sort, at the
+  right, changes the order of Albums or Compilations: by name, by artist, recently added,
+  most played. The player remembers the tab and the orders.
+- **The player bar** along the bottom shows what plays: OK on it opens Now playing; then
+  previous, play/pause, next, lyrics and the queue. Down past the end of a page, or Up at
+  its top, goes into the bar (in the library, Back first takes you up to the tabs), and Down
+  from the bar's buttons goes round to the top of the page. Up from the buttons reaches the
+  line along the bar's top: Left and Right there seek, faster while held.
+- **Hold OK** on an album, a track or a queue entry for what can be done with it: play it,
+  shuffle it, play it next, add it to the queue, go to its artist or album; in the queue,
+  play it now, move it (Up and Down, then OK) or remove it.
+- **An album or a playlist:** its artist (OK opens their page), Play, Shuffle, or OK on a
+  track to play from it.
+- **Now playing:** the cover with Up next (the queue) and Lyrics beside it, the line being
+  sung in white when Navidrome has synced lyrics. Down from the tabs goes into the lyrics:
+  Up and Down go through them; with synced lyrics, OK jumps to where the chosen line is sung
+  and plays from there.
 - **Back** goes back a page, and from the library to the shell. The music plays on; OK on
-  it in the top bar pauses and continues it.
+  it in the shell's top bar pauses and continues it.
 - Left paused for half an hour (Settings, Apps), the player closes. Opened again, it comes
   back paused where it was.
 

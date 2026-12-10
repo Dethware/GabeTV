@@ -45,6 +45,19 @@ QVariantMap ItemModel::get(int row) const
 
 void ItemModel::setItems(const QVariantList &items)
 {
+    // Filling an empty list is an insertion, not a reset: after a reset a view has no current
+    // row, and the first key pressed in it only made the first row current.
+    if (m_items.isEmpty()) {
+        insert(0, items);
+        return;
+    }
+    if (items.isEmpty()) {
+        beginRemoveRows({}, 0, int(m_items.size()) - 1);
+        m_items.clear();
+        endRemoveRows();
+        emit countChanged();
+        return;
+    }
     beginResetModel();
     m_items = items;
     endResetModel();

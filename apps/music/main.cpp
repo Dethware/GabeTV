@@ -7,6 +7,7 @@
 #include "NavidromeConfig.h"
 #include "Player.h"
 #include "QuitOnTermination.h"
+#include "ScaleToScreen.h"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -26,9 +27,12 @@ int main(int argc, char *argv[])
         qputenv("QT_QPA_PLATFORM", "xcb");
     // The window's WM_CLASS, how the shell finds it.
     qputenv("RESOURCE_NAME", "music");
+    // Sizes in QML are for a screen 1080 pixels high: 2.0 on the TV's 4K.
+    const int screenHeight = scaleToScreen(1080);
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("music"));
+    qInfo("screen %d pixels high, UI scale %.2f", screenHeight, app.devicePixelRatio());
     // libmpv needs the C numeric locale, which Qt has just set from the environment.
     std::setlocale(LC_NUMERIC, "C");
 

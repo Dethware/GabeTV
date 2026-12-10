@@ -68,6 +68,7 @@ Library::Library(NavidromeClient *client, QObject *parent)
     , m_albums(new ItemModel(this))
     , m_artists(new ItemModel(this))
     , m_playlists(new ItemModel(this))
+    , m_recentlyPlayed(new ItemModel(this))
 {
     m_retry.setSingleShot(true);
     m_retry.setInterval(RetryAfterMs);
@@ -80,7 +81,7 @@ void Library::refresh()
     if (m_pending > 0 || !m_client->configured())
         return;
     m_retry.stop();
-    m_pending = 3;
+    m_pending = 4;
     m_failed = false;
 
     albumPage(0, {});
@@ -93,6 +94,15 @@ void Library::refresh()
             for (const QJsonValue &letter : index)
                 artists.append(toList(letter[QStringLiteral("artist")]));
             m_artists->merge(artists);
+            loadedPart();
+        },
+        [this](const QString &error) { failed(error); });
+    // Albums in the order the user last played them; enough for a row.
+    m_client->call(
+        QStringLiteral("getAlbumList2"), {{QStringLiteral("type"), QStringLiteral("recent")}, {QStringLiteral("size"), QStringLiteral("40")}},
+        [this](const QJsonObject &response) {
+            // In its own order: replaced, not merged.
+            m_recentlyPlayed->setItems(toList(response.value(QStringLiteral("albumList2"))[QStringLiteral("album")]));
             loadedPart();
         },
         [this](const QString &error) { failed(error); });

@@ -5570,6 +5570,87 @@ Deployed the night before. On the TV it plays from Navidrome on mikoshi, and lyr
 (from the files beside the tracks and from Navidrome's lyrics plugin). The user: it works,
 and the interface needs a lot of work.
 
+## The music player's screens, second round (2026-12-09)
+
+After the first evening with it on the TV, the user: no seeking is a big one; it wasn't
+obvious where Now playing was or how to get back to it; the queue was odd (Now playing's
+keys went to something invisible that changed tracks, or to the queue strip); there was no
+way to put things into the queue or take them out; choices such as the sort order should be
+kept. References they gave: YouTube Music's player page (cover, and Up next and Lyrics as
+tabs beside it), its album page, Google Play Music's player bar along the bottom (liked,
+but made for a mouse: below a long list a remote can't get to it easily), and Spotify's
+article on TV spatial navigation (only actionable things take focus; focus stops at an
+edge, menus may wrap around; a dialog blocks what is behind it; nothing in it about player
+controls).
+
+Decided with the user:
+
+- A player bar along the bottom of every page, holding the controls; Now playing has none of
+  its own. Back from inside the library goes up to its tabs, Up from the top wraps around to
+  the bar, Down past the last row lands on it. To be tried on the TV.
+- Holding OK opens a menu for queue actions, as on the shell's tiles. A "…" button for the
+  same is the alternative if holding doesn't work out.
+- Home rows: recently played, recently added, most played. Playlists later (there are
+  few, and some live on YouTube and Spotify).
+- Shuffle and repeat in the bar: later.
+- Search: not now, maybe a later extension. Big platforms need it because they have all the
+  music; a library this size should be structured well enough to make it mostly unneeded.
+- Choices made in the player are kept between runs.
+
+Before the screens, a pass over the code (the player's `DEVELOPMENT.md` has the result):
+covers were downloaded again every time a tile was made, because each URL was signed with
+a new salt and so never hit Qt Quick's cache; lists were plain JavaScript arrays rebuilt on
+every change; every page heard every answer from Navidrome; one error message served the
+whole program; the library never loaded again after a failure.
+
+## The music player on the 4K screen (2026-12-09)
+
+On the TV the user found the tiles very small on the 55" 4K screen: "scaling is a must".
+The player had no scaling: its sizes, written for 1080 pixels, were drawn at half that size
+on 2160. Also asked for: the progress line not to change its layout with the keys on it
+(keep the times visible); previous, play and next centred on one line (they were aligned at
+their tops: play is bigger); a button for the lyrics in the bar; and lines of synced lyrics
+to go to, by choosing one and pressing OK.
+
+- The scaling of the shell and the web app (Qt's scale factor from the X screen's height,
+  set before the application exists) is now in `../shared` as `scaleToScreen`, which the
+  player uses with 1080: 2.0 on the TV. The shell and the web app keep their own copies for
+  now (1440: 1.5). The player is therefore a third larger than the shell, on purpose for
+  now; the user will see whether it fits.
+- Tiles grew besides: five columns instead of six, Home's at 350 instead of 280.
+- Tried with the test Navidrome at 3840x2160 (the test script can now run at any size):
+  "UI scale 2.00", the bar's buttons centred, the times at both ends of the line, the
+  lyrics button opening Lyrics, choosing "Fourth line" and OK went to 0:12.
+- Found on the way: on the Lyrics tab nothing on Now playing had the keys, so Down went
+  straight into the bar. The tabs now have them by default; the queue takes them on Up next.
+
+## Choosing a line of the lyrics (2026-12-09)
+
+The user liked going to a line of the lyrics ("I don't think I've seen that feature
+before"), and asked for: playing from the chosen line when paused (the remote has no play
+key; with one, they'd have it the other way); the sung line jumped around for a few frames
+after choosing one, sometimes leaving the line before it marked; and going through the
+lyrics by hand also without times, at this size.
+
+- OK on a synced line now also plays. A line counts as sung 0.2 s before its time: a seek to
+  its start can land a few milliseconds short of it. With four screenshots right after OK
+  the chosen line stayed marked in all of them.
+- Plain lyrics take the keys too; OK does nothing there.
+- Found on the way, while trying a track by its row: a list that a page filled after
+  opening (an album's tracks) had no current row, so the first key in it only made the
+  first row current. `ItemModel` now fills an empty list as an insertion, not a reset.
+- The test library got plain lyrics (`.txt`) for its second track.
+
+## Round from the bar to the top (2026-12-09)
+
+The user asked for the other half of reaching the bar from the top: Down from the bar's
+buttons now goes round to the top of the page (the library's tabs, Now playing's tabs, an
+album's artist link). Found while trying it: Up from the library's grid went to the last
+tab rather than the current one. Qt's `KeyNavigation` sets the reverse link on its target
+by itself, so every tab's `KeyNavigation.down: grid` made the grid's Up point at whichever tab
+set it last; the grid and Home now name their Up (the current tab). Coming into the tabs
+lands on the current tab everywhere, as in the shell.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

@@ -18,7 +18,7 @@ qt_add_qml_module(tvshared_app
 )
 
 # Plain C++, not for QML.
-target_sources(tvshared_app PRIVATE QuitOnTermination.cpp QuitOnTermination.h)
+target_sources(tvshared_app PRIVATE QuitOnTermination.cpp QuitOnTermination.h ScaleToScreen.cpp ScaleToScreen.h)
 
 # The generated type registration includes the headers by name.
 target_include_directories(tvshared_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

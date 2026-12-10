@@ -58,7 +58,8 @@ private:
     ItemModel *m_items;
 };
 
-// The library on Navidrome: every album, album artist and playlist, kept for the whole run
+// The library on Navidrome: every album, album artist and playlist, and the albums played
+// lately (the TV's user's, newest first), kept for the whole run
 // and brought up to date in place (rows changed, added, removed; a view keeps its place).
 // Loaded at start, again half a minute after a failure, and when the player is shown after
 // a while away (refreshIfStale).
@@ -71,6 +72,7 @@ class Library : public QObject
     Q_PROPERTY(ItemModel *albums READ albums CONSTANT)
     Q_PROPERTY(ItemModel *artists READ artists CONSTANT)
     Q_PROPERTY(ItemModel *playlists READ playlists CONSTANT)
+    Q_PROPERTY(ItemModel *recentlyPlayed READ recentlyPlayed CONSTANT)
     // Something came at least once; the last load's error ("" when it worked).
     Q_PROPERTY(bool loaded READ loaded NOTIFY statusChanged)
     Q_PROPERTY(QString error READ error NOTIFY statusChanged)
@@ -81,6 +83,7 @@ public:
     ItemModel *albums() const { return m_albums; }
     ItemModel *artists() const { return m_artists; }
     ItemModel *playlists() const { return m_playlists; }
+    ItemModel *recentlyPlayed() const { return m_recentlyPlayed; }
     bool loaded() const { return m_loaded; }
     QString error() const { return m_error; }
 
@@ -106,9 +109,11 @@ private:
     ItemModel *m_albums;
     ItemModel *m_artists;
     ItemModel *m_playlists;
+    ItemModel *m_recentlyPlayed;
     bool m_loaded = false;
     QString m_error;
-    // Parts of the current load still to come (albums, artists, playlists), and whether one
+    // Parts of the current load still to come (albums, artists, playlists, recently played),
+    // and whether one
     // of them failed.
     int m_pending = 0;
     bool m_failed = false;

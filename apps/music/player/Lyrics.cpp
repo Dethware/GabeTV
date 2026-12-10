@@ -4,6 +4,15 @@
 
 #include <algorithm>
 
+namespace {
+
+// A line counts as sung this much before its time. A seek to a line's start can land a few
+// milliseconds short of it, which made the line before flash up as the sung one; and a line
+// shown a moment early reads better than one shown late.
+constexpr qint64 LeadMs = 200;
+
+} // namespace
+
 Lyrics::Lyrics(QObject *parent)
     : QObject(parent)
 {
@@ -57,8 +66,9 @@ void Lyrics::setPosition(qint64 positionMs)
     m_position = positionMs;
     if (!m_synced)
         return;
-    // The last line that has started.
-    const int line = int(std::upper_bound(m_starts.begin(), m_starts.end(), positionMs) - m_starts.begin()) - 1;
+    // The last line that has started (or is about to).
+    const int line =
+        int(std::upper_bound(m_starts.begin(), m_starts.end(), positionMs + LeadMs) - m_starts.begin()) - 1;
     if (line == m_currentLine)
         return;
     m_currentLine = line;

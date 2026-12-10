@@ -3,70 +3,122 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "Format.js" as Format
 
-// The library: tabs for Albums, Compilations, Artists and Playlists, and a grid of covers
-// under the chosen one. Albums and compilations sort by name, artist, recently added or most
-// played; Sort, at the right, steps through them. While something is in the queue, Now
-// playing sits at the far right.
+// The library: tabs for Home, Albums, Compilations, Artists and Playlists, and under them
+// Home's rows or a grid of covers. Albums and Compilations each keep an order of their own:
+// by name, artist, recently added or most played (Sort, at the right, steps through them).
+// The tab and the orders are kept between runs.
 //
 // As the shell's top bar: Left and Right move along the tabs, OK switches to one, Down goes
-// into the grid, Up from its first row back to the tabs.
+// in, and Up at the top of what is under them comes back. Back inside comes back to the tabs
+// too (back()); Up from the tabs is the player bar's (Main.qml).
 FocusScope {
     id: page
 
     required property NavidromeClient client
     required property Library library
     required property Player player
+    required property var settings
+    required property var actions
 
-    signal albumChosen(string id)
-    signal artistChosen(string id)
-    signal playlistChosen(string id)
-    signal nowPlayingChosen()
+    readonly property var tabNames: [qsTr("Home"), qsTr("Albums"), qsTr("Compilations"), qsTr("Artists"), qsTr("Playlists")]
+    readonly property int currentTab: settings.libraryTab
+    readonly property bool albumTab: currentTab === 1 || currentTab === 2
 
-    readonly property var tabNames: [qsTr("Albums"), qsTr("Compilations"), qsTr("Artists"), qsTr("Playlists")]
-    property int currentTab: 0
+    readonly property var orderNames: [qsTr("By name"), qsTr("By artist"), qsTr("Recently added"), qsTr("Most played")]
+    readonly property int order: currentTab === 2 ? settings.compilationsOrder : settings.albumsOrder
 
-    readonly property var orders: [
-        {name: qsTr("By name"), order: AlbumView.ByName},
-        {name: qsTr("By artist"), order: AlbumView.ByArtist},
-        {name: qsTr("Recently added"), order: AlbumView.RecentlyAdded},
-        {name: qsTr("Most played"), order: AlbumView.MostPlayed},
-    ]
-    property int order: 0
+    function switchTo(index) {
+        settings.libraryTab = index
+        grid.currentIndex = 0
+    }
 
-    readonly property bool sortable: currentTab <= 1
+    function nextOrder() {
+        const next = (order + 1) % orderNames.length
+        if (currentTab === 2)
+            settings.compilationsOrder = next
+        else
+            settings.albumsOrder = next
+        grid.currentIndex = 0
+    }
+
+    // Into the tabs, on the current one (as the shell's top bar does).
+    function focusTabs() {
+        tabs.itemAt(currentTab).forceActiveFocus()
+    }
+
+    // From the player bar wrapping around: the tabs.
+    function enterTop() {
+        focusTabs()
+    }
+
+    // Back inside a tab goes up to the tabs; on the tabs it is the page's to leave.
+    function back() {
+        if (bar.activeFocus)
+            return false
+        focusTabs()
+        return true
+    }
 
     function choose(item) {
-        if (currentTab <= 1)
-            albumChosen(item.id)
-        else if (currentTab === 2)
-            artistChosen(item.id)
+        if (currentTab === 3)
+            actions.openArtist(item.id)
+        else if (currentTab === 4)
+            actions.openPlaylist(item.id)
         else
-            playlistChosen(item.id)
+            actions.openAlbum(item.id)
+    }
+
+    function menuFor(item) {
+        if (currentTab === 4)
+            actions.listMenu("playlist", item)
+        else if (currentTab !== 3)
+            actions.listMenu("album", item)
+    }
+
+    // Up at the top of a tab: to the tabs. On the tabs: not ours (the player bar's).
+    Keys.onUpPressed: event => {
+        if (bar.activeFocus)
+            event.accepted = false
+        else
+            focusTabs()
     }
 
     AlbumView {
         id: albums
 
         sourceModel: page.library.albums
-        kind: page.currentTab === 1 ? AlbumView.Compilations : AlbumView.Releases
-        order: page.orders[page.order].order
+        kind: page.currentTab === 2 ? AlbumView.Compilations : AlbumView.Releases
+        order: page.order
     }
 
-    // The tabs, Sort and Now playing.
+    AlbumView {
+        id: recentlyAdded
+
+        sourceModel: page.library.albums
+        order: AlbumView.RecentlyAdded
+    }
+
+    AlbumView {
+        id: mostPlayed
+
+        sourceModel: page.library.albums
+        order: AlbumView.MostPlayed
+        playedOnly: true
+    }
+
+    // The tabs and Sort.
     FocusScope {
         id: bar
 
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        height: 140
+        height: 130
         focus: true
 
         Row {
-            id: tabRow
-
             anchors.left: parent.left
-            anchors.leftMargin: 48
+            anchors.leftMargin: Theme.margin
             anchors.verticalCenter: parent.verticalCenter
             spacing: 16
 
@@ -85,101 +137,126 @@ FocusScope {
 
                     KeyNavigation.left: index > 0 ? tabs.itemAt(index - 1) : null
                     KeyNavigation.right: index + 1 < tabs.count ? tabs.itemAt(index + 1)
-                                         : sortButton.visible ? sortButton : nowPlayingButton
-                    KeyNavigation.down: grid.count > 0 ? grid : null
-                    onActivated: {
-                        page.currentTab = index
-                        grid.currentIndex = 0
-                    }
+                                         : sortButton.visible ? sortButton : null
+                    KeyNavigation.down: page.currentTab === 0 ? home : grid
+                    onActivated: page.switchTo(index)
                 }
             }
         }
 
-        Row {
+        TabButton {
+            id: sortButton
+
             anchors.right: parent.right
-            anchors.rightMargin: 48
+            anchors.rightMargin: Theme.margin
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 16
+            visible: page.albumTab
+            text: page.orderNames[page.order]
 
-            TabButton {
-                id: sortButton
-
-                visible: page.sortable
-                text: page.orders[page.order].name
-
-                KeyNavigation.left: tabs.itemAt(tabs.count - 1)
-                KeyNavigation.right: nowPlayingButton.visible ? nowPlayingButton : null
-                KeyNavigation.down: grid.count > 0 ? grid : null
-                onActivated: {
-                    page.order = (page.order + 1) % page.orders.length
-                    grid.currentIndex = 0
-                }
-                // It can go away under the highlight when the tab changes: not here, the tabs
-                // only change with OK on a tab.
-            }
-
-            TabButton {
-                id: nowPlayingButton
-
-                visible: page.player.queue.count > 0
-                width: Math.min(implicitWidth, 560)
-                text: (page.player.playing ? "▶  " : "❚❚  ") + (page.player.current.title || "")
-
-                KeyNavigation.left: sortButton.visible ? sortButton : tabs.itemAt(tabs.count - 1)
-                KeyNavigation.down: grid.count > 0 ? grid : null
-                onActivated: page.nowPlayingChosen()
-                onVisibleChanged: if (!visible && activeFocus) tabs.itemAt(page.currentTab).forceActiveFocus()
-            }
+            KeyNavigation.left: tabs.itemAt(tabs.count - 1)
+            KeyNavigation.down: grid
+            onActivated: page.nextOrder()
+            // The tabs change only with OK on a tab, so it can't vanish under the highlight.
         }
     }
 
-    GridView {
-        id: grid
+    // Home: rows of albums. A row with nothing in it isn't there.
+    ListView {
+        id: home
 
-        readonly property int columns: 6
+        readonly property var rows: [
+            {title: qsTr("Recently played"), model: page.library.recentlyPlayed, count: page.library.recentlyPlayed.count},
+            {title: qsTr("Recently added"), model: recentlyAdded, count: recentlyAdded.count},
+            {title: qsTr("Most played"), model: mostPlayed, count: mostPlayed.count},
+        ].filter(row => row.count > 0)
 
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: bar.bottom
         anchors.bottom: parent.bottom
-        anchors.leftMargin: 32
-        anchors.rightMargin: 32
+        visible: page.currentTab === 0
         clip: true
+        spacing: 24
+        // Up from the first row: the current tab. Said here, because KeyNavigation.down on the
+        // tabs otherwise makes the last tab that set it Up's target.
+        KeyNavigation.up: tabs.itemAt(page.currentTab)
+        model: rows
+        highlightMoveDuration: 200
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: 0
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        keyNavigationEnabled: true
+
+        delegate: Shelf {
+            required property var modelData
+
+            width: home.width
+            client: page.client
+            title: modelData.title
+            model: modelData.model
+            focus: ListView.isCurrentItem
+            onAlbumChosen: album => page.actions.openAlbum(album.id)
+            onMenuRequested: album => page.actions.listMenu("album", album)
+        }
+    }
+
+    // The other tabs: a grid of covers.
+    GridView {
+        id: grid
+
+        readonly property int columns: 5
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: bar.bottom
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: Theme.margin - 16
+        anchors.rightMargin: Theme.margin - 16
+        visible: page.currentTab !== 0
+        clip: true
+        // As Home's: Up from the first row goes to the current tab.
+        KeyNavigation.up: tabs.itemAt(page.currentTab)
         cellWidth: Math.floor(width / columns)
-        cellHeight: cellWidth + 80
-        model: page.currentTab <= 1 ? albums : page.currentTab === 2 ? page.library.artists : page.library.playlists
+        cellHeight: cellWidth + 90
+        model: page.albumTab ? albums : page.currentTab === 3 ? page.library.artists : page.library.playlists
         keyNavigationWraps: false
         highlightMoveDuration: 150
         preferredHighlightBegin: 0
         preferredHighlightEnd: height - cellHeight
         highlightRangeMode: GridView.ApplyRange
 
-        Keys.onUpPressed: event => {
-            if (currentIndex < columns)
-                tabs.itemAt(page.currentTab).forceActiveFocus()
-            else
-                event.accepted = false
-        }
-        Keys.onReturnPressed: if (currentItem) page.choose(currentItem.item)
-        Keys.onEnterPressed: if (currentItem) page.choose(currentItem.item)
+        Keys.onPressed: event => okHold.press(event)
+        Keys.onReleased: event => okHold.release(event)
+        onActiveFocusChanged: if (!activeFocus) okHold.cancel()
 
         delegate: CoverTile {
             required property var item
 
-            cover: page.client.coverUrl(item.coverArt || "", 320)
+            width: grid.cellWidth
+            height: grid.cellHeight
+            client: page.client
+            coverArt: item.coverArt || ""
             title: item.name
-            subtitle: page.currentTab <= 1 ? (item.artist || "") + (item.year ? "  ·  " + item.year : "")
-                    : page.currentTab === 2 ? Format.count(item.albumCount || 0, qsTr("album"), qsTr("albums"))
+            subtitle: page.albumTab ? (item.artist || "") + (item.year ? "  ·  " + item.year : "")
+                    : page.currentTab === 3 ? Format.count(item.albumCount || 0, qsTr("album"), qsTr("albums"))
                     : Format.count(item.songCount || 0, qsTr("track"), qsTr("tracks"))
+            highlighted: GridView.isCurrentItem && grid.activeFocus
         }
+    }
+
+    HoldOk {
+        id: okHold
+
+        onClicked: if (grid.currentItem) page.choose(grid.currentItem.item)
+        onHeld: if (grid.currentItem) page.menuFor(grid.currentItem.item)
     }
 
     // Before anything is there: why.
     Text {
-        anchors.centerIn: grid
+        anchors.centerIn: page.currentTab === 0 ? home : grid
         width: grid.width * 0.7
-        visible: grid.count === 0
-        color: "#90a4ae"
+        visible: page.currentTab === 0 ? home.count === 0 : grid.count === 0
+        color: Theme.muted
         font.pixelSize: 36
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap

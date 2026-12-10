@@ -40,6 +40,16 @@ void AlbumView::setKind(Kind kind)
     emit kindChanged();
 }
 
+void AlbumView::setPlayedOnly(bool playedOnly)
+{
+    if (m_playedOnly == playedOnly)
+        return;
+    beginFilterChange();
+    m_playedOnly = playedOnly;
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+    emit playedOnlyChanged();
+}
+
 void AlbumView::setOrder(Order order)
 {
     if (m_order == order)
@@ -56,11 +66,12 @@ QVariantMap AlbumView::get(int row) const
 
 bool AlbumView::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const
 {
+    const QVariantMap item = itemAt(sourceModel()->index(sourceRow, 0, sourceParent));
+    if (m_playedOnly && item.value(QStringLiteral("playCount")).toLongLong() <= 0)
+        return false;
     if (m_kind == Kind::All)
         return true;
-    const bool compilation = itemAt(sourceModel()->index(sourceRow, 0, sourceParent))
-                                 .value(QStringLiteral("isCompilation")).toBool();
-    return compilation == (m_kind == Kind::Compilations);
+    return item.value(QStringLiteral("isCompilation")).toBool() == (m_kind == Kind::Compilations);
 }
 
 bool AlbumView::lessThan(const QModelIndex &left, const QModelIndex &right) const

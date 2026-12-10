@@ -14,7 +14,7 @@ Rectangle {
     width: implicitWidth
     height: 72
     radius: 8
-    color: activeFocus ? "white" : "transparent"
+    color: activeFocus ? Theme.focus : "transparent"
 
     Keys.onReturnPressed: activated()
     Keys.onEnterPressed: activated()
@@ -25,7 +25,7 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(implicitWidth, button.width - 64)
         elide: Text.ElideRight
-        color: button.activeFocus ? "#101418" : button.selected ? "white" : "#90a4ae"
+        color: button.activeFocus ? Theme.textOnFocus : button.selected ? Theme.text : Theme.muted
         font.pixelSize: 36
         font.bold: button.selected
         text: button.text
@@ -38,7 +38,7 @@ Rectangle {
         width: label.width
         height: 6
         radius: 3
-        color: "#4fc3f7"
+        color: Theme.accent
         visible: button.selected
     }
 }

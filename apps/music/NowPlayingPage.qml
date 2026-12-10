@@ -3,35 +3,59 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "Format.js" as Format
 
-// What plays: the cover, the track and where it is at the left; its lyrics at the right, the
-// sung line in the middle, in white; the queue along the bottom.
+// What plays: the cover and the track at the left; at the right two tabs, Up next (the queue)
+// and Lyrics, the one last chosen kept between runs. The controls are the player bar's.
 //
-// OK plays and pauses, Left and Right go to the track before and after, Down goes into the
-// queue. There Left and Right move along it, OK plays the chosen track, Up comes back.
+// Up next: OK plays an entry, OK held its menu (play now, move, remove, its album). Moving:
+// Up and Down carry the entry, OK or Back put it down. Lyrics: synced ones keep the sung line
+// in the middle; plain ones move along as far through them as the track is through itself.
+// Both take the keys, to go through them by hand with Up and Down; on synced ones OK goes to
+// where the chosen line is sung, and plays from there if it was paused.
 FocusScope {
     id: page
 
     required property NavidromeClient client
     required property Player player
+    required property var settings
+    required property var actions
 
     readonly property var track: player.current
     readonly property var lyrics: player.lyrics
+    readonly property bool queueTab: settings.nowPlayingTab !== "lyrics"
+    // The entry being moved, or -1.
+    property int moving: -1
+    // What Down from the tabs goes to: the queue, the lyrics, or nothing (the player bar).
+    readonly property Item below: queueTab ? (queue.count > 0 ? queue : null)
+                                           : (lyricsView.count > 0 ? lyricsView : null)
 
-    // The controls: the page itself, with nothing drawn for them but the hints.
-    Item {
-        id: controls
+    // Switching tabs (here or from the player bar): the queue has the keys on Up next, the
+    // tabs on Lyrics (Down from them goes into synced lyrics).
+    onQueueTabChanged: {
+        if (queueTab && queue.count > 0)
+            queue.forceActiveFocus()
+        else
+            tabs.forceActiveFocus()
+    }
 
-        anchors.fill: parent
-        focus: true
+    // From the player bar wrapping around: the tabs.
+    function enterTop() {
+        tabs.forceActiveFocus()
+    }
 
-        Keys.onReturnPressed: page.player.togglePlay()
-        Keys.onEnterPressed: page.player.togglePlay()
-        Keys.onLeftPressed: page.player.previous()
-        Keys.onRightPressed: page.player.next()
-        Keys.onDownPressed: {
-            if (queue.count > 0)
-                queue.forceActiveFocus()
-        }
+    // Back while moving puts the entry down.
+    function back() {
+        if (moving < 0)
+            return false
+        moving = -1
+        return true
+    }
+
+    // Up at the top of the list: to the tabs. On the tabs: not ours (the player bar's).
+    Keys.onUpPressed: event => {
+        if (tabs.activeFocus)
+            event.accepted = false
+        else
+            tabs.forceActiveFocus()
     }
 
     Column {
@@ -39,29 +63,21 @@ FocusScope {
 
         x: 96
         y: 64
-        width: 440
-        spacing: 12
+        width: 560
+        spacing: 16
 
-        Rectangle {
+        CoverArt {
             width: parent.width
             height: width
-            radius: 8
-            color: "#1d252c"
-
-            Image {
-                anchors.fill: parent
-                source: page.client.coverUrl(page.track.coverArt || "", 600)
-                sourceSize.width: 600
-                sourceSize.height: 600
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-                smooth: true
-            }
+            size: 600
+            client: page.client
+            coverArt: page.track.coverArt || ""
+            title: page.track.album || ""
         }
 
         Text {
             width: parent.width
-            color: "white"
+            color: Theme.text
             font.pixelSize: 40
             font.weight: Font.DemiBold
             elide: Text.ElideRight
@@ -70,7 +86,7 @@ FocusScope {
 
         Text {
             width: parent.width
-            color: "white"
+            color: Theme.text
             font.pixelSize: 30
             elide: Text.ElideRight
             text: page.track.artist || ""
@@ -78,133 +94,99 @@ FocusScope {
 
         Text {
             width: parent.width
-            color: "#90a4ae"
+            color: Theme.muted
             font.pixelSize: 26
             elide: Text.ElideRight
-            text: page.track.album || ""
-        }
-
-        // Where it is.
-        Item {
-            width: parent.width
-            height: 56
-
-            Rectangle {
-                id: bar
-
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.topMargin: 12
-                height: 8
-                radius: 4
-                color: "#37474f"
-
-                Rectangle {
-                    width: page.player.duration > 0
-                           ? parent.width * Math.min(1, page.player.position / page.player.duration) : 0
-                    height: parent.height
-                    radius: parent.radius
-                    color: "#4fc3f7"
-                }
-            }
-
-            Text {
-                anchors.left: parent.left
-                anchors.bottom: parent.bottom
-                color: "#90a4ae"
-                font.pixelSize: 24
-                text: (page.player.playing ? "▶  " : "❚❚  ") + Format.time(page.player.position)
-            }
-
-            Text {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                color: "#90a4ae"
-                font.pixelSize: 24
-                text: Format.time(page.player.duration)
-            }
+            text: [page.track.album, page.track.year].filter(part => !!part).join("  ·  ")
         }
     }
 
-    // The lyrics. Synced: the sung line in the middle, in white. Plain: they move along with
-    // the track, as far through them as it is through the track, all in one colour.
-    ListView {
-        id: lyricsView
+    // Up next and Lyrics.
+    FocusScope {
+        id: tabs
 
         anchors.left: side.right
-        anchors.leftMargin: 120
+        anchors.leftMargin: 96
         anchors.right: parent.right
         anchors.rightMargin: 96
         anchors.top: parent.top
-        anchors.topMargin: 64
-        anchors.bottom: queue.top
-        anchors.bottomMargin: 32
-        clip: true
-        interactive: false
-        model: page.lyrics.lines
-        spacing: 12
-        highlightMoveDuration: 400
-        highlightMoveVelocity: -1
-        preferredHighlightBegin: height / 2 - 40
-        preferredHighlightEnd: height / 2 + 40
-        highlightRangeMode: ListView.ApplyRange
-        currentIndex: page.lyrics.synced ? page.lyrics.currentLine
-                    : page.player.duration > 0 ? Math.floor(count * page.player.position / page.player.duration) : 0
+        anchors.topMargin: 40
+        height: 100
+        // The keys start here, unless the queue (below, declared later) takes them.
+        focus: true
 
-        delegate: Text {
-            required property var modelData
-            required property int index
+        Row {
+            spacing: 16
 
-            width: ListView.view.width
-            color: !page.lyrics.synced || index === page.lyrics.currentLine ? "white" : "#546e7a"
-            font.pixelSize: 40
-            font.weight: page.lyrics.synced && index === page.lyrics.currentLine ? Font.DemiBold : Font.Normal
-            wrapMode: Text.Wrap
-            text: modelData.text
+            TabButton {
+                id: queueTabButton
+
+                text: qsTr("Up next")
+                selected: page.queueTab
+                focus: page.queueTab
+                KeyNavigation.right: lyricsTabButton
+                KeyNavigation.down: page.below
+                onActivated: page.settings.nowPlayingTab = "queue"
+            }
+
+            TabButton {
+                id: lyricsTabButton
+
+                text: qsTr("Lyrics")
+                selected: !page.queueTab
+                focus: !page.queueTab
+                KeyNavigation.left: queueTabButton
+                KeyNavigation.down: page.below
+                onActivated: page.settings.nowPlayingTab = "lyrics"
+            }
         }
     }
 
-    Text {
-        anchors.centerIn: lyricsView
-        visible: lyricsView.count === 0 && page.track.id !== undefined
-        color: "#546e7a"
-        font.pixelSize: 36
-        text: qsTr("No lyrics")
-    }
-
-    // The queue.
+    // Up next: the queue, the current entry marked.
     ListView {
         id: queue
 
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: hints.top
-        anchors.leftMargin: 80
-        anchors.rightMargin: 80
-        height: 230
-        orientation: ListView.Horizontal
+        anchors.left: tabs.left
+        anchors.right: tabs.right
+        anchors.top: tabs.bottom
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        visible: page.queueTab
+        focus: page.queueTab
         clip: true
         model: page.player.queue
         highlightMoveDuration: 150
-        preferredHighlightBegin: 0
-        preferredHighlightEnd: width - 200
+        preferredHighlightBegin: height / 3
+        preferredHighlightEnd: height * 2 / 3
         highlightRangeMode: ListView.ApplyRange
+        // While moving, Up and Down are the entry's (below).
+        keyNavigationEnabled: page.moving < 0
 
-        // While the controls have the keys, the queue shows the current track at its start.
-        Binding on currentIndex {
-            when: !queue.activeFocus
-            value: Math.max(0, page.player.currentIndex)
-            // Restoring an older value when the queue takes the keys came after the first key
-            // there, and undid it.
-            restoreMode: Binding.RestoreNone
+        // Coming to the page: the current entry.
+        Component.onCompleted: currentIndex = Math.max(0, page.player.currentIndex)
+
+        Keys.onPressed: event => {
+            if (page.moving >= 0 && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+                event.accepted = true
+                const to = page.moving + (event.key === Qt.Key_Up ? -1 : 1)
+                if (to >= 0 && to < count) {
+                    page.player.move(page.moving, to)
+                    page.moving = to
+                    currentIndex = to
+                }
+                return
+            }
+            okHold.press(event)
+        }
+        Keys.onReleased: event => okHold.release(event)
+        onActiveFocusChanged: {
+            if (!activeFocus) {
+                okHold.cancel()
+                page.moving = -1
+            }
         }
 
-        Keys.onUpPressed: controls.forceActiveFocus()
-        Keys.onReturnPressed: page.player.jumpTo(currentIndex)
-        Keys.onEnterPressed: page.player.jumpTo(currentIndex)
-
-        delegate: Item {
+        delegate: Rectangle {
             id: entry
 
             required property var item
@@ -212,56 +194,173 @@ FocusScope {
 
             readonly property bool highlighted: ListView.isCurrentItem && ListView.view.activeFocus
             readonly property bool current: index === page.player.currentIndex
+            readonly property bool moving: index === page.moving
 
-            width: 200
-            height: ListView.view.height
+            width: ListView.view.width
+            height: 96
+            radius: Theme.radius
+            color: moving ? Theme.accent : highlighted ? Theme.focus : "transparent"
 
-            Rectangle {
+            CoverArt {
                 id: cover
 
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: 8
-                width: 168
-                height: 168
-                radius: 8
-                color: "#1d252c"
-                border.color: entry.highlighted ? "white" : "#4fc3f7"
-                border.width: entry.highlighted ? 6 : entry.current ? 3 : 0
+                anchors.left: parent.left
+                anchors.leftMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                width: 72
+                height: 72
+                size: 100
+                client: page.client
+                coverArt: entry.item.coverArt || ""
+                title: entry.item.album || ""
+            }
 
-                Image {
-                    anchors.fill: parent
-                    anchors.margins: parent.border.width
-                    source: page.client.coverUrl(entry.item.coverArt || "", 200)
-                    sourceSize.width: 200
-                    sourceSize.height: 200
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
+            Column {
+                anchors.left: cover.right
+                anchors.leftMargin: 20
+                anchors.right: length.left
+                anchors.rightMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
+
+                Text {
+                    width: parent.width
+                    color: entry.highlighted || entry.moving ? Theme.textOnFocus : entry.current ? Theme.accent : Theme.text
+                    font.pixelSize: 30
+                    font.weight: entry.current ? Font.DemiBold : Font.Normal
+                    elide: Text.ElideRight
+                    text: (entry.current ? "▶  " : "") + entry.item.title
+                }
+
+                Text {
+                    width: parent.width
+                    color: entry.highlighted || entry.moving ? Theme.mutedOnFocus : Theme.muted
+                    font.pixelSize: 24
+                    elide: Text.ElideRight
+                    text: entry.moving ? qsTr("Up and Down move it, OK puts it down") : entry.item.artist || ""
                 }
             }
 
             Text {
-                anchors.top: cover.bottom
-                anchors.topMargin: 8
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 168
-                color: entry.current ? "#4fc3f7" : "white"
-                font.pixelSize: 22
-                elide: Text.ElideRight
-                text: entry.item.title
+                id: length
+
+                anchors.right: parent.right
+                anchors.rightMargin: 24
+                anchors.verticalCenter: parent.verticalCenter
+                color: entry.highlighted || entry.moving ? Theme.mutedOnFocus : Theme.muted
+                font.pixelSize: 26
+                text: Format.time((entry.item.duration || 0) * 1000)
+            }
+        }
+    }
+
+    HoldOk {
+        id: okHold
+
+        onClicked: {
+            if (page.moving >= 0)
+                page.moving = -1
+            else
+                page.player.jumpTo(queue.currentIndex)
+        }
+        onHeld: {
+            if (page.moving >= 0)
+                return
+            const index = queue.currentIndex
+            page.actions.queueMenu(index, () => {
+                page.moving = index
+                queue.forceActiveFocus()
+            })
+        }
+    }
+
+    Text {
+        anchors.centerIn: queue
+        visible: page.queueTab && queue.count === 0
+        color: Theme.dim
+        font.pixelSize: 36
+        text: qsTr("The queue is empty")
+    }
+
+    // The lyrics. Without the keys the list follows the song; with them it is the viewer's: a
+    // line is chosen (and with synced lyrics, OK goes there).
+    ListView {
+        id: lyricsView
+
+        // The line being sung; for plain lyrics, as far through them as through the track.
+        readonly property int sung: page.lyrics.synced ? page.lyrics.currentLine
+                                  : page.player.duration > 0 ? Math.floor(count * page.player.position / page.player.duration) : 0
+
+        anchors.left: tabs.left
+        anchors.right: tabs.right
+        anchors.top: tabs.bottom
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        visible: !page.queueTab
+        clip: true
+        interactive: false
+        keyNavigationEnabled: activeFocus
+        model: page.lyrics.lines
+        spacing: 12
+        highlightMoveDuration: 400
+        highlightMoveVelocity: -1
+        preferredHighlightBegin: height / 2 - 40
+        preferredHighlightEnd: height / 2 + 40
+        highlightRangeMode: ListView.ApplyRange
+
+        Binding on currentIndex {
+            when: !lyricsView.activeFocus
+            value: lyricsView.sung
+            // Taking the keys keeps the line it was on: the sung one.
+            restoreMode: Binding.RestoreNone
+        }
+
+        // OK on a synced line: there, playing (a remote without a play key would otherwise
+        // need a trip to the bar).
+        function goToChosen() {
+            if (!page.lyrics.synced)
+                return
+            page.player.seek(page.lyrics.lines[currentIndex].start)
+            if (!page.player.playing)
+                page.player.play()
+        }
+
+        Keys.onReturnPressed: event => { if (!event.isAutoRepeat) goToChosen() }
+        Keys.onEnterPressed: event => { if (!event.isAutoRepeat) goToChosen() }
+
+        delegate: Rectangle {
+            id: lyric
+
+            required property var modelData
+            required property int index
+
+            readonly property bool chosen: ListView.isCurrentItem && lyricsView.activeFocus
+            readonly property bool sung: page.lyrics.synced && index === page.lyrics.currentLine
+
+            width: ListView.view.width
+            height: lyricText.height + 16
+            radius: Theme.radius
+            color: chosen ? Theme.focus : "transparent"
+
+            Text {
+                id: lyricText
+
+                x: 16
+                y: 8
+                width: parent.width - 32
+                color: lyric.chosen ? Theme.textOnFocus : !page.lyrics.synced || lyric.sung ? Theme.text : Theme.dim
+                font.pixelSize: 40
+                font.weight: lyric.sung ? Font.DemiBold : Font.Normal
+                wrapMode: Text.Wrap
+                text: lyric.modelData.text
             }
         }
     }
 
     Text {
-        id: hints
-
-        anchors.left: parent.left
-        anchors.leftMargin: 96
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 24
-        color: "#546e7a"
-        font.pixelSize: 24
-        text: queue.activeFocus ? qsTr("OK  play this    ▲  back")
-                                : qsTr("OK  play / pause    ◀ ▶  previous / next    ▼  queue")
+        anchors.centerIn: lyricsView
+        visible: !page.queueTab && lyricsView.count === 0
+        color: Theme.dim
+        font.pixelSize: 36
+        text: page.track.id !== undefined ? qsTr("No lyrics for this track") : ""
     }
 }

@@ -2,15 +2,17 @@
 # Try the music player without the TV: a Navidrome of its own on localhost with a few
 # generated tracks, and the built program (../build.sh) under a virtual X server in the build
 # image, driven by keys. Everything it makes is in ../build/test/; the test user's password is
-# made up on the spot and stays there.
+# made up on the spot and stays there. The tracks: two albums with covers, a mixtape tagged as
+# a compilation, synced lyrics (.lrc) for one track and plain ones (.txt) for another.
 #
 # Usage: test/try.sh up                  start the test Navidrome (made the first time)
 #        test/try.sh down                stop it
 #        test/try.sh run <name> <step>…  run the player, then the steps; results in build/test/<name>/
 #
-# Steps: key:<xdotool key names>  wait:<seconds>  shot:<name> (a screenshot, PNG)
+# Steps: key:<xdotool key names>  hold:<key> (down for a second)  wait:<seconds>
+#        shot:<name> (a screenshot, PNG)
 #        mpris (its MPRIS state, appended to mpris.txt)  call:<MPRIS Player method [args]>
-# The player's log is app.log. Back on the remote is XF86Back.
+# The player's log is app.log. Back on the remote is XF86Back. SCREEN=3840x2160 for the TV's 4K.
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 APP=$(cd -- "$HERE/.." && pwd)
@@ -47,8 +49,17 @@ tracks() {
         > "$music/Test Artist/First Album/01 Opening.lrc"
 }
 
+# Plain lyrics, without times, beside the second track; also into a test library made before.
+plain_lyrics() {
+    local file="$WORK/music/Test Artist/First Album/02 Middle.txt"
+    [ -f "$file" ] && return
+    printf '%s\n' 'A plain line, no time' 'Another plain line' 'A third one' 'A fourth one' 'A fifth one' \
+        'A sixth one' 'A seventh one' 'The last plain line' > "$file"
+}
+
 up() {
     tracks
+    plain_lyrics
     mkdir -p "$WORK/data" "$WORK/config/music"
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     docker run -d --name "$CONTAINER" -u "$(id -u):$(id -g)" -p "127.0.0.1:$PORT:4533" \
@@ -85,7 +96,7 @@ run() {
     printf 'root:x:0:0::/root:/bin/sh\ntester:x:%s:%s::/tmp:/bin/sh\n' "$(id -u)" "$(id -g)" > "$WORK/passwd"
     printf 'root:x:0:\ntester:x:%s:\n' "$(id -g)" > "$WORK/group"
     docker run --rm --network host -u "$(id -u):$(id -g)" -e HOME=/tmp -e XDG_CONFIG_HOME=/cfg \
-        -e MUSIC_AUDIO_OUTPUT=null -e QT_QPA_PLATFORM=xcb \
+        -e MUSIC_AUDIO_OUTPUT=null -e QT_QPA_PLATFORM=xcb -e QT_FORCE_STDERR_LOGGING=1 -e SCREEN="${SCREEN:-1920x1080}" \
         -v "$APP/build/music:/app:ro" -v "$WORK/config:/cfg" -v "$HERE/drive.sh:/drive.sh:ro" \
         -v "$WORK/passwd:/etc/passwd:ro" -v "$WORK/group:/etc/group:ro" -v "$out:/out" \
         "$IMAGE" dbus-run-session -- /drive.sh "$@"
@@ -96,5 +107,5 @@ case "${1:-}" in
     up) up ;;
     down) docker rm -f "$CONTAINER" >/dev/null && echo stopped ;;
     run) shift; run "$@" ;;
-    *) sed -n '2,15p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,16p' "$0" >&2; exit 2 ;;
 esac

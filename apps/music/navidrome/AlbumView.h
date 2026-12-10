@@ -13,6 +13,8 @@ class AlbumView : public QSortFilterProxyModel
 
     Q_PROPERTY(Kind kind READ kind WRITE setKind NOTIFY kindChanged)
     Q_PROPERTY(Order order READ order WRITE setOrder NOTIFY orderChanged)
+    // Only albums played at least once (for Most played).
+    Q_PROPERTY(bool playedOnly READ playedOnly WRITE setPlayedOnly NOTIFY playedOnlyChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
@@ -27,6 +29,8 @@ public:
     void setKind(Kind kind);
     Order order() const { return m_order; }
     void setOrder(Order order);
+    bool playedOnly() const { return m_playedOnly; }
+    void setPlayedOnly(bool playedOnly);
     int count() const { return rowCount(); }
 
     Q_INVOKABLE QVariantMap get(int row) const;
@@ -34,6 +38,7 @@ public:
 signals:
     void kindChanged();
     void orderChanged();
+    void playedOnlyChanged();
     void countChanged();
 
 protected:
@@ -43,6 +48,7 @@ protected:
 private:
     Kind m_kind = Kind::All;
     Order m_order = Order::ByName;
+    bool m_playedOnly = false;
     // Letters as a person reads them: case and accents aside, numbers by value.
     QCollator m_collator;
 };

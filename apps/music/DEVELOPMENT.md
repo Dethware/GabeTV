@@ -7,40 +7,52 @@ stage of the music project, which also moves playback between the TV, the phones
 workstation; that project's player core will come from here once a second device needs
 it, so the parts that aren't the TV's screens are kept apart (`navidrome/`, `player/`).
 
-## The first version
+## What it does
 
-It plays on the TV, with lyrics; tried first against a Navidrome of its own on the
-development machine (the log, "The music player works"). Its screens are a first draft.
-What it does:
+It plays on the TV, with lyrics. Its screens are on their second round (the log, "The music
+player's screens, second round"), tried against a Navidrome of its own on the development
+machine (below) before the TV.
 
 - Signs in to Navidrome as the TV's own user.
-- Browses Albums (the artists' own releases), Compilations (with the jwz mixtapes),
-  Artists (album artists) and Playlists. Albums sort by recently added, most played and
-  name.
-- An album or a playlist: its tracks, Play and Shuffle; OK on a track plays from it.
-- An artist: their albums.
-- Now playing: the cover, the track, where it is; the lyrics, synced where they are; the
-  queue.
+- Home: rows of the albums played lately, added lately and played most. Then Albums (the
+  artists' own releases), Compilations (with the jwz mixtapes), Artists (album artists) and
+  Playlists, as grids of covers; Albums and Compilations each sort by name, artist, when
+  added or plays.
+- An album or a playlist: its tracks, its artist, Play and Shuffle; an artist: their albums.
+- Now playing: the cover and the track, with Up next (the queue) and the lyrics (synced
+  where there are any) as tabs beside them. The lyrics can be gone through by hand; a line
+  of synced lyrics can be chosen to go to where it is sung.
+- The player bar on every page: what plays, previous, play/pause, next, lyrics, the queue;
+  the time so far and the length; seeking.
+- Holding OK: what can be done with an album, a track or a queue entry: play it, shuffle it,
+  play it next, add it to the queue, go to its artist or album; in the queue play it now,
+  move it, remove it.
 - Plays gaplessly with ReplayGain, and tells Navidrome what it played (play counts).
 - Saves its queue to Navidrome and loads it at start, paused: a closed player comes back
-  where it was.
+  where it was. Choices made in it (the tab, the orders, Now playing's tab) are kept in
+  `~/.config/music/music.conf`; any choice added later is kept there too.
 - An MPRIS player, so the shell's top bar shows it and the shell can pause it, and the
   visualizer changes with its songs.
 
 Not yet: the folder view, release-type shelves, each person's own view (after user
-profiles), search, favourites, editing playlists.
+profiles), shuffle and repeat in the bar, playlists on Home, favourites, editing
+playlists. Search maybe later: the library should be structured well enough to make it
+mostly unneeded.
 
 ## The parts
 
 | File | What |
 |---|---|
 | `main.cpp` | The window on X11 with its `WM_CLASS`, the config, the player, QML |
-| `Main.qml` | The pages on a stack, Back, being shown by the shell |
-| `LibraryPage.qml` | Tabs for Albums, Compilations, Artists, Playlists, Sort and Now playing, and a grid of covers under them |
-| `AlbumPage.qml` | An album's or a playlist's tracks, Play, Shuffle |
+| `Main.qml` | The pages on a stack above the player bar, the menu, the keys between them, Back, the kept choices, what the menus do |
+| `PlayerBar.qml` | What plays and the controls, seeking |
+| `LibraryPage.qml`, `Shelf.qml` | The tabs: Home's rows, the grids of covers; Sort |
+| `AlbumPage.qml` | An album's or a playlist's tracks, its artist, Play, Shuffle |
 | `ArtistPage.qml` | An artist's albums |
-| `NowPlayingPage.qml` | What plays, its lyrics, the queue |
-| `CoverTile.qml`, `TabButton.qml`, `PlainButton.qml`, `Format.js` | A cover in a grid, a tab, a button; times and counts as text |
+| `NowPlayingPage.qml` | What plays; Up next (moving entries) and the lyrics |
+| `ActionMenu.qml`, `HoldOk.qml` | The menu for one thing; OK held apart from OK let go |
+| `Theme.qml` | Colours and sizes, the shell's own |
+| `CoverArt.qml`, `CoverTile.qml`, `TabButton.qml`, `PlainButton.qml`, `RoundButton.qml`, `PlayerIcon.qml`, `Format.js` | A cover (or a titled tile where there is none), a cover with its title, buttons, drawn icons; times and counts as text |
 | `navidrome/NavidromeConfig.*` | Where Navidrome is and as whom: `~/.config/music/navidrome.conf` |
 | `navidrome/NavidromeClient.*` | Signed requests to the Subsonic API, and cover and stream URLs |
 | `navidrome/Library.*` | The library's albums, artists and playlists, kept and refreshed; a page's album, playlist or artist (`Listing`), filling itself in |
@@ -64,6 +76,7 @@ On the Steam Machine:
     lib/                libmpv and what it needs that SteamOS lacks (as Jellyfin's)
 ~/.config/music/
     navidrome.conf      the server and the TV's user: its password, so it stays there
+    music.conf          the choices made in the player
 ~/.config/systemd/user/
     music.service
 ```
@@ -140,24 +153,63 @@ compilation, a synced `.lrc`. Its user and made-up password are written to
 `build/test/config/music/navidrome.conf`. `test/try.sh run <name> <steps…>` runs the built
 program in the build image with Xvfb and xdotool, on a session bus of its own, with mpv's
 sound going nowhere, and takes the steps: keys, waits, screenshots, MPRIS reads and calls.
-Screenshots and the log land in `build/test/<name>/`. `test/try.sh down` stops Navidrome.
+Screenshots and the log land in `build/test/<name>/`. `SCREEN=3840x2160` runs it at the TV's
+size (scaled 2.0). `test/try.sh down` stops Navidrome.
 
 ## The pages
 
-Each page is on a stack (`Main.qml`); Back goes one page back, and from the library to the
-shell. Every page is moved through with the arrows and OK:
+The pages are on a stack (`Main.qml`) above the player bar, which is on every page and holds
+all the controls: Now playing has none of its own. Only what can be acted on takes the keys
+(Spotify's rule for its TV app); lyrics, titles and covers on their own don't.
+
+**Size.** Sizes in QML are for a screen 1080 pixels high; `main.cpp` sets Qt's scale
+factor from the X screen's height before the application exists (`scaleToScreen`, from
+`../../shared`): 2.0 on the TV's 4K. The shell writes its sizes for 1440 (1.5 on the TV), so
+the player's text and tiles are a third larger than the shell's, which suits a screen looked
+at from the sofa for longer. Covers are asked for at the screen's pixels (`CoverArt`: size
+times `Screen.devicePixelRatio`); Qt doesn't scale network images itself. Like the shell's,
+the factor can't change while the player runs; it follows a new resolution when started
+again.
+
+**Between the page and the bar.** Up or Down that the page has no use for goes into the bar:
+Down past a page's last row, Up at its top. In the library, Back from inside a tab first
+goes up to the tabs, so from anywhere the bar is at most Back and Up away. The bar has two
+rows: where it is (a line along its top) and the buttons. Up from the buttons goes to the
+line, Up from the line back to the page, where it was. Down from the buttons wraps around to
+the page's top (its `enterTop()`: the library's and Now playing's tabs, an album's artist or
+Play). So the page and the bar make one loop. Back in the bar goes back to the page too.
+Coming into the library's tabs, from anywhere, lands on the current tab, as in the shell's
+top bar. (Qt's `KeyNavigation` sets the reverse link on its target by itself: every tab's
+Down to the grid made the grid's Up go to whichever tab set it last, so the grid and Home
+name their Up themselves.)
+
+**Seeking:** on the bar's line, Left and Right go back and forward ten seconds a press;
+held, thirty after six repeats and sixty after twenty. Never past the track's last second.
+The line keeps its place and size whether it has the keys or not, with the times at both
+ends; with the keys it shows a knob and the times turn white. On Now playing's Lyrics tab,
+Down from the tabs goes into the lyrics, to go through them by hand: Up and Down choose a
+line; with synced lyrics, OK goes to where it is sung and plays from there if it was paused
+(the remote has no play key). Without the keys the lyrics follow the song; taking them
+starts at the sung line. A synced line counts as sung 0.2 s before its time: a seek to a
+line's start can land a few milliseconds short, which flashed the line before it.
+
+**Holding OK** for 0.6 s opens the menu for what is highlighted (`HoldOk`, the shell's
+tiles' gesture); OK let go before that does the usual thing. The menu blocks what is behind
+it; only a fresh press of OK chooses in it, so the OK still held from opening it doesn't.
+Back closes it. For an album or a playlist before its page is open, its tracks are fetched
+first (`Main.qml`, `withTracks`).
 
 - **The library:** the tabs as the shell's top bar has its places: Left and Right move along
-  them, OK switches, Down goes into the grid and Up from its first row back. Sort steps
-  through the orders of Albums and Compilations: by name, by artist (then year), recently
-  added, most played. All albums come in one list and are sorted and split here. Now
-  playing, at the right while there is a queue, shows the track.
-- **An album or a playlist:** Play and Shuffle under the cover; Right goes to the tracks.
-  Choosing any of them plays and opens Now playing.
-- **Now playing:** OK plays and pauses, Left and Right go to the track before and after
-  (Left within the first three seconds; otherwise back to the start of the track), Down
-  goes into the queue along the bottom. Synced lyrics keep the sung line in the middle;
-  plain ones move along as far through them as the track is through itself.
+  them, OK switches, Down goes in. Home's rows go up and down, each one left and right,
+  keeping its place; a row with nothing in it isn't shown. Sort steps through the orders of
+  Albums or Compilations, each tab its own.
+- **An album or a playlist:** the artist (to their page), Play and Shuffle under the cover,
+  the tracks at the right; Left and Right go between them. Playing keeps the page: what
+  plays is in the bar.
+- **Now playing:** opened from the bar (what plays; the lyrics button for Lyrics, the queue
+  button for Up next). Its tabs, Up next and Lyrics, like the library's. Up next: OK plays an entry. Moving one (from
+  its menu): Up and Down carry it, OK or Back put it down. Synced lyrics keep the sung line
+  in the middle; plain ones move along as far through them as the track is through itself.
 
 ## Being shown by the shell
 
