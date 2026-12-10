@@ -30,6 +30,9 @@ session. Another machine: `TARGET=user@host ./install.sh`.
 - If one gets through anyway, Steam's interface comes back about 15 seconds later instead of
   minutes: the watchdog ends the stuck process, and Steam starts a new one at once. That
   also gets a line in the journal.
+- At boot it may start before Steam's display is there. It then waits for the display and
+  says so in the journal ("waiting for X display :0"), followed by "watching for focus
+  fights" once it is up. Until then only the second layer (ending a hang) works.
 - A false alarm would look like Steam's interface reloading for a few seconds while you were
   using it. If that happens without a hang, the log line says when; raise `--hang-seconds`
   in the service file's `ExecStart`.

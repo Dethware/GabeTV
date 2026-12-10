@@ -112,16 +112,37 @@ class FocusFightBreaker:
         xtst.XRecordFreeData.argtypes = [ctypes.POINTER(InterceptData)]
         self.callback = RECORD_CALLBACK(self.on_record)  # kept: ctypes must not free it
 
+    # How often to try Steam's X display again while it isn't there.
+    RETRY_SECONDS = 5
+
     def run(self):
-        """Records until the X server goes away. Runs on a thread of its own: it blocks."""
+        """Records for as long as Steam's X display is there, and waits for it while it isn't.
+        At boot this service starts before gamescope's X server; giving up then left the
+        breaker off until the next restart (log, "The watchdog's breaker was off").
+        Runs on a thread of its own: it blocks."""
+        waiting = False
+        while True:
+            result = self.record()
+            if result == "refused":
+                return
+            if result == "no display" and not waiting:
+                print(f"focus fights: waiting for X display {self.display.decode()}; meanwhile only ending hangs",
+                      file=sys.stderr, flush=True)
+            waiting = result == "no display"
+            time.sleep(self.RETRY_SECONDS)
+
+    def record(self):
+        """One recording, until the X server goes away: "ended", "no display" or "refused"."""
         control = self.x11.XOpenDisplay(self.display)
         data = self.x11.XOpenDisplay(self.display)
         # Unmapping and mapping happen on the recording thread; this is its connection.
         self.action = self.x11.XOpenDisplay(self.display)
         if not control or not data or not self.action:
-            print(f"focus fights: can't open X display {self.display.decode()}; only ending hangs",
-                  file=sys.stderr, flush=True)
-            return
+            for display in (control, data, self.action):
+                if display:
+                    self.x11.XCloseDisplay(display)
+            self.action = None
+            return "no display"
         ranges = self.xtst.XRecordAllocRange()
         ranges.contents.core_requests.first = ranges.contents.core_requests.last = self.SET_INPUT_FOCUS
         clients = ctypes.c_ulong(self.ALL_CLIENTS)
@@ -129,11 +150,13 @@ class FocusFightBreaker:
         self.x11.XSync(control, 0)
         if not context:
             print("focus fights: X's RECORD extension refused; only ending hangs", file=sys.stderr, flush=True)
-            return
+            return "refused"
         print(f"watching for focus fights: more than {self.changes} focus changes from one program "
               f"in {self.window:g} s", flush=True)
         self.xtst.XRecordEnableContext(data, context, self.callback, None)
-        print("focus fights: X recording ended; only ending hangs", file=sys.stderr, flush=True)
+        print("focus fights: X recording ended", file=sys.stderr, flush=True)
+        self.action = None
+        return "ended"
 
     def on_record(self, _closure, intercepted):
         try:

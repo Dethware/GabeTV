@@ -5651,6 +5651,39 @@ by itself, so every tab's `KeyNavigation.down: grid` made the grid's Up point at
 set it last; the grid and Home now name their Up (the current tab). Coming into the tabs
 lands on the current tab everywhere, as in the shell.
 
+## A black screen after a wake: the TV; the watchdog's breaker was off (2026-12-10)
+
+The user woke the TV with the remote at 19:02; the screen stayed black for 23 minutes. From
+the journals and Steam's logs:
+
+- 19:02:07 resume (the remote); 19:02:08 Home; 19:02:22 the TV on (12.75 s, one wake).
+  The HDMI link came back at 19:02:17 at 3840x2160@120 (60 Hz before), HDR on and off again.
+- The user pressed the Steam button while the screen was still dark: it turned the Steam
+  Controller on (a virtual gamepad at 19:02:22), then `onGlobalMenuButtonDown` in Steam's
+  interface log at 19:02:23, :32 and :34 opened and closed Steam's main menu (`MainMenu …
+  WasHidden 0/1/0` in `webhelper.txt`). The shell took that as "Steam opened its menu" and
+  gave the base layer back (`413091, 769`); Home took it back each time.
+- Black throughout, with the shell or Steam on top. Everything on gabecube reported normal:
+  the TV answered `pwr-state: on` over CEC, `HDMI-A-1` connected with DPMS on, the shell
+  had the base layer and focus. None of these helped: CEC Image View On and Active Source
+  (3.0.0.0), Active Source 1.0.0.0 and back, `drm_sleep_external_screen` 1 then 0,
+  `composite_force` with `debug_force_repaint`, restarting Gaming Mode (19:20:38; gamescope
+  set 3840x2160@120 again without errors).
+- The user: the OLED was on, just showing black (its pointer from the LG remote moved over
+  it). Home on the LG remote took it off gabecube's input and back (cecd: the device
+  "became inactive" 19:25:02, "active" 19:25:13), and the picture was there. **A TV
+  glitch**: on and on HDMI 3, the TV showed nothing of the signal until it switched inputs
+  itself; switching by CEC didn't do it.
+
+- Found on the way: `steam-ui-watchdog` had logged at its start with the boot of 2026-12-04
+  17:16:27 "focus fights: can't open X display :0; only ending hangs", and never tried
+  again. Started by hand earlier (2026-12-03, 2026-12-04 16:45) it opened `:0` at once, so
+  at boot the service starts before gamescope's X server. For six days only the second
+  layer (ending a hang after 15 s) was working.
+- Fix: the breaker tries the display again every 5 s, saying once that it waits, and starts
+  over when the X recording ends. Tried on gabecube without touching the running service:
+  display `:9` (none) waited; `:0` recorded at once.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
