@@ -122,9 +122,9 @@ arrive whichever window has focus (Steam's screens included). Steam's games run 
 gamescope's other Xwayland display (`:1`), where the keys go while a game has the focus, so
 they are grabbed there too, over a connection of their own. Several remote keys send evdev
 codes above 247, which X11 can't carry; `../system/etc/udev/hwdb.d/90-chromecast-remote.hwdb`
-remaps them (OK → `enter`, YouTube → `prog1` = `XF86Launch1`, Netflix → `prog2` =
-`XF86Launch2`, Power → `sleep` =
-`XF86Sleep`), and `../system/etc/atomic-update.conf.d/tv-remote.conf` keeps that file across
+remaps them for both Google remotes (`18D1:9450` and `18D1:9451`: OK → `enter`, YouTube →
+`prog1` = `XF86Launch1`, Netflix → `prog2` = `XF86Launch2`, Input → `prog3`, Power →
+`sleep` = `XF86Sleep`), and `../system/etc/atomic-update.conf.d/tv-remote.conf` keeps that file across
 SteamOS updates.
 
 The grabs use `owner_events = false`: with `true`, X delivered the release to the shell's

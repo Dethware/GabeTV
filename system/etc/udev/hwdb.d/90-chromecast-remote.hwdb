@@ -1,10 +1,23 @@
-# Chromecast with Google TV (2020) voice remote, over Bluetooth LE.
-# Several of its keys send evdev codes above 247, which X11 can't carry,
+# Google's voice remotes, over Bluetooth LE.
+# Several of their keys send evdev codes above 247, which X11 can't carry,
 # so gamescope can't deliver them to X11 clients. Remap them into range.
-# Keys: see docs/gabecube-findings.md, "Google TV remote over Bluetooth".
+# Keys: see docs/gabecube-findings.md, "Google TV remote over Bluetooth"
+# and "A second remote: Google TV Remote (18D1:9451)".
+
+# Chromecast with Google TV (2020) voice remote.
 evdev:input:b0005v18D1p9450*
  KEYBOARD_KEY_c0041=enter
  KEYBOARD_KEY_c0077=prog1
  KEYBOARD_KEY_c0078=prog2
  KEYBOARD_KEY_c0089=prog3
  KEYBOARD_KEY_c019e=sleep
+
+# "Google TV Remote": same keys, but Input and Power send other usages, and Power
+# is a real power key (KEY_POWER) that the shell doesn't take; as sleep, it is
+# the old remote's Power.
+evdev:input:b0005v18D1p9451*
+ KEYBOARD_KEY_c0041=enter
+ KEYBOARD_KEY_c0077=prog1
+ KEYBOARD_KEY_c0078=prog2
+ KEYBOARD_KEY_c0186=prog3
+ KEYBOARD_KEY_c0030=sleep

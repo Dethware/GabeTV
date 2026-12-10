@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Load the TV's infrared codes into the Google TV (Chromecast) remote, or clear them.
+"""Load the TV's infrared codes into a Google TV remote, or clear them.
 
 Run on gabecube as deck, with the remote connected:
 
@@ -14,7 +14,8 @@ The programming service and the code format are described in the log
 import subprocess
 import sys
 
-REMOTE_NAME = "Chromecast Remote"
+# The Chromecast with Google TV remote and the later "Google TV Remote" program the same way.
+REMOTE_NAMES = ("Chromecast Remote", "Google TV Remote")
 SERVICE_PREFIX = "d343bfc"
 PROGRAM_CONTROL, KEY_ID, CODE = "1", "2", "3"
 
@@ -88,10 +89,10 @@ def characteristics():
         uuid = uuid.split('"')[1]
         if uuid.startswith(SERVICE_PREFIX):
             device = busctl("get-property", "org.bluez", path.rsplit("/", 2)[0], "org.bluez.Device1", "Name")
-            if REMOTE_NAME in device:
+            if any(name in device for name in REMOTE_NAMES):
                 found[uuid[len(SERVICE_PREFIX)]] = path
     if not all(k in found for k in (PROGRAM_CONTROL, KEY_ID, CODE)):
-        sys.exit(f"{REMOTE_NAME}'s IR programming service not found: is it connected?")
+        sys.exit("no connected remote with the IR programming service found")
     return found
 
 

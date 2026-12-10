@@ -5684,6 +5684,79 @@ the journals and Steam's logs:
   over when the X recording ends. Tried on gabecube without touching the running service:
   display `:9` (none) waited; `:0` recorded at once.
 
+## A second remote: Google TV Remote (18D1:9451) (2026-12-10)
+
+A replacement bought to see whether another remote wakes the machine by itself as the
+Chromecast one does ("The remote reconnected as the machine went to sleep", 2026-12-07).
+Paired next to the old one; both stay paired and connected.
+
+- Shows up as "Google TV Remote" (`bluetooth:v18D1p9451d0105`), one evdev device "Google TV
+  Remote Keyboard". Same Android TV Voice service (`ab5e0001-…`) as the old remote, plus
+  `fff0` and no Scan Parameters service. logind watches it for system buttons.
+- Only the ring, Back, Home, Mute and volume worked: the key map matched `p9450` only.
+- Raw codes (`evtest`, as a `systemd-run --user` unit; one started with `nohup` over SSH
+  died with the connection):
+
+  | Button | HID usage | evdev key (code) | Old remote |
+  |---|---|---|---|
+  | OK | `c0041` | `KEY_SELECT` (353) | same |
+  | Back / Home | `c0224` / `c0223` | `KEY_BACK` / `KEY_HOMEPAGE` | same keys |
+  | Assistant | `c0221` | `KEY_SEARCH` (217) | voice service only |
+  | YouTube / Netflix | `c0077` / `c0078` | 588 / 589 | same |
+  | Input | `c0186` | `KEY_SPREADSHEET` (423) | `c0089`, `KEY_TV` |
+  | Mute | `c00e2` | `KEY_MUTE` | same |
+  | Volume up / down | `70080` / `70081` (keyboard page) | `KEY_VOLUMEUP` / `DOWN` | IR to the TV |
+  | Power | `c0030` | `KEY_POWER` (116) | `c019e`, `KEY_SCREENLOCK` |
+  | Ring | `c0042`–`c0045` | arrows | same |
+
+- `HandlePowerKey=ignore` in logind, so its Power did nothing harmful.
+- Key map: a second block for `p9451` in `90-chromecast-remote.hwdb` (OK → `enter`, YouTube
+  → `prog1`, Netflix → `prog2`, Input → `prog3`, Power → `sleep`, so it is the old
+  remote's Power).
+- Unpairing the old remote: the shell switched to the new one by itself ("the remote was
+  removed", then "the remote is \"Google TV Remote\"", its voice service two seconds later).
+- The map was in the kernel at once (`evtest` listed `KEY_ENTER`, `KEY_PROG1`… as supported),
+  but OK, YouTube, Netflix and Power still did nothing: gamescope had the device open from
+  before, and its input library drops codes the device didn't offer when it was opened.
+  Disconnecting the remote (`bluetoothctl disconnect`) made it come back as a new device,
+  and then they worked.
+- Volume and Mute came to the machine over Bluetooth (Mute "blinks the focus in the shell",
+  volume "does something, but not well"). The old remote sends them to the TV as infrared.
+  The new remote has the same programming service (`d343bfc…`): `remote-ir.py lg` (now
+  finding either remote by name) loaded the three codes, same lengths as on the old one.
+- **Does moving it wake the machine?** (the reason for the new remote)
+  - `bluetoothctl block` plus `scan on` (with `duplicate-data on`), 20:17–20:22: the remote
+    never showed up, not even for a Home press. bluez hides a blocked device's
+    advertisements; the old remote's were seen with `btmon` (root).
+  - Unblocked and disconnected from gabecube (`bluetoothctl disconnect`, 20:22:27), left
+    still, then moved for half a minute at 20:25 without a press: it stayed disconnected.
+    It reconnected at 20:26:57, likely on the user's next press. The old remote reconnected
+    on movement alone. *Inferred:* this one doesn't, but it was disconnected by gabecube,
+    not let go by itself after 30 minutes; the wake log over the next days decides.
+  - After that reconnect no key arrived, also not at `evtest`, although the HID device was
+    back. A second disconnect and a press to reconnect (20:29:55) brought the keys back.
+    *Inferred:* a side effect of the block and unblock. `bluetoothctl connect` from
+    gabecube fails: the remote only connects when pressed.
+- **Connected at sleep, it wakes the machine** (the old remote can't; issue #4). Sleep from
+  Steam's power menu at 20:45:00, wake-log: "Bluetooth connected: Google TV Remote". One
+  press of Home about 30 s later woke it at 20:45:38: IRQ 9, the Bluetooth adapter's USB
+  wake counter (`1-5`) moved, bluez "Controller resume with wake event 0x0". The shell
+  took it as "the remote held on at sleep, so something else woke us" and woke fully (TV
+  on 7.7 s later). The connection had dropped during sleep ("remote let go" at resume);
+  the remote reconnected 10.5 s after the resume, and keys worked from then on (Home
+  20:45:51). The user: "it took a bit for it to start responding afterwards".
+  So with this remote, sleeping with it connected is fine; waiting for it to let go is
+  needed only for the old one.
+- **Flat batteries** (the ones it came with): connected from 20:45, voice used a few times
+  around 22:11, then "remote gone" at 22:14:46 and silence. Nothing in the system journal,
+  no advertisements in a 20 s scan. Fresh batteries brought it back. The remote has the
+  standard Battery Service: bluez shows "Battery Percentage" and UPower lists it
+  (`bluetooth_generic_dev_C4_19_D1_00_8C_8F`), 100 % with the new batteries. Readable only
+  while connected; how it reports as the batteries run down is not known yet.
+- Open: `RemoteLink` follows the first paired device with the voice service, so with two
+  remotes paired the sleep logic waits for only one of them, and the Assistant listens to
+  only one.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

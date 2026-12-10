@@ -203,6 +203,10 @@ also have the label `upstream` and link to where they are reported.
     wakes, and someone has to wake it from outside. It is on Wi-Fi: whether wake-on-WLAN
     works from s2idle is not known.
   - The sign-in for the broker stays on the machine, like the Immich key.
+- The remote's battery in the shell: its level beside the controllers' and a warning when
+  it runs low, before it goes silent. The remote reports it over Bluetooth's Battery
+  Service, and UPower already lists it ([log](docs/gabecube-findings.md), "A second
+  remote: Google TV Remote").
 - The Ring-Con as a way to steer outside games: squeeze to confirm, pull to cancel, turn and
   point to move.
 - Owning all input, so a game can keep running behind the shell (online games, a call app
