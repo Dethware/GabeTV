@@ -402,8 +402,10 @@ Window {
         // black screen as usual, but
         // the sound's signal stays and the machine doesn't sleep.
         audioPlaying: root.apps.some(app => app.playing && app.background)
-        // The machine sleeps only once the remote has let go: then the remote can wake it.
+        // With the Chromecast remote the machine sleeps only once it has let go: then it can
+        // wake the machine.
         remoteConnected: remoteLink.connected
+        remoteMustLetGo: remoteLink.mustLetGo
         onAboutToSleep: {
             for (const app of root.apps)
                 app.pause()
@@ -547,7 +549,7 @@ Window {
         id: powerActions
     }
 
-    // Whether the remote holds its Bluetooth connection, for the idle chain.
+    // Which remote is paired and whether it holds its Bluetooth connection, for the idle chain.
     RemoteLink {
         id: remoteLink
     }

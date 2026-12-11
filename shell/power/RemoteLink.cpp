@@ -28,6 +28,12 @@ bool isRemote(const QVariantMap &device)
         && device.value(QStringLiteral("UUIDs")).toStringList().contains(VoiceServiceUuid);
 }
 
+// The Chromecast with Google TV remote, by its Device1.Modalias ("bluetooth:v18D1p9450d…").
+bool isChromecastRemote(const QVariantMap &device)
+{
+    return device.value(QStringLiteral("Modalias")).toString().startsWith(QStringLiteral("bluetooth:v18D1p9450"));
+}
+
 } // namespace
 
 RemoteLink::RemoteLink(QObject *parent)
@@ -63,10 +69,12 @@ void RemoteLink::find()
                 QDBusConnection::systemBus().disconnect(Bluez, m_devicePath, Properties, QStringLiteral("PropertiesChanged"),
                                                         this, SLOT(propertiesChanged(QDBusMessage)));
             m_devicePath = path;
+            m_mustLetGo = isChromecastRemote(device);
             // An empty path in connect() doesn't match all objects: watch the device itself.
             QDBusConnection::systemBus().connect(Bluez, path, Properties, QStringLiteral("PropertiesChanged"), this,
                                                  SLOT(propertiesChanged(QDBusMessage)));
-            qCInfo(lcRemoteLink) << "the remote is" << device.value(QStringLiteral("Name")).toString() << "at" << path;
+            qCInfo(lcRemoteLink) << "the remote is" << device.value(QStringLiteral("Name")).toString() << "at" << path
+                                 << (m_mustLetGo ? "(must let go before sleep)" : "");
             emit pairedChanged();
         }
         setConnected(device.value(QStringLiteral("Connected")).toBool());
@@ -109,6 +117,7 @@ void RemoteLink::interfacesRemoved(const QDBusMessage &message)
     QDBusConnection::systemBus().disconnect(Bluez, m_devicePath, Properties, QStringLiteral("PropertiesChanged"), this,
                                             SLOT(propertiesChanged(QDBusMessage)));
     m_devicePath.clear();
+    m_mustLetGo = false;
     setConnected(false);
     emit pairedChanged();
 }

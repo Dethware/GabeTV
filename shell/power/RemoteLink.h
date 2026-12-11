@@ -8,11 +8,13 @@
 // (no root). The remote is the paired device that offers the Android TV Voice service
 // (ab5e0001-…, in its Device1.UUIDs).
 //
-// What the idle chain needs it for (../docs/gabecube-findings.md, "Two ways of going to
-// sleep"): the remote can wake the machine only if it let go of its connection by itself
-// before the machine went to sleep, about 30 minutes after it was last used. Connected at
-// sleep, it can't. And after a wake it connects within a fraction of a second if it was the
-// one that woke the machine.
+// What the idle chain needs it for: whether the remote is one that must let go (`mustLetGo`),
+// and if so, whether it is connected. The Chromecast remote (18D1:9450) can wake the machine
+// only if it let go of its connection by itself before the machine went to sleep, about 30
+// minutes after it was last used, and it wakes the machine when merely moved; after a wake
+// it connects within a fraction of a second if it was the one that woke the machine
+// (../docs/gabecube-findings.md, "Two ways of going to sleep"). The Google TV Remote
+// (18D1:9451) wakes the machine while connected, and only with a press ("A second remote").
 //
 // Changes arrive as bluez's PropertiesChanged on the device, so a connection is seen as it
 // happens; a device paired later (InterfacesAdded) is picked up too.
@@ -24,12 +26,15 @@ class RemoteLink : public QObject
     // A remote is paired.
     Q_PROPERTY(bool paired READ paired NOTIFY pairedChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
+    // The paired remote can wake the machine only after letting go of its connection.
+    Q_PROPERTY(bool mustLetGo READ mustLetGo NOTIFY pairedChanged)
 
 public:
     explicit RemoteLink(QObject *parent = nullptr);
 
     bool paired() const { return !m_devicePath.isEmpty(); }
     bool connected() const { return m_connected; }
+    bool mustLetGo() const { return m_mustLetGo; }
 
 signals:
     void pairedChanged();
@@ -47,4 +52,5 @@ private:
 
     QString m_devicePath;
     bool m_connected = false;
+    bool m_mustLetGo = false;
 };

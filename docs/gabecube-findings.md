@@ -5757,6 +5757,36 @@ Paired next to the old one; both stay paired and connected.
   remotes paired the sleep logic waits for only one of them, and the Assistant listens to
   only one.
 
+## The Google TV Remote's first night and day (2026-12-11)
+
+The old remote is gone (to the Chromecast); only the Google TV Remote is paired.
+
+- **No wake from movement.** Two sleeps, both asked for over D-Bus (`dbus-send` in the user
+  session), both with the remote connected ("going to sleep; Bluetooth connected"):
+  - 00:41:19, woken 10 s later (IRQ 9, Bluetooth's `1-5` counter).
+  - 00:41:40, asleep until 08:47:00: 8 h 5 min, woken the same way. The remote was back at
+    08:47:14 and Home arrived at 08:47:15.
+  - *Inferred:* both were presses, not movement. Not confirmed with the user yet.
+- **The shell's own sleep never happens with this remote.** The shell waits for the remote
+  to let go of its connection before sleeping (for the old remote, "The remote reconnected
+  as the machine went to sleep", 2026-12-07). The new remote never lets go: it stayed
+  connected for hours, so the machine sat awake with the screen off:
+  - 10:06 ("sleep is due; waiting for the remote to let go") until 11:03;
+  - 12:03 until 16:28;
+  - 17:03 until 18:06.
+
+  Asking for sleep with Power at 00:37–00:38 turned the screen off six times, and each next
+  press called it off again ("sleep called off"); the machine slept only from the D-Bus
+  request at 00:41.
+- The night before, the remote went from 20:45 to 22:14 connected without a drop (then flat
+  batteries).
+- The user: the wakes were most likely presses; the remote doesn't seem to have a motion
+  sensor.
+- **Decision:** the workarounds for letting go (the wait before sleep, the 2 s grace, the
+  ready state) now apply only to the Chromecast remote, told apart by bluez's `Modalias`
+  (`bluetooth:v18D1p9450…` against `…p9451…`). With the Google TV Remote the machine sleeps
+  as soon as sleep is due, and every wake turns the screen on.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

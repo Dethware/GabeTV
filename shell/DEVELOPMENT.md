@@ -176,28 +176,36 @@ and a black screen come but keeps the signal and the machine awake. The time sin
 input is kept separate from the other two, so a sleep timer that ignores what is playing can
 be added on top of it.
 
-Sleep waits for the remote (`power/RemoteLink.*`, bound to `remoteConnected` in
-`Main.qml`): the remote can wake the machine only if it let go of its Bluetooth connection
-by itself before the machine went to sleep, which it does about 30 minutes after it was
-last used (see the log, "Two ways of going to sleep"). So `sleepIfDue()` puts the machine
-to sleep only with the screen off, nothing playing or watched, and the remote not
-connected; until then it waits. Sleep is due when the idle time is up or when it was asked
-for: the remote's Power and the menu's Sleep call `sleep()`, which turns the screen
-off at once. Any input before the sleep calls it off. `RemoteLink` knows the remote as the
-paired device offering the Android TV Voice service and follows its `Connected` through
-bluez's signals, so a connection is seen as it happens. A drop counts as letting go only
-once the remote has stayed away for 2 s: the connection can drop and come back within a
-tenth of a second, and a sleep started in between leaves the remote connected and unable
-to wake the machine (log, "The remote reconnected as the machine went to sleep").
+Sleep is due when the idle time is up or when it was asked for: the remote's Power and the
+menu's Sleep call `sleep()`, which turns the screen off at once. `sleepIfDue()` then puts
+the machine to sleep with the screen off and nothing playing or watched; any input before
+that calls it off. `RemoteLink` (`power/RemoteLink.*`, bound in `Main.qml`) knows the remote
+as the paired device offering the Android TV Voice service, follows its `Connected` through
+bluez's signals, and tells by its `Modalias` whether it is the Chromecast remote
+(`18D1:9450`), which sets `remoteMustLetGo`. The Google TV Remote (`18D1:9451`) wakes the
+machine while connected and only with a press (log, "The Google TV Remote's first night and
+day"), so with it nothing more is needed.
 
-The ready state: logind's `PrepareForSleep` notes whether the remote was connected as the
-machine went to sleep. If it wasn't, it may be what woke the machine: at resume the screen
-stays off for 2 s, and if the remote connects in that time (it took 64 to 148 ms), the
-wake is the remote's. A pickup and a press look the same until then; a press arrives as
-its key about 0.2 s after the connection. The screen then stays off as after `sleep()`:
-any key or button wakes it, otherwise the machine sleeps again once the remote lets go
-(30 minutes after the pickup). If the remote doesn't connect within 2 s, or it was
-connected at sleep, something else woke the machine, and the screen comes on as usual.
+The Chromecast remote can wake the machine only if it let go of its Bluetooth connection by
+itself before the machine went to sleep, which it does about 30 minutes after it was last
+used, and it wakes the machine when merely moved (log, "Two ways of going to sleep"). With
+it, and only with it, two more rules apply:
+
+- Sleep waits for the remote to let go: until then the machine stays awake with the screen
+  off. A drop counts as letting go only once the remote has stayed away for 2 s: the
+  connection can drop and come back within a tenth of a second, and a sleep started in
+  between leaves the remote connected and unable to wake the machine (log, "The remote
+  reconnected as the machine went to sleep").
+- The ready state: logind's `PrepareForSleep` notes whether the remote was connected as
+  the machine went to sleep. If it wasn't, it may be what woke the machine: at resume the
+  screen stays off for 2 s, and if the remote connects in that time (it took 64 to 148 ms),
+  the wake is the remote's. A pickup and a press look the same until then; a press arrives
+  as its key about 0.2 s after the connection. The screen then stays off as after
+  `sleep()`: any key or button wakes it, otherwise the machine sleeps again once the remote
+  lets go (30 minutes after the pickup). If the remote doesn't connect within 2 s, or it
+  was connected at sleep, something else woke the machine, and the screen comes on as
+  usual.
+
 Two things arrive at every resume that aren't anyone's input: `XF86WakeUp`, which isn't
 taken as a key press, and one move of gamescope's input counter, which comes before logind
 says the machine is back. Input counts for nothing from the shell's own suspend until then,
@@ -522,8 +530,7 @@ album picker): its value is shown without the ‹ › that mean "Left and Right 
 
 ### The menu and power (`MenuDialog.qml`, `power/PowerActions.*`)
 
-Power short press asks for sleep (`IdleController::sleep()`: screen off now, asleep once the
-remote lets go) or, with the screen off, turns it on; held 0.8 s it opens the menu (Settings,
+Power short press asks for sleep (`IdleController::sleep()`: screen off now, then asleep) or, with the screen off, turns it on; held 0.8 s it opens the menu (Settings,
 Turn off screen, Sleep, Restart, Power off, Turn off controllers, Cancel), the shell's
 counterpart of Steam's menu over a game. It opens over whatever has the screen:
 `Main.whatIsInFront()` notes the app, game, Steam or the shell, the shell comes in front (a
@@ -553,8 +560,8 @@ most): one sent a second after a resume went unheeded. After a resume with
 the screen meant to be on (a sleep Steam started, which cecd turned the TV off for), it
 wakes the TV again. This needs Steam's HDMI CEC settings set so the TV can't act on the
 machine: "Sleep when turning off the TV" off (the TV's answer to our standby would put the
-machine to sleep) and "Turn on TV when resuming from sleep" off (the ready state keeps the
-screen off after a wake by the remote). Log, "The TV off with the screen". "Turn off controllers" sends the Steam Controller "turn off"
+machine to sleep) and "Turn on TV when resuming from sleep" off (with the Chromecast remote, the ready state
+keeps the screen off after a wake by the remote). Log, "The TV off with the screen". "Turn off controllers" sends the Steam Controller "turn off"
 feature report (`01 9F 04 "off!"`, 64 bytes) to each HID interface of a Steam Controller
 puck (`28de:1304`/`1305`) through hidraw, which `deck` may open alongside Steam, and
 disconnects Bluetooth gamepads through bluez (not the remote).
@@ -658,17 +665,18 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   in mind and shaped as things are added; the installed-app manifests are one such step.
 - An overlay layer: one place for what is shown on top of whatever has the screen (the
   volume display, probably the Assistant's ring).
-- The remote and sleep, open after the redesign: the machine's power button and Steam's
-  power menu ([#4](https://github.com/Dethware/GabeTV/issues/4)). And a bumped table,
-  maybe even a vibrating floor, is enough for the remote to wake the
-  machine (most likely three times in one evening of someone packing nearby), and each
-  such wake keeps the machine up for the remote's next 30 minutes.
+- The Chromecast remote and sleep, open after the redesign: the machine's power button and
+  Steam's power menu ([#4](https://github.com/Dethware/GabeTV/issues/4)). And a bumped
+  table, maybe even a vibrating floor, is enough for that remote to wake the machine (most
+  likely three times in one evening of someone packing nearby), and each such wake keeps
+  the machine up for the remote's next 30 minutes. The Google TV Remote has neither problem.
 - Remotes behind one interface. The TV's own remote (IR, once the LG TV is here) may be
-  used instead of or next to this one. Each remote has its own quirks (this one: wakes
-  the machine only if it let go of its connection first, and when merely moved), so each
-  gets its own module that handles them, and the idle chain asks a common interface: can
-  the machine sleep now, did a remote wake it. `RemoteLink` and `RemoteAssistant` are this
-  remote's pieces today.
+  used instead of or next to this one. Each remote has its own quirks (the Chromecast
+  remote: wakes the machine only if it let go of its connection first, and when merely
+  moved), so each gets its own module that handles them, and the idle chain asks a common
+  interface: can the machine sleep now, did a remote wake it. Today `RemoteLink` follows
+  one Google remote and only says whether it is the Chromecast one (`mustLetGo`); the idle
+  chain holds the quirk's rules. `RemoteAssistant` is the voice piece.
 - Hand the Assistant audio to speech recognition.
 - Photos: smarter framing for 4:3 and 3:4 on 16:9 (faces? crop/zoom), timeline and people,
   seeking and progress for videos.

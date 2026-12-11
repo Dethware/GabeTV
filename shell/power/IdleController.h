@@ -29,25 +29,29 @@
 // (the sound travels with it) and the shell shows black instead, and the machine doesn't
 // suspend. When the music stops, the signal goes off and the time to suspend starts.
 //
-// Sleep and the remote (../docs/gabecube-findings.md, "Two ways of going to sleep"): the
-// remote can wake the machine only if it let go of its connection by itself before the
-// machine went to sleep. So the machine is put to sleep only while `remoteConnected` is
-// false, which happens about 30 minutes after the remote was last used; until then it waits
-// with the screen off. A drop of the connection counts as letting go only once the remote
-// has stayed away for LetGoGraceMs (it can drop and reconnect at once). Two ways to get there:
-//   idle         screen off, then suspendAfter seconds without input;
-//   sleep()      asked for (the remote's Power, the menu's Sleep): screen off now,
-//                asleep as soon as the remote lets go.
+// Sleep and the remote: sleep is due when the idle time is up (screen off, then suspendAfter
+// seconds without input) or when it was asked for (sleep(): the remote's Power, the menu's
+// Sleep; the screen goes off at once). Any input before the sleep calls it off.
 //
-// The ready state: after a sleep the remote didn't hold, a wake where the remote connects
-// within ReadyWindowMs is the remote's (picked up, or moved by someone walking by; both look
-// the same until a key arrives). The screen stays off, as after sleep(): a key or button from
-// anything wakes it fully, otherwise the machine sleeps again once the remote lets go. A wake
-// where the remote doesn't connect in time is from something else and wakes fully at once.
+// The Chromecast remote (`remoteMustLetGo`; ../docs/gabecube-findings.md, "Two ways of going
+// to sleep") can wake the machine only if it let go of its connection by itself before the
+// machine went to sleep, and it wakes it when merely moved. With it, and only with it:
+//   letting go   the machine is put to sleep only while `remoteConnected` is false, which
+//                happens about 30 minutes after the remote was last used; until then it waits
+//                with the screen off. A drop of the connection counts as letting go only once
+//                the remote has stayed away for LetGoGraceMs (it can drop and reconnect at once).
+//   ready state  after a sleep the remote didn't hold, a wake where the remote connects within
+//                ReadyWindowMs is the remote's (picked up, or moved by someone walking by; both
+//                look the same until a key arrives). The screen stays off, as after sleep(): a
+//                key or button from anything wakes it fully, otherwise the machine sleeps again
+//                once the remote lets go. A wake where the remote doesn't connect in time is
+//                from something else and wakes fully at once.
+// Other remotes (the Google TV Remote) wake the machine while connected and only with a press,
+// so the machine sleeps as soon as sleep is due and every wake turns the screen on.
 //
 // It also takes the sleep key (the remote's Power) over from logind with a
-// "handle-suspend-key" inhibitor lock, so Power can mean "screen off, then sleep" instead of
-// sleeping at once (with the remote still connected, which then couldn't wake it).
+// "handle-suspend-key" inhibitor lock, so Power can mean "screen off, then sleep" and pause
+// what plays, instead of logind sleeping at once.
 class IdleController : public QObject
 {
     Q_OBJECT
@@ -68,6 +72,8 @@ class IdleController : public QObject
     Q_PROPERTY(int suspendAfter READ suspendAfter WRITE setSuspendAfter NOTIFY timesChanged)
     // The remote holds its connection (RemoteLink, bound in Main.qml).
     Q_PROPERTY(bool remoteConnected READ remoteConnected WRITE setRemoteConnected NOTIFY remoteConnectedChanged)
+    // The remote can wake the machine only after letting go of its connection (RemoteLink).
+    Q_PROPERTY(bool remoteMustLetGo READ remoteMustLetGo WRITE setRemoteMustLetGo NOTIFY remoteMustLetGoChanged)
 
 public:
     enum class State {
@@ -101,6 +107,8 @@ public:
 
     bool remoteConnected() const { return m_remoteConnected; }
     void setRemoteConnected(bool connected);
+    bool remoteMustLetGo() const { return m_remoteMustLetGo; }
+    void setRemoteMustLetGo(bool mustLetGo);
 
     // Any user input, from anywhere: restarts the idle time and turns the screen back on, but
     // doesn't end the screensaver (key presses decide that, in eventFilter).
@@ -109,13 +117,12 @@ public:
     Q_INVOKABLE void wake();
     // The remote's Power: screen off now, wherever we are.
     Q_INVOKABLE void screenOff();
-    // A short Power press: sleep() (screen off now, asleep once the remote lets go), or the
-    // screen on again if it's off. The press itself already counts
+    // A short Power press: sleep(), or the screen on again if it's off. The press itself already counts
     // as input and wakes the screen before the press is complete (on release), so "just woke"
     // means the press was meant to turn the screen on.
     Q_INVOKABLE void togglePower();
-    // Sleep, asked for: screen off now, asleep as soon as the remote lets go (at once if it
-    // isn't connected). Any input before that wakes the screen and calls it off.
+    // Sleep, asked for: screen off now, asleep at once (with a remote that must let go, as soon
+    // as it has). Any input before that wakes the screen and calls it off.
     Q_INVOKABLE void sleep();
 
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -128,6 +135,7 @@ signals:
     void audioPlayingChanged();
     void watchingChanged();
     void remoteConnectedChanged();
+    void remoteMustLetGoChanged();
     // The machine is about to suspend (whoever asked for it).
     void aboutToSleep();
 
@@ -144,13 +152,13 @@ private:
     void applyAudioPlaying(bool playing);
     void takeSuspendKey();
     // Sleeps now if sleep is due (asked for, or the idle time is up) and nothing holds it
-    // back: music, something watched, the remote still connected (or gone for less than
-    // LetGoGraceMs). Called every tick and when the remote has let go.
+    // back: music, something watched, a remote that must let go still connected (or gone for
+    // less than LetGoGraceMs). Called every tick and when the remote has let go.
     void sleepIfDue();
     void suspend(const QString &reason);
     // Since the last input, or since something stopped being watched if that was later.
     qint64 idleSeconds() const;
-    // The remote woke us: screen off until a key, asleep again once it lets go.
+    // The remote that must let go woke us: screen off until a key, asleep again once it lets go.
     void enterReady();
     // The ready window after a resume ran out without the remote: something else woke us.
     void readyWindowEnded();
@@ -181,8 +189,9 @@ private:
     int m_screenWakeRepeats = 0;
     bool m_suspended = false;
     bool m_remoteConnected = false;
-    // Sleep was asked for (sleep(), or a wake by the remote alone): asleep as soon as the
-    // remote lets go, whatever the idle time. Input clears it.
+    bool m_remoteMustLetGo = false;
+    // Sleep was asked for (sleep(), or a wake by the remote alone): asleep as soon as nothing
+    // holds it back, whatever the idle time. Input clears it.
     bool m_sleepAsked = false;
     // The remote was connected at the start of the last sleep (so it can't have woken us).
     bool m_remoteHeldSleep = false;

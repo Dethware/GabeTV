@@ -118,7 +118,8 @@ void IdleController::prepareForSleep(bool start)
     }
     m_suspended = false;
     m_waitingForRemote = false;
-    if (!m_remoteHeldSleep) {
+    // Only a remote that must let go can have woken us without a press.
+    if (m_remoteMustLetGo && !m_remoteHeldSleep) {
         m_sinceResume.start();
         // The remote may have woken us. It may even have connected before this signal came.
         if (m_state != State::ScreenOff)
@@ -133,7 +134,10 @@ void IdleController::prepareForSleep(bool start)
         }
         return;
     }
-    qCInfo(lcIdle) << "resumed (the remote held on at sleep, so something else woke us)";
+    if (m_remoteMustLetGo)
+        qCInfo(lcIdle) << "resumed (the remote held on at sleep, so something else woke us)";
+    else
+        qCInfo(lcIdle) << "resumed";
     activity();
     // Also when we were awake already (a sleep started by Steam): the screen has to come
     // back either way.
@@ -170,6 +174,15 @@ void IdleController::setRemoteConnected(bool connected)
     } else {
         m_letGoGrace.start();
     }
+}
+
+void IdleController::setRemoteMustLetGo(bool mustLetGo)
+{
+    if (m_remoteMustLetGo == mustLetGo)
+        return;
+    m_remoteMustLetGo = mustLetGo;
+    qCInfo(lcIdle) << (mustLetGo ? "sleep waits for the remote to let go" : "sleep doesn't wait for the remote");
+    emit remoteMustLetGoChanged();
 }
 
 void IdleController::setWatching(bool watching)
@@ -324,7 +337,8 @@ void IdleController::togglePower()
 
 void IdleController::sleep()
 {
-    qCInfo(lcIdle) << "sleep asked for: screen off now, asleep once the remote lets go";
+    qCInfo(lcIdle) << (m_remoteMustLetGo ? "sleep asked for: screen off now, asleep once the remote lets go"
+                                         : "sleep asked for: screen off now, then asleep");
     screenOff();
     m_sleepAsked = true;
     sleepIfDue();
@@ -440,7 +454,7 @@ void IdleController::takeSuspendKey()
                                                QStringLiteral("/org/freedesktop/login1"),
                                                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Inhibit"));
     call << QStringLiteral("handle-suspend-key") << QStringLiteral("tvshell")
-         << QStringLiteral("The remote's Power turns the screen off, then sleeps once the remote lets go") << QStringLiteral("block");
+         << QStringLiteral("The remote's Power turns the screen off and pauses what plays before sleeping") << QStringLiteral("block");
     const QDBusReply<QDBusUnixFileDescriptor> reply = QDBusConnection::systemBus().call(call);
     if (!reply.isValid()) {
         qCWarning(lcIdle) << "could not take the suspend key from logind:" << reply.error().message();
@@ -461,7 +475,7 @@ void IdleController::sleepIfDue()
     const bool idleDue = m_counting && m_suspendAfter > 0 && idleSeconds() >= m_suspendAfter;
     if (!m_sleepAsked && !idleDue)
         return;
-    if (m_remoteConnected || m_letGoGrace.isActive()) {
+    if (m_remoteMustLetGo && (m_remoteConnected || m_letGoGrace.isActive())) {
         if (!m_waitingForRemote) {
             m_waitingForRemote = true;
             qCInfo(lcIdle) << "sleep is due; waiting for the remote to let go";
@@ -473,7 +487,7 @@ void IdleController::sleepIfDue()
 
 void IdleController::suspend(const QString &reason)
 {
-    qCInfo(lcIdle).noquote() << "suspending:" << reason << "with the screen off, the remote not connected";
+    qCInfo(lcIdle).noquote() << "suspending:" << reason << "with the screen off";
     m_suspended = true;
     m_waitingForRemote = false;
     auto call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.login1"),

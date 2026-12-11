@@ -47,12 +47,14 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   Without albums: the time and weather, moving every minute.
 - **Screen off and sleep**: later still, the screen turns off, and later the machine
   sleeps. Defaults: screensaver after 5 minutes, screen off after 30, sleep after 60.
-  The machine goes to sleep only once the remote has been left alone for about 30
-  minutes; until then it waits with the screen off. That way the remote can always wake it.
-- **Waking with the remote**: picking up the remote wakes the machine, but the screen
-  stays off until you press a button. If nobody does (someone only moved it), the machine
-  goes back to sleep about 30 minutes later. Controllers and the machine's power button
-  wake it with the screen on.
+- **Waking with the remote**: any button on the remote wakes the machine with the screen
+  on; the remote's buttons work again about ten seconds later. Controllers and the
+  machine's power button wake it too.
+- **With the Chromecast with Google TV remote** instead of the Google TV Remote: the
+  machine goes to sleep only once the remote has been left alone for about 30 minutes;
+  until then it waits with the screen off. That way the remote can always wake it. Picking
+  it up wakes the machine, but the screen stays off until you press a button. If nobody
+  does (someone only moved it), the machine goes back to sleep about 30 minutes later.
 - **Music in the background**: leave YouTube while music or a podcast is playing (what
   YouTube itself marks so) and it plays on; an ordinary video pauses. Settings, YouTube,
   chooses which of songs, music videos, podcasts and other videos play on. The top bar then
@@ -149,8 +151,9 @@ on your phone. Add more accounts the same way. Sign-ins are kept.
 `../apps/jellyfin-desktop` (see its README). Signing in needs a keyboard once, in its
 desktop mode; that is described there too.
 
-**Remote:** the Chromecast with Google TV remote, paired over Bluetooth. Pair it with
-`system/pair-remote.sh` (hold Back + Home on the remote until its light pulses). If pairing
+**Remote:** the Google TV Remote, or the Chromecast with Google TV remote, paired over
+Bluetooth. Pair it with `system/pair-remote.sh` (hold Back + Home on the remote until its
+light pulses). If pairing
 keeps failing, take its batteries out for a few seconds.
 
 Its volume and Mute buttons can control the TV directly by infrared, with the TV showing the
@@ -245,8 +248,9 @@ Needs Docker on your computer and SSH access to the Steam Machine as `deck@gabec
 - Music counts as music when YouTube marks it so, or offers "Switch to audio" for it; music
   it does neither for counts as an ordinary video.
 - With the screen black for music, changing the volume turns the picture back on.
-- After sleep from the machine's power button or Steam's power menu, the remote can't
-  wake the machine; a controller or the power button can.
+- With the Chromecast with Google TV remote, after sleep from the machine's power button or
+  Steam's power menu, the remote can't wake the machine; a controller or the power button
+  can.
 - A paused game is truly paused: an online game loses its connection. If Steam itself stops
   while a game runs, the shell comes back by itself and asks whether to end the game and
   start Steam again, or to go back to the game (Home asks again). Without Steam, the game no
