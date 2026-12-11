@@ -276,7 +276,8 @@ as thick as its cover (all four at 100 % fill the row), hatched by layer and fog
 dashes; the hatching is computed in JS against the edges sampled at every pixel
 (`profile`). Symbols and wind arrows go every 3 hours in the detailed days and every 6
 after, aligned with MET's 6-hour stretches (00, 06, 12, 18 UTC). The icons are yr's SVGs,
-named by symbol code. MET's data is CC BY 4.0: the place credits it.
+named by symbol code, built into the shell with grey snowflakes instead of light blue
+(`weather/icons/README.md`). MET's data is CC BY 4.0: the place credits it.
 
 ### Photos (`photos/ImmichClient.*`, `photos/ImmichConfig.*`, `photos/AlbumPlaces.*`, `photos/PhotosPlace.qml`, `AlbumGroups.qml`, `PhotoGrid.qml`, `PhotoViewer.qml`, `PhotoTile.qml`, `PhotoLayer.qml`)
 
