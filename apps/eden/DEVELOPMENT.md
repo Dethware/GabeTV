@@ -60,6 +60,11 @@ so that layer is bypassed:
 - **What the game asks of a controller.** `SetPollingMode`, `SetLedPattern` and
   `SetVibration` go to `TvControllers`: switching the ring on or off becomes a request to
   the service, so the Joy-Con's second processor runs only while a game uses the ring.
+  Eden keeps one polling mode per controller, shared by every applet, and sets it back
+  to normal whenever it sets a controller up for an applet. Our patch skips that for a
+  controller already set up for another applet: a library applet the game opens (Ring
+  Fit's settings are an offline web page) would otherwise switch off the ring, and the
+  game doesn't ask for it again.
   Every new vibration value goes to the service as the game sets it, for the half it is
   meant for (and on a Pro Controller the grip); Eden's vibration settings and its filter
   of values close together are bypassed, since the service paces what it writes to the

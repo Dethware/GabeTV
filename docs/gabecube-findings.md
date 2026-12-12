@@ -5787,6 +5787,67 @@ The old remote is gone (to the Chromecast); only the Google TV Remote is paired.
   (`bluetooth:v18D1p9450…` against `…p9451…`). With the Google TV Remote the machine sleeps
   as soon as sleep is due, and every wake turns the screen on.
 
+## The Google TV Remote's connection drops the Joy-Cons (2026-12-11, evening)
+
+Ring Fit Adventure, the first Joy-Con session with the Google TV Remote paired. The user:
+the right Joy-Con "stopped responding to motion"; the ring on screen was "slowly turning
+on screen, but not controllable". Then a Joy-Con dropped again.
+
+- **With the remote connected** (LE, the whole time): five drops between 20:35 and 20:51,
+  all with "disconnect reason: Unknown", the last report about 200 ms before and many reports
+  lost on the radio before each drop:
+
+  | Time | Joy-Con | Reports lost |
+  |---|---|---|
+  | 20:35:57 | R | 84 |
+  | 20:39:15 | L | 92 |
+  | 20:40:37 | L | 11 |
+  | 20:48:54 | R | 139 |
+  | 20:51:04 | L | 126 |
+
+  237 rumbles were played from 20:35 to 20:54. Sniff was refused on both links ("kept
+  active"), so this is not the flapping of "Rumble wears down the Joy-Cons' link"
+  (2026-11-27).
+- The service logs no motion values, so the stuck ring can't be read back. *Inferred:* the
+  right Joy-Con's link stalled before its drop at 20:48:54, and Eden kept turning at the
+  last rotation speed it had.
+- **With the remote disconnected** (`bluetoothctl disconnect`, 20:54:13), playing on until
+  21:30: no drop, 1,097 rumbles. Both Joy-Cons gave a steady 89 reports a second (2,662 to
+  2,672 motion readings per 10 s on each from 20:54 to 21:09, `tools/dsu-watch.py`).
+- *Inferred:* the Chromecast remote let go of its connection after a short while, so it was
+  rarely connected during a game. The Google TV Remote stays connected, and its LE link
+  takes radio time the two Joy-Cons' links need. The two remotes' connection intervals were
+  not measured.
+- Next (the user): play with the other pair of Joy-Cons and the remote connected, to rule
+  out these Joy-Cons' hardware.
+
+## Ring Fit's settings menu switches the ring off (2026-12-11, evening)
+
+The ring stopped working again at 21:42, with no drop and the remote disconnected; the user
+says it is a separate problem, and that a settings menu in the game behaves weirdly.
+
+- The service at 21:42:10: "Eden no longer wants the ring", then subcommands `5b` and
+  `22 00`; nothing turned it back on. The same happened at 20:47:06.
+- Eden's log (started 20:41:55): at 309.2 s (20:47:04) and 3613.9 s (21:42:09) a library
+  applet was started, title `010000000000100F`, `applet_id=23` (OfflineWeb), visible for 6
+  and about 4 s. As it started, `SetPollingMode: Set polling mode 0` for device indexes 3, 0
+  and 1, and no mode 4 afterwards. The game's own changes look different: at 437, 636 and
+  733 s mode 0 and then mode 4 again within 30 ms.
+- From Eden's source: `NPad::InitNewlyAddedController` (`hid_core/resources/npad/npad.cpp`)
+  sets the polling mode to Active when a controller is set up, also when it is set up for
+  the applet's resource user id. The polling mode belongs to the one `EmulatedController`
+  and is shared, so the applet takes the ring away from the game, and the game doesn't know
+  it has to ask again. *Inferred:* the weird settings menu is this OfflineWeb applet.
+- **After the ring is off, the motion is wrong as well.** From 21:46 on, a third of the
+  right Joy-Con's readings (the third of each report) had an acceleration of exactly 0, 0, 0
+  while the gyroscope's stayed normal: 178 of 535 in 2 s. The Joy-Con goes on putting what
+  its rail says (all zeros, nothing attached) in place of that reading after `5b` and
+  `22 00`, and the service only takes that slot as the rail's while the ring is wanted. So
+  Eden got the zeros as acceleration. *Inferred:* that, with no squeeze from the ring, is
+  "slowly turning on screen, but not controllable".
+- At 20:49 switching the right Joy-Con off and on brought the ring back: the pair formed
+  again and "Eden wants the ring" followed.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

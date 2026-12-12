@@ -184,7 +184,7 @@ index a48eeed..e52b3c7 100644
      // Most missing command names are leftovers from other firmware versions
      enum class RingConCommands : u32 {
 diff --git a/src/hid_core/resources/npad/npad.cpp b/src/hid_core/resources/npad/npad.cpp
-index 3a191f4..3aa67c0 100644
+index 3a191f4..ae983e4 100644
 --- a/src/hid_core/resources/npad/npad.cpp
 +++ b/src/hid_core/resources/npad/npad.cpp
 @@ -18,6 +18,7 @@
@@ -223,7 +223,48 @@ index 3a191f4..3aa67c0 100644
      for (std::size_t aruid_index = 0; aruid_index < AruidIndexMax; ++aruid_index) {
          for (std::size_t i = 0; i < controller_data[aruid_index].size(); ++i) {
              auto& controller = controller_data[aruid_index][i];
-@@ -715,6 +734,9 @@ bool NPad::SetNpadMode(u64 aruid, Core::HID::NpadIdType& new_npad_id, Core::HID:
+@@ -358,18 +377,31 @@ void NPad::InitNewlyAddedController(u64 aruid, Core::HID::NpadIdType npad_id) {
+     controller.is_connected = true;
+     controller.device->Connect();
+     controller.device->SetLedPattern();
+-    if (controller_type == Core::HID::NpadStyleIndex::JoyconDual) {
+-        if (controller.is_dual_left_connected) {
+-            controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::LeftIndex,
+-                                              Common::Input::PollingMode::Active);
++    // A controller already set up for another applet is shared with it, polling mode and
++    // all: a library applet the game opens (Ring Fit's web pages) must not switch off the
++    // ring the game still reads, and the game would not ask for it again.
++    bool set_up_elsewhere = false;
++    for (std::size_t aruid_index = 0; aruid_index < AruidIndexMax; ++aruid_index) {
++        const auto* data = applet_resource_holder.applet_resource->GetAruidDataByIndex(aruid_index);
++        if (data != nullptr && data->flag.is_assigned && data->aruid != aruid &&
++            controller_data[aruid_index][NpadIdTypeToIndex(npad_id)].is_connected) {
++            set_up_elsewhere = true;
+         }
+-        if (controller.is_dual_right_connected) {
+-            controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++    }
++    if (!set_up_elsewhere) {
++        if (controller_type == Core::HID::NpadStyleIndex::JoyconDual) {
++            if (controller.is_dual_left_connected) {
++                controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::LeftIndex,
++                                                  Common::Input::PollingMode::Active);
++            }
++            if (controller.is_dual_right_connected) {
++                controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++                                                  Common::Input::PollingMode::Active);
++            }
++        } else {
++            controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::AllDevices,
+                                               Common::Input::PollingMode::Active);
+         }
+-    } else {
+-        controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::AllDevices,
+-                                          Common::Input::PollingMode::Active);
+     }
+ 
+     npad_resource.SignalStyleSetUpdateEvent(aruid, npad_id);
+@@ -715,6 +747,9 @@ bool NPad::SetNpadMode(u64 aruid, Core::HID::NpadIdType& new_npad_id, Core::HID:
      if (controller.shared_memory->assignment_mode != assignment_mode) {
          controller.shared_memory->assignment_mode = assignment_mode;
      }
@@ -233,7 +274,7 @@ index 3a191f4..3aa67c0 100644
  
      if (!controller.device->IsConnected()) {
          return false;
-@@ -759,6 +781,8 @@ bool NPad::SetNpadMode(u64 aruid, Core::HID::NpadIdType& new_npad_id, Core::HID:
+@@ -759,6 +794,8 @@ bool NPad::SetNpadMode(u64 aruid, Core::HID::NpadIdType& new_npad_id, Core::HID:
      // We have two controllers connected to the same npad_id we need to split them
      new_npad_id = hid_core.GetFirstDisconnectedNpadId();
      auto& controller_2 = GetControllerFromNpadIdType(aruid, new_npad_id);
@@ -242,7 +283,7 @@ index 3a191f4..3aa67c0 100644
      DisconnectNpad(aruid, npad_id);
      if (npad_device_type == NpadJoyDeviceType::Left) {
          UpdateControllerAt(aruid, Core::HID::NpadStyleIndex::JoyconLeft, npad_id, true);
-@@ -927,6 +951,7 @@ Result NPad::MergeSingleJoyAsDualJoy(u64 aruid, Core::HID::NpadIdType npad_id_1,
+@@ -927,6 +964,7 @@ Result NPad::MergeSingleJoyAsDualJoy(u64 aruid, Core::HID::NpadIdType npad_id_1,
          return NpadIsDualJoycon;
      }
  

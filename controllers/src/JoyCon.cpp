@@ -679,10 +679,12 @@ void JoyCon::handleReport(const QByteArray &report)
         // the place of the third reading's accelerometer: 0, the ring's flex and the
         // ring's id, or all zeros with nothing attached (measured). The gyroscope half
         // stays the Joy-Con's own. The data tells: no accelerometer reads exactly that.
+        // Not only while the ring is wanted: after polling is switched off the zeros go on
+        // (measured), and as acceleration they tilted the game's view of the Joy-Con.
         const char *third = report.constData() + MotionOffset + (MotionSamples - 1) * MotionSampleSize;
         const quint16 railId = qFromLittleEndian<quint16>(third + 4);
         const int railValue = qFromLittleEndian<qint16>(third + 2);
-        const bool rail = m_ringWanted && qFromLittleEndian<qint16>(third) == 0
+        const bool rail = m_side == Side::Right && qFromLittleEndian<qint16>(third) == 0
                           && (railId == ExternalRingCon || (railId == 0 && railValue == 0));
         for (int n = 0; n < MotionSamples; ++n) {
             samples[n].time = first + n * spacing;

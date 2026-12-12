@@ -204,8 +204,10 @@ the bus every three seconds.
   the polling command go out (the bytes are in `JoyConProtocol.h`) and `ringChanged()`
   says there is one. From then on the Joy-Con puts the rail's data where the third
   motion reading's accelerometer was: a zero, the flex, the ring's id; all zeros once the
-  ring is taken off. The gyroscope half stays its own. `handleReport` knows such a
-  reading by that pattern, gives it the second reading's acceleration, emits the flex
+  ring is taken off, and still after the polling is switched off again. The gyroscope
+  half stays its own. `handleReport` knows such a reading by that pattern, on a right
+  Joy-Con whether the ring is wanted or not, gives it the second reading's acceleration
+  (as acceleration, the zeros tilt a game's view of the Joy-Con), emits the flex
   (`ringFlex`, 66 a second) and takes the ring as gone when the id was missing for ten
   reports. The flex is passed on as it comes, about 3700 at rest and 1500 to 6200 at the
   ends: the game calibrates it for the player. The second processor costs battery, so it
