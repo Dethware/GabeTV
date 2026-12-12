@@ -38,4 +38,5 @@ toolchain. The built image is kept in `../archive/steamos-3.10.tar.zst` (the lat
 
 | Built | Image ID | Verified |
 |-------|----------|----------|
-| 2026-11-30 | `sha256:391d0f29eacda8814aa617a3bb0865da3c3692c40a2b0228df752967c9961eb8` | `verify.sh`: 360 shared packages, all versions equal to gabecube (3.10.1, 20261116.100). This is the archived one. |
+| 2026-11-30 | `sha256:391d0f29eacda8814aa617a3bb0865da3c3692c40a2b0228df752967c9961eb8` | `verify.sh`: 360 shared packages, all versions equal to gabecube (3.10.1, 20261116.100). |
+| 2026-12-12 | `sha256:f9940985b3e734c7aa2fe43bb86f0e73104b91866cb8024f97f481561b42215d` | The same, plus `qt6-websockets` 6.12.0-1 in a layer of its own (for `tvlink/`). `verify.sh`: 361 shared packages, all versions equal to gabecube (3.10.1, 20261116.100). This is the archived one. |

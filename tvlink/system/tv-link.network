@@ -1,0 +1,34 @@
+# The cable to the TV: a network of two, run by systemd-networkd (NetworkManager leaves this
+# port alone, tv-link-nm.conf). The machine is 192.168.77.1 and hands the TV 192.168.77.2,
+# the only address on offer, so the TV's address never changes and nothing names its
+# hardware here. No gateway, no DNS, no forwarding: the TV reaches the machine and nothing
+# behind it (docs/gabecube-findings.md, "A cable from the TV to the machine's Ethernet port").
+
+[Match]
+Name=enp5s0
+
+[Link]
+# The machine starts without the TV (it may be off); networkd mustn't wait for it.
+RequiredForOnline=no
+
+[Network]
+Address=192.168.77.1/24
+DHCPServer=yes
+# Nothing but the two addresses: no link-local IPv4 or IPv6, no router advertisements taken.
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+IPv4Forwarding=no
+IPv6Forwarding=no
+
+[DHCPServer]
+PoolOffset=2
+PoolSize=1
+EmitRouter=no
+EmitDNS=no
+EmitNTP=no
+EmitSIP=no
+EmitPOP3=no
+EmitSMTP=no
+EmitLPR=no
+EmitTimezone=no
+DefaultLeaseTimeSec=1d

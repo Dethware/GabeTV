@@ -6101,6 +6101,53 @@ The TV stays off the internet; the machine's own network is the Wi-Fi (`wlan0`).
   the TV by its hardware address or over mDNS (`_airplay._tcp` carries its current IPv4),
   never a hardcoded IP.
 
+## tvlink: the cable set up for good, and a service for the TV (2026-12-12, afternoon)
+
+Decided with the user: a service of its own (`tvlink/`, not a class in the shell), and a
+small DHCP server on the cable, so both ends have fixed addresses.
+
+- **The cable.** NetworkManager hands out addresses only in "shared" mode, which also
+  routes the other side out through the machine, so the port went to systemd-networkd
+  (stock SteamOS, switched off; its shipped `.network` files match only container and VM
+  interfaces). `tvlink/system/`: the port gets `192.168.77.1/24`, networkd's DHCP server
+  offers one address, `192.168.77.2`, with no router, DNS or anything else; link-local and
+  forwarding off; NetworkManager told to leave `enp5s0` alone. Installed by the user with
+  sudo at 13:51. NetworkManager profiles and `/etc/systemd/system` links are on SteamOS's
+  keep list already; `/etc/systemd/network`, NetworkManager's `conf.d` and firewalld's
+  zones aren't, so tvlink adds them.
+- Enabling networkd also enabled `systemd-networkd-wait-online` (and
+  `systemd-network-generator`). With no link required for online, the wait could hold the
+  boot up to its timeout; the install script now disables it.
+- **The TV got no address.** After the TV was turned off and on, networkd offered nothing
+  and logged nothing (debug log on, `systemctl service-log-level systemd-networkd debug`).
+  A packet listener on `enp5s0` (AF_PACKET, run by the user as root) showed the TV asking:
+  a DHCP DISCOVER every 5 s from `40:53:8c:03:88:cb`, from its link-local `169.254.87.99`
+  mDNS and SSDP answers besides, and no OFFER going back.
+- **The cause: SteamOS runs firewalld.** Its default zone, "public" (wlan0 in it), allows
+  `dhcpv6-client`, `ssh` and TCP/UDP 1024–65535; a port in no zone falls into it, so the
+  TV's requests to port 67 were dropped before networkd saw them. Fixed with a zone of the
+  cable's own (`tvlink/system/tv-link-zone.xml`: `enp5s0`, service `dhcp`, nothing else).
+  After the reinstall at 14:02 networkd offered `192.168.77.2` to the TV at once, the TV
+  answered ping there at 14:03:38, and the service connected.
+- **The service** (`tvlink serve`, a user unit wanted by `default.target`; the pairing key
+  moved to `~/.config/tvlink/client-key`): connected at 14:03, learnt the TV's hardware
+  address from the neighbour table, and reports power `on`, volume 20, app
+  `com.webos.app.hdmi3`. Tried through `tvlink`: `screen off` and `on` (power went
+  `screen-off` and back to `on`), `volume 21` and `20` (the property followed each),
+  `settings picture backlight pictureMode` (28, `expert1`), `set picture backlight 28`
+  through the alert, `input HDMI_3`.
+- **Off and on through the service** (14:04 to 14:05). `tvlink off` at 14:04:55: the power
+  state went `Active`/"Request Active Standby", `Active`/"Prepare Active Standby", then
+  `Active Standby` within 0.3 s (the property: `standby`), and the app in front went empty.
+  The connection stayed up through standby, as the TV keeps its network running with "Turn
+  on via Wi-Fi". `tvlink on` at 14:05:24.021 sent the magic packet to `192.168.77.255`;
+  `Active Standby`/"Prepare Power On", "LastInput Ready", "Screen On", then `Active` at
+  .171 (on), and `com.webos.app.hdmi3` in front at .265: the TV was back with the
+  machine's input 150 ms after the packet.
+- Toolchain: `qt6-websockets` added to the image in a layer of its own, so the layer below
+  stays as built and the version is the one SteamOS 3.10.1 has; `verify.sh` still matches
+  gabecube (361 packages).
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

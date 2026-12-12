@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The cable to the TV in firewalld (SteamOS runs it). Without a zone of its own the port
+     falls into "public", which drops the TV's requests for an address (DHCP, port 67). The
+     TV may ask for its address and nothing else; tvlink's own connections to the TV are
+     answers to what the machine started, which any zone lets back in. -->
+<zone target="default">
+  <short>TV link</short>
+  <description>The network cable to the TV: DHCP only.</description>
+  <interface name="enp5s0"/>
+  <service name="dhcp"/>
+</zone>

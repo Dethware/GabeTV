@@ -14,6 +14,7 @@ gamescope. Everything of ours runs inside or next to that session.
 |---|---|---|---|
 | `shell/` | The TV's home screen: places with apps, games, photos and the weather, the screensaver, idle and power | An X11 window in the Gaming Mode session, a user service | [shell/DEVELOPMENT.md](shell/DEVELOPMENT.md) |
 | `controllers/` | The only program that talks to the Joy-Cons and the Pro Controller | A system service running as the user | [controllers/DEVELOPMENT.md](controllers/DEVELOPMENT.md) |
+| `tvlink/` | The only program that talks to the TV over its own network cable: power, picture off and on, volume, inputs, buttons, settings | A user service; the cable itself is systemd-networkd's | [tvlink/DEVELOPMENT.md](tvlink/DEVELOPMENT.md) |
 | `apps/webapp/` | A website as a program of its own; YouTube is its first site | A user service per site the shell starts and shows | [apps/webapp/DEVELOPMENT.md](apps/webapp/DEVELOPMENT.md) |
 | `apps/visualizer/` | A music visualizer: Milkdrop presets drawn by libprojectM to what the machine plays, the good ones marked by the viewer | A user service the shell starts and shows | [apps/visualizer/DEVELOPMENT.md](apps/visualizer/DEVELOPMENT.md) |
 | `apps/music/` | The music player: the library on Navidrome, played with libmpv, playing on when it is left | A user service the shell starts and shows | [apps/music/DEVELOPMENT.md](apps/music/DEVELOPMENT.md) |

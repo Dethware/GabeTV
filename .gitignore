@@ -3,4 +3,5 @@ toolchains/archive/*.tar.zst
 shell/build/
 apps/*/build/
 controllers/build/
+tvlink/build/
 *.kdev4

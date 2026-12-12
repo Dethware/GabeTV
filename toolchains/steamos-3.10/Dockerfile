@@ -19,3 +19,9 @@ RUN pacman-key --init \
       sdl3 libxcb \
  && pacman -Scc --noconfirm \
  && pacman -Q > /etc/toolchain-packages.txt
+
+# Added later, as its own layer so the one above stays as it was built: from the same
+# package database, without refreshing it, so the version is the one SteamOS 3.10.1 has.
+RUN pacman -S --noconfirm --needed qt6-websockets \
+ && pacman -Scc --noconfirm \
+ && pacman -Q > /etc/toolchain-packages.txt
