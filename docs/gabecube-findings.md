@@ -5873,6 +5873,234 @@ shell".
 - Fixed in the player (`apps/jellyfin-desktop/patches/repeat-stops-without-focus.patch`,
   agreed with the user): its repeat stops at the next tick once it has no focused window.
 
+## The TV offers Pass Through for games (2026-12-12)
+
+Now and then, on a wake, the TV asks: "Do you want to change the settings from 'Digital
+Sound Output' to 'Pass Through' to minimise audio delay while playing game?" The user
+couldn't bring it about at will.
+
+- The machine tells the TV its picture is a game: gamescope sets the HDMI connector's
+  `content type` to `Game` (`drm_info`; `allm_mode` Disabled, `allm_capable` 0). So the
+  TV treats every input from it as a game, and offers the lower audio delay.
+- Nothing on the machine's side marks the moments: the screen wake at 09:15:44 logged what
+  every wake does (the TV woke, the HDMI link was gone for 8 s, sound set up again).
+- The sound setting it asks about is the one set to PCM on 2026-11-27 ("HDMI sound through
+  the TV"), when output and input were both changed at once, so which of the two emptied
+  the TV's audio block wasn't learnt. Now: the ELD lists LPCM, 2 channels, 32–192 kHz,
+  16–24 bits, and PipeWire plays to "HDMI / DisplayPort Digital Stereo (HDMI)".
+- The prompt came once more that morning. The user then set the TV's Digital Sound Output to
+  Pass Through and the HDMI input's audio format to Bitstream, the setting that gave an
+  empty audio block on 2026-11-27. Now (10:29, after the link came back at 10:26:45) the
+  ELD lists four formats: LPCM up to 8 channels at 32–192 kHz, E-AC-3 8 channels at 48 kHz,
+  AC-3 6 channels at 32–48 kHz, and Dolby TrueHD 8 channels at 44.1–192 kHz. PipeWire
+  still plays to the same stereo sink. *Inferred:* the TV now knows the soundbar's formats
+  and passes them on. Whether the prompt stays away isn't known yet.
+
+## A cable from the TV to the machine's Ethernet port (2026-12-12)
+
+The user connected the TV's Ethernet port to the machine's (`enp5s0`, Realtek RTL8111).
+The TV stays off the internet; the machine's own network is the Wi-Fi (`wlan0`).
+
+- The link came up at 09:15:51, 100 Mbit/s full duplex.
+- NetworkManager's default profile ("Wired connection 1", DHCP, connect automatically)
+  asks for an address, gives up after 45 s and starts again, all day. Each round adds and
+  removes the port's IPv6 link-local address, which avahi logs as joining and leaving
+  mDNS on `enp5s0`.
+- Nothing reaches beyond the machine: no address on `enp5s0`, IPv4 and IPv6 forwarding off,
+  the only routes through `wlan0`.
+- Looked at without changing anything, during the 45 s that the port has its IPv6
+  link-local address:
+  - The TV is at `fe80::4253:8cff:fe03:88cb` (Ethernet `40:53:8c:03:88:cb`). It answers
+    ping, but not the all-nodes multicast ping.
+  - None of 1,080 TCP ports (1 to 1024 and the usual media and control ports) is open
+    over IPv6.
+  - Over mDNS it announces AirPlay ("[LG] webOS TV OLED55G64LW", `_airplay`, port 7000,
+    model `OLED55G64LW.DEUQLJP`, firmware `p20.43.21.98`) at `169.254.153.208`: with no
+    DHCP it took an IPv4 link-local address. So its services are on IPv4, which the
+    machine can't reach until `enp5s0` has an IPv4 address too; adding one needs root.
+- The user then added a NetworkManager profile for the port (as root): `tv-link`,
+  `ipv4.method link-local`, `ipv6.method link-local`, `never-default` for both,
+  `autoconnect-priority 10`, so it wins over "Wired connection 1". The machine took
+  `169.254.98.96/16`. Routes: `169.254.0.0/16` and `224.0.0.0/4` through `enp5s0`; the
+  default route still through `wlan0`; forwarding still off. The multicast route sends
+  multicast that names no interface through the cable instead of the Wi-Fi (not checked
+  whether anything on the machine relies on that).
+- What the TV offers over IPv4. Open TCP ports (all 65,535 scanned): 515, 1205, 1262, 1302,
+  1322, 1941, 2017, 2039, 3000, 3001, 7000, 7250, 18181, 36866, 50051, 50052.
+  - **webOS second screen** (SSDP `urn:lge-com:service:webos-second-screen:1`, description
+    on 1941): LG's local control interface, a WebSocket on 3000 and TLS on 3001 (3001
+    answers HTTPS with 200). Not paired: pairing puts a prompt on the TV.
+  - **DIAL** (description on 1322, apps at `http://…:36866/apps/`): `Netflix` 200,
+    `YouTube` 403, others 404.
+  - **DLNA MediaRenderer** (2039): AVTransport, ConnectionManager, RenderingControl, for
+    playing a media URL on the TV.
+  - **AirPlay** (7000, mDNS `_airplay`) and `_display._tcp` on 7250.
+  - **LG Link** (1262, `urn:lge-com:service:webos-gramlink-service:1`, server
+    `Linux/6.12.44-352`), and an LG TV device with `urn:lge:service:virtualSvc:1` (1302).
+  - mDNS `_ghp._tcp` on 51300 (not open to a plain connect); 1205 and 2017 answer HTTP 412;
+    515, 18181, 50051 and 50052 accept connections but say nothing to HTTP.
+- **Pairing with the second screen interface** (wss on 3001, a throwaway client in `/tmp`
+  on the machine, no library): the registration that open-source clients send (aiowebostv
+  2.0.2, a manifest signed for `com.lge.test`) is refused: `403 Pairing rejected:
+  blacklisted certificate detected`. The same manifest without `signed` and `signatures`
+  (27 permissions asked for) brought up the TV's prompt, the user accepted, and the TV gave
+  a client key. The key is kept in `~/.config/tvshell/lgtv-client-key` (mode 600) on the
+  machine.
+- Read through it:
+  - `ssap://system/getSystemInfo`: model, receiver DVB.
+  - `ssap://com.webos.service.update/getCurrentSWInformation`: 401 insufficient
+    permissions (one the unsigned manifest doesn't get).
+  - `getPowerState`: `Active`.
+  - `getForegroundAppInfo`: `com.webos.app.hdmi3`, the machine's input.
+  - `ssap://audio/getVolume`: volume 20 of 100, not muted, sound output
+    `external_arc_sound_mode_sync`. The soundbar's level, which HDMI-CEC never gave
+    ("The volume", 2026-11-27).
+  - `getSoundOutput`: `external_arc`.
+  - `ssap://tv/getExternalInputList`: HDMI 1 and 4 empty, HDMI 2 "LG Sound Bar", HDMI 3
+    "Steam Machine".
+- What else works with the unsigned pairing (10:40 to 10:50):
+  - `ssap://api/getServiceList`: api, audio, config, externalpq, media.controls,
+    media.viewer, pairing, settings, system, system.launcher, system.notifications, timer,
+    tv, user, webapp, weeCustom.
+  - `listLaunchPoints`: 13, among them Web Browser, Media Player, LG Sound Bar and Steam
+    Machine (the inputs).
+  - `ssap://settings/getSystemSettings`: picture (`pictureMode` `expert1`, `backlight` 28,
+    `contrast` 85, `brightness` 50, `energySaving` `auto`) and sound (`soundMode`
+    `standard`, `soundOutput` `external_arc`).
+  - `ssap://system.notifications/createToast`: a toast showed on the TV.
+  - `ssap://audio/setVolume` (to the same 20) and `ssap://tv/switchInput` (to HDMI_3,
+    where it was): both accepted.
+  - `getPointerInputSocket`: gives a second WebSocket for pointer and button input.
+  - `com.webos.service.tvpower/power/turnOffScreen` and `turnOnScreen`
+    (`standbyMode: active`): the picture went off (power state `Screen Off`) and came back.
+    The HDMI link stayed up the whole time: gamescope and cecd logged nothing. A screen
+    turned off by CEC standby drops the link (every screen wake so far logged it).
+- **Wake-on-LAN**, after the user turned on the TV's "wake on Wi-Fi": `ssap://system/turnOff`
+  at 10:48:50; cecd saw the soundbar's audio address go (5 to 0) at once. The TV kept
+  answering ping for the 20 s of waiting. A magic packet for `40:53:8c:03:88:cb` to
+  `169.254.255.255` (UDP 9 and 7, sent from `169.254.98.96`) at 10:49:10; at 10:49:11 the
+  soundbar's address was back, and the control interface said `Active` 4 s after the
+  packet.
+- More, 10:50 to 10:55:
+  - `getSystemSettings` needs `keys`; a whole category is refused ("keys are mandatory").
+  - `ssap://settings/setSystemSettings` (backlight): 401 insufficient permissions. Settings
+    can be read, not written, with this pairing.
+  - `ssap://audio/getStatus`: volume and mute. `listApps`: every app with its details.
+    `ssap://config/getConfigs` with `tv.model.*`: the model's configuration (for example
+    `instantBoot` `quickStartPlus`, `edidType` `TrueHD`, `supportFreesync` true).
+    `connectionmanager/getinfo`: the Wi-Fi, wired and P2P hardware addresses.
+  - **Subscriptions push changes at once**: subscribed to `ssap://audio/getVolume`, the
+    volume came 20, 21, 20 within a second of each button press;
+    `getForegroundAppInfo` and `getPowerState` subscribe too.
+  - **Buttons through the pointer socket** (a second WebSocket at the path the TV gives
+    out, text frames `type:button\nname:VOLUMEUP\n\n`): VOLUMEUP and VOLUMEDOWN worked.
+  - LG's alert dialogs run a call when they close, with the TV's own rights
+    (`system.notifications/createAlert` with the `luna://` URI and its params as a
+    button's `onClick`, `onclose` and `onfail`, then `closeAlert` with the `alertId` it
+    returned). Older open-source clients used it to change settings; the current
+    aiowebostv no longer has it. Tried at the user's word (about 11:05):
+    `luna://com.webos.settingsservice/setSystemSettings` with picture `backlight` 40, then
+    28. Both alerts were accepted and closed, and reading the setting back gave 40, then
+    28. So settings can be changed this way. What a call returns doesn't come back.
+    The user saw each alert on screen for a few frames. Again at 10:58:22 with backlight
+    80 for 6 s, then 28: the picture got clearly brighter (the user).
+  - To write settings without the alerts: paired again, unsigned, asking for 37
+    permissions (the 27 before and the 10 of the signed part, among them `WRITE_SETTINGS`
+    and `WRITE_NOTIFICATION_ALERT`). The prompt came, the user accepted, a new key came
+    back (`~/.config/tvshell/lgtv-client-key`; the first one kept as
+    `lgtv-client-key.unsigned`). Still 401 for `ssap://settings/setSystemSettings`, for
+    `ssap://com.webos.service.apiadapter/settings/setSystemSettings` and for
+    `getCurrentSWInformation`; `ssap://com.webos.settingsservice/setSystemSettings` is
+    404. *Inferred:* an unsigned app gets the basic set whatever it asks for. Left to try:
+    LG's IP Control (TCP 9761, switched on in a hidden network menu; not open now).
+  - The hidden menu's code, 82888, can't be typed with the TV's own remote (it has no
+    digits). Pressed through the pointer socket instead (buttons `8`, `2`, `8`, `8`, `8`,
+    0.4 s apart, the names aiowebostv lists for digits): on the Network page, on the
+    Wired Connection page, and on the Internet Connection page with "Wired Connection
+    (Ethernet)" highlighted, nothing visible happened. DOWN then UP on the Wired Connection
+    page moved the highlight and back (the user), so the socket's buttons do reach the
+    settings menus.
+- **Security of the interface, noted by the user.** Any host on the TV's network can pair
+  with one easily-accepted prompt that doesn't say what is asking: on a normal home LAN
+  that is a real weakness (LG should name the requester and make the prompt harder to
+  accept, the way an OAuth consent screen does). It is fine here only because the link is
+  as closed as it gets: a single cable to gabecube, no route on or off it, reachable only
+  by whoever already has gabecube's ssh key.
+- **Decision on a signed manifest (the user).** The full interface (writing settings
+  directly, the few 401 reads) needs a manifest signed with an LG certificate the TV
+  hasn't blacklisted. LG signs that block once with a private key that never leaves LG and
+  is never fetched at pairing: the TV checks the signature against certificates in its own
+  firmware, offline, so a signed app keeps working with no internet (until a firmware
+  update blacklists its certificate). A current, unrefused signature exists as a constant
+  inside LG's own apps and could be extracted. The user is willing to use one, on these
+  terms: it lives only on gabecube, never committed and never left lying around reusable;
+  whatever depends on it is disabled without it; the README says to obtain your own. Not
+  done, and not needed for now — the alert workaround already writes settings, at the cost
+  of a dialog flashing for a few frames.
+- **What the open world knows (web, 2026-12-12).**
+  - The blacklist is a security fix, not an accident: the public `com.lge.test` signed
+    manifest was part of a published webOS root/RCE chain ("signed manifest replay"), so
+    firmware 43.x refuses it with the 403. A valid non-blacklisted signed manifest is
+    therefore exactly the capability LG patched — security-sensitive material.
+  - On webOS 25/26 an unsigned manifest pairs but never gets `WRITE_SETTINGS`. The tier is
+    tied to the signature itself, not to which permissions are asked for — which is why our
+    unsigned re-pair asking for all 37 still 401'd (aiowebostv #728, deezid: moving the
+    signed permissions into the unsigned array didn't restore it either).
+  - No open-source project has a non-blacklisted signed manifest. None has extracted one
+    from a real LG app; every client either falls back to unsigned (losing writes) or uses
+    the alert trick. So on this firmware there is no public path to direct `WRITE_SETTINGS`.
+  - The alert trick we built is the state of the art, arrived at independently: the HA
+    thread's final form is the same `createAlert` + `luna://…/setSystemSettings` `onclose`
+    + `closeAlert` by `alertId`, needing only `WRITE_NOTIFICATION_ALERT` (credit @sfortis,
+    home-assistant/core#180025; verified there on firmware 33.31.68 and on webOS 26). Two
+    refinements to fold in if we keep using it:
+    - deezid reports the minimal **onclose-only** alert (empty message, empty button) is
+      *not visible on screen*. Matched and confirmed on our TV (12:04): backlight 28 → 80
+      → 28 through `createAlert` (message `" "`, one empty-label button, the `luna://` call
+      only in `onclose`) then `closeAlert` by `alertId`, and the user saw no dialog at all,
+      only the brightness change. Our earlier flash came from also setting `onClick` and
+      `onfail`. So settings can be written invisibly after all; the signature is not needed
+      for that.
+    - **one luna call per setting key**: a combined `pictureMode`+`backlight` call left the
+      TV on the wrong value; send each separately.
+  - So a non-blacklisted signature would mean reverse-engineering a current LG app's
+    register block — unproven that one is extractable (modern ThinQ may pair through LG's
+    cloud, not a local signed SSAP register), and it is the patched capability above.
+    With the invisible alert confirmed, this is now curiosity, not a need.
+  - **Looked anyway, in LG ThinQ (`com.lgeha.nuts` 5.2.16232, from APKMirror; static read
+    only, never run).** The app is cloud-first: MQTT to LG's cloud and the `thinq2` API run
+    through nearly every dex, and privileged device control goes through LG's servers with
+    the user's LG account — the Fitbit-style round-trip. It *also* bundles LG's Connect SDK
+    for local webOS control (`ssap://`, `WebOSTV`, `getPointerInputSocket`, the register
+    manifest with `com.lge.test` and `WRITE_SETTINGS`). But the only webOS manifest
+    signature anywhere in the 22 dex decodes to `{"algorithm":"RSA-SHA256","keyId":
+    "test-signing-cert","signatureVersion":1}` — the same blacklisted public cert. So there
+    is **no non-blacklisted signature to extract**: LG doesn't gate privileged local control
+    with a secret key, it moved that control to cloud+account and blacklisted the old local
+    key. The signature path is a genuine dead end. Our setup — isolated cable, unsigned
+    pair, invisible alert — already does everything the local path can, with no LG cloud,
+    account or signature involved, which is the better outcome for privacy anyway.
+  - **What ThinQ's own remote does (decompiled `com.lge.conv.thingstv.*` with jadx, static).**
+    It does *not* use the legacy accept-prompt + client-key SSAP we use. Its remote
+    (`SmartTVController` → `SmartTvServiceDelegate`, `TVPluginRemoteController`) pairs by
+    **PIN code** and secures the TV connection with a managed **client certificate**
+    (`CertificateController.prepareCertificate` / `requestCertificateUpdate`) — a stronger
+    scheme that answers the easy-accept weakness. Onboarding is account-bound: the pairing
+    `Step` enum lists `AccountStep`, `EulaStep`, `ServerRegistrationStep`, and a cloud
+    `network/spatialpolicy/RegisterDevice` path. Connect SDK is still bundled for local
+    SSDP/mDNS discovery, and a local transport exists (a "same network" dialog, the cert
+    connection), but it is wrapped in account + cloud machinery and LG TVs keep a cloud
+    link for out-of-home control. So the ThinQ remote is not a clean offline tool: it won't
+    onboard offline, its cert is managed, and it falls back to LG's cloud off-LAN.
+    (Per-command local-vs-cloud routing lives in a native/`libqs` delegate layer not traced
+    here.) Net: nothing in ThinQ beats what the isolated-cable setup already does locally.
+- **The TV's link-local address isn't fixed.** After a reconnect (seen 12:03) it had moved
+  from `169.254.153.208` to `169.254.202.174`, same hardware address `40:53:8c:03:88:cb`;
+  the old one went unreachable ("No route to host"). The pairing key is tied to the TV, not
+  the address, so it still worked once pointed at the new one. A real integration must find
+  the TV by its hardware address or over mDNS (`_airplay._tcp` carries its current IPv4),
+  never a hardcoded IP.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
