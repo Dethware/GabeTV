@@ -1,0 +1,20 @@
+diff --git a/src/input/InputComponent.cpp b/src/input/InputComponent.cpp
+--- a/src/input/InputComponent.cpp
++++ b/src/input/InputComponent.cpp
+@@ -64,6 +64,16 @@
+   m_autoRepeatTimer = new QTimer(this);
+   connect(m_autoRepeatTimer, &QTimer::timeout, [=]()
+   {
++    // Only a key's release stops the repeat, and without the focus the release goes to
++    // another window: Back at the start screen hands the screen to the TV shell, which
++    // takes the keyboard while Back may still be down, and the repeated Back then sent
++    // the shell away from every app it opened.
++    if (QGuiApplication::focusWindow() == nullptr)
++    {
++      cancelAutoRepeat();
++      return;
++    }
++
+     if (!m_autoRepeatActions.isEmpty())
+     {
+       qDebug() << "Emit input action (autorepeat):" << m_autoRepeatActions;

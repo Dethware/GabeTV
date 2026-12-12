@@ -63,6 +63,10 @@ To remove it, delete the folder (and those two for its data).
   arrows and OK do nothing), the next arrow or OK selects the first item on screen. Jellyfin's
   web client sometimes leaves it on something no longer shown, for example after Back from a
   show's page. Not while a video plays, where Left and Right seek.
+- `repeat-stops-without-focus.patch`: a held key or button stops repeating as soon as the
+  player loses the focus. The original repeats until the release arrives, and a release
+  that went to another window (Back held while the player hands the screen to the shell)
+  left it repeating Back, so the shell left every app it opened.
 - `stick-one-direction.patch`: a stick gives one direction at a time. The original treats
   its two axes separately, so a push to the side that is also a little up or down moved
   twice.

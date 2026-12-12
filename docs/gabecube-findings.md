@@ -5848,6 +5848,31 @@ says it is a separate problem, and that a settings menu in the game behaves weir
 - At 20:49 switching the right Joy-Con off and on brought the ring back: the pair formed
   again and "Eden wants the ring" followed.
 
+## Jellyfin's Back repeated after it left (2026-12-12)
+
+The user: stuck on the home screen; "trying to open anything immediately jumps back to the
+shell".
+
+- 09:01:40 Netflix pressed (Jellyfin's key), Jellyfin started. Its page logged network
+  errors at 09:01:42 (`Failed to fetch`, `AxiosError: Network Error`). The server answered
+  in 20 ms at 09:08 and its container had been up 5 hours.
+- From 09:01:45, Jellyfin called `LeaveApp` once, then 13 times in the next second and 16 or
+  17 times in every second after that: 5,497 calls until it was stopped at 09:07:54 (by
+  Claude, `systemctl --user stop jellyfin-desktop`). The shell left whatever app was on
+  screen each time. Each call is a new `busctl` process (`scripts/leave-to-shell`), which
+  systemd logged as a notification it doesn't take.
+- That rhythm is Jellyfin's own repeat of a held input (`InputComponent.cpp`: first repeat
+  after 650 ms, then every 60 ms). The input was Back: at the start screen it calls the
+  web client's `exit()`, which is our `LeaveApp`.
+- At 09:08 nothing was held: the remote's event device had no key down
+  (`EVIOCGKEY`) and sent nothing, and neither X server had a key down (`XQueryKeymap`).
+- *Inferred:* Back pressed at 09:01:45 left Jellyfin while the key was still down. The shell
+  took the screen and the keyboard focus, so the key's release went to the shell, and
+  Jellyfin's repeat, which only a release stops, ran on. With a release before the shell
+  takes the focus (a short press) nothing happens, which is why it isn't seen every time.
+- Fixed in the player (`apps/jellyfin-desktop/patches/repeat-stops-without-focus.patch`,
+  agreed with the user): its repeat stops at the next tick once it has no focused window.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,
