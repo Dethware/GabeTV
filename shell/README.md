@@ -95,7 +95,7 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
 | Jellyfin | Netflix, from anywhere | Home → Jellyfin |
 | Mute | Mute, from anywhere | |
 | Screen off and sleep / screen on | Power (short press) | |
-| The menu: Settings, screen off, sleep, restart, power off, controllers off | Power (hold), over anything; it goes away by itself after 20 s | |
+| The menu: Settings, screen off, sleep, restart, power off, controllers off, disconnect the remote (before a game with Joy-Cons: its connection can make them drop; any of its keys connects it again) | Power (hold), over anything; it goes away by itself after 20 s | |
 
 When the screen goes off, the TV goes to standby (over HDMI-CEC), and it comes back on with
 the screen. For that, in Steam's Settings, Power, HDMI CEC, switch off "Enable remote

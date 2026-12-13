@@ -532,7 +532,8 @@ album picker): its value is shown without the ‹ › that mean "Left and Right 
 ### The menu and power (`MenuDialog.qml`, `power/PowerActions.*`)
 
 Power short press asks for sleep (`IdleController::sleep()`: screen off now, then asleep) or, with the screen off, turns it on; held 0.8 s it opens the menu (Settings,
-Turn off screen, Sleep, Restart, Power off, Turn off controllers, Cancel), the shell's
+Turn off screen, Sleep, Restart, Power off, Turn off controllers, Disconnect remote while
+the remote is connected, Cancel), the shell's
 counterpart of Steam's menu over a game. It opens over whatever has the screen:
 `Main.whatIsInFront()` notes the app, game, Steam or the shell, the shell comes in front (a
 game freezes), and dismissing the menu (Back, Cancel, Power, 20 s without a key) goes back
@@ -565,7 +566,10 @@ machine to sleep) and "Turn on TV when resuming from sleep" off (with the Chrome
 keeps the screen off after a wake by the remote). Log, "The TV off with the screen". "Turn off controllers" sends the Steam Controller "turn off"
 feature report (`01 9F 04 "off!"`, 64 bytes) to each HID interface of a Steam Controller
 puck (`28de:1304`/`1305`) through hidraw, which `deck` may open alongside Steam, and
-disconnects Bluetooth gamepads through bluez (not the remote).
+disconnects Bluetooth gamepads through bluez (not the remote). "Disconnect remote" closes
+the menu and half a second later (the OK key's release first) has bluez disconnect the
+remote (`RemoteLink::disconnectSoon`); any key on the remote connects it again. It is
+there for games with Joy-Cons, which the Google TV Remote's connection makes drop.
 
 ### Assistant (`assistant/RemoteAssistant.*`, `assistant/ImaAdpcm.*`, `assistant/AudioPlayer.*`, `assistant/AssistantIndicator.qml`)
 

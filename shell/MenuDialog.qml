@@ -8,6 +8,7 @@ FocusScope {
     id: dialog
 
     required property PowerActions actions
+    required property RemoteLink remote
 
     // Gone, by a choice or dismissed.
     signal closed()
@@ -61,6 +62,11 @@ FocusScope {
         case "restart":
             close()
             actions.restart()
+            break
+        case "remote":
+            // Closed first: any key now would connect it again.
+            close()
+            remote.disconnectSoon()
             break
         case "controllers": {
             const count = actions.turnOffControllers()
@@ -127,6 +133,7 @@ FocusScope {
                 // Off by default when not interactive.
                 keyNavigationEnabled: true
 
+                // Disconnect remote only while it is connected.
                 model: [
                     { action: "settings", label: qsTr("Settings") },
                     { action: "screenOff", label: qsTr("Turn off screen") },
@@ -134,8 +141,9 @@ FocusScope {
                     { action: "restart", label: qsTr("Restart") },
                     { action: "powerOff", label: qsTr("Power off") },
                     { action: "controllers", label: qsTr("Turn off controllers") },
+                    { action: "remote", label: qsTr("Disconnect remote") },
                     { action: "cancel", label: qsTr("Cancel") },
-                ]
+                ].filter(choice => choice.action !== "remote" || dialog.remote.connected)
 
                 delegate: Rectangle {
                     id: choice

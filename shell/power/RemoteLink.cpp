@@ -6,6 +6,7 @@
 #include <QDBusObjectPath>
 #include <QDBusReply>
 #include <QLoggingCategory>
+#include <QTimer>
 
 Q_LOGGING_CATEGORY(lcRemoteLink, "tvshell.remote")
 
@@ -80,6 +81,18 @@ void RemoteLink::find()
         setConnected(device.value(QStringLiteral("Connected")).toBool());
         return;
     }
+}
+
+void RemoteLink::disconnectSoon()
+{
+    // Long enough for the release of the key that picked it to arrive.
+    QTimer::singleShot(500, this, [this] {
+        if (m_devicePath.isEmpty() || !m_connected)
+            return;
+        qCInfo(lcRemoteLink) << "disconnecting the remote, as asked";
+        QDBusConnection::systemBus().asyncCall(
+            QDBusMessage::createMethodCall(Bluez, m_devicePath, Device, QStringLiteral("Disconnect")));
+    });
 }
 
 void RemoteLink::propertiesChanged(const QDBusMessage &message)

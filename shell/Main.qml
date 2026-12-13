@@ -893,6 +893,7 @@ Window {
 
         anchors.fill: parent
         actions: powerActions
+        remote: remoteLink
 
         onClosed: root.showPage(root.page)
         onDismissed: root.returnTo(root.menuOver)

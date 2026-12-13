@@ -36,6 +36,12 @@ public:
     bool connected() const { return m_connected; }
     bool mustLetGo() const { return m_mustLetGo; }
 
+    // Ends the remote's Bluetooth connection, a moment from now: the key that asked for it
+    // is let go first. The remote connects again with its next press. While a game is
+    // played with Joy-Cons, the Google TV Remote's connection makes them drop
+    // (../docs/gabecube-findings.md, 2026-12-11 and 2026-12-13).
+    Q_INVOKABLE void disconnectSoon();
+
 signals:
     void pairedChanged();
     void connectedChanged();
