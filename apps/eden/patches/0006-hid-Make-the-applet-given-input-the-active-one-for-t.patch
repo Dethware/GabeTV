@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 19:24:27 +0100
+Subject: [PATCH] hid: Make the applet given input the active one for the npads
+
+NPadResource::SetAppletResourceUserId, which makes an applet the active one and carries
+the hold type over as the default for applets set up after it, was never called: the
+default stayed vertical. A library applet the application opened (Ring Fit Adventure's
+settings, while the game holds Joy-Cons horizontally) got the vertical hold type. An
+applet AM gives the input to (EnableAppletToGetInput) is now made the active one, as the
+system's own SetAppletResourceUserId does on a Switch, and so is an applet registered with
+its input on while none is active: the application, which AM gives its input only that way.
+Not a later one at its registration, whose setting up follows and would take the default
+from its own data again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/hid_core/resource_manager.cpp    | 31 ++++++++++++++++++++++------
+ src/hid_core/resources/npad/npad.cpp |  8 +++++++
+ src/hid_core/resources/npad/npad.h   |  4 ++++
+ 3 files changed, 37 insertions(+), 6 deletions(-)
+
+diff --git a/src/hid_core/resource_manager.cpp b/src/hid_core/resource_manager.cpp
+index 0c10d1b..2657c0f 100644
+--- a/src/hid_core/resource_manager.cpp
++++ b/src/hid_core/resource_manager.cpp
+@@ -304,10 +304,21 @@ Result ResourceManager::UnregisterCoreAppletResource() {
+ }
+ 
+ Result ResourceManager::RegisterAppletResourceUserId(u64 aruid, bool bool_value) {
+-    std::scoped_lock lock{shared_mutex};
+-    auto result = applet_resource->RegisterAppletResourceUserId(aruid, bool_value);
+-    if (result.IsSuccess()) {
+-        result = npad->RegisterAppletResourceUserId(aruid);
++    Result result = ResultSuccess;
++    {
++        std::scoped_lock lock{shared_mutex};
++        result = applet_resource->RegisterAppletResourceUserId(aruid, bool_value);
++        if (result.IsSuccess()) {
++            result = npad->RegisterAppletResourceUserId(aruid);
++        }
++    }
++    // Registered with its input on (bool_value), as AM registers every applet, while no
++    // applet is active yet (the application at its start), it is the active one: AM gives an
++    // application its input this way only, so it never became active through EnableInput.
++    // Not later ones: their setting up follows and takes the default from their own data,
++    // and EnableInput makes them active once they are set up.
++    if (result.IsSuccess() && bool_value) {
++        GetNpad()->SetActiveAppletResourceUserId(aruid, true);
+     }
+     return result;
+ }
+@@ -331,8 +342,16 @@ void ResourceManager::FreeAppletResourceId(u64 aruid) {
+ }
+ 
+ void ResourceManager::EnableInput(u64 aruid, bool is_enabled) {
+-    std::scoped_lock lock{shared_mutex};
+-    applet_resource->EnableInput(aruid, is_enabled);
++    {
++        std::scoped_lock lock{shared_mutex};
++        applet_resource->EnableInput(aruid, is_enabled);
++    }
++    // The applet given the input is the active one for the npads, as with the system's own
++    // SetAppletResourceUserId: nothing else made one active, so an applet set up later (a
++    // library applet the application opens) didn't get the application's hold type.
++    if (is_enabled) {
++        GetNpad()->SetActiveAppletResourceUserId(aruid);
++    }
+ }
+ 
+ void ResourceManager::EnableSixAxisSensor(u64 aruid, bool is_enabled) {
+diff --git a/src/hid_core/resources/npad/npad.cpp b/src/hid_core/resources/npad/npad.cpp
+index 9c2fa05..fc3ffa1 100644
+--- a/src/hid_core/resources/npad/npad.cpp
++++ b/src/hid_core/resources/npad/npad.cpp
+@@ -1380,6 +1380,14 @@ void NPad::UpdateHandheldAbstractState() {
+     abstracted_pads[NpadIdTypeToIndex(Core::HID::NpadIdType::Handheld)].Update();
+ }
+ 
++void NPad::SetActiveAppletResourceUserId(u64 aruid, bool only_if_none) {
++    std::scoped_lock lock{mutex};
++    if (only_if_none && npad_resource.GetActiveDataAruid() != SystemAruid) {
++        return;
++    }
++    npad_resource.SetAppletResourceUserId(aruid);
++}
++
+ void NPad::EnableAppletToGetInput(u64 aruid) {
+     std::scoped_lock lock{mutex};
+     std::scoped_lock shared_lock{*applet_resource_holder.shared_mutex};
+diff --git a/src/hid_core/resources/npad/npad.h b/src/hid_core/resources/npad/npad.h
+index 99e7611..1328b03 100644
+--- a/src/hid_core/resources/npad/npad.h
++++ b/src/hid_core/resources/npad/npad.h
+@@ -161,6 +161,10 @@ public:
+ 
+     void EnableAppletToGetInput(u64 aruid);
+ 
++    // The applet whose input is on: what an applet set up later takes its defaults from
++    // (the hold type) follows it. With only_if_none, only while no applet is active.
++    void SetActiveAppletResourceUserId(u64 aruid, bool only_if_none = false);
++
+ private:
+     struct NpadControllerData {
+         NpadInternalState* shared_memory = nullptr;

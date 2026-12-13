@@ -5,6 +5,13 @@
 #
 # Usage: ./build.sh
 #        FETCH=1 ./build.sh    # let Eden's build fetch dependency sources again
+#        ./build.sh --export-patches
+#                              # write patches/ from build/src's branch gabetv, and stop
+#
+# Our changes to Eden are commits on the branch gabetv in build/src, on top of $VERSION;
+# patches/ is that branch exported (git format-patch), and is what is kept here. A fresh
+# build/src gets the branch made from patches/. To change Eden: edit and commit on gabetv
+# (amend or fix up the commit the change belongs to), then --export-patches.
 set -euo pipefail
 shopt -s nullglob
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -18,23 +25,37 @@ BUNDLED_PACKAGES="enet qt6-charts"
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$HERE"
 
 SRC=$HERE/build/src
+# The patch set's patch ids, in order, for telling whether the branch and patches/ agree.
+patch_ids() {
+    git -C "$SRC" patch-id --stable | cut -d' ' -f1
+}
+
+if [ "${1:-}" = --export-patches ]; then
+    rm -f "$HERE"/patches/*.patch
+    # -N and --zero-commit: an export that changed nothing changes no file.
+    git -C "$SRC" format-patch --quiet -N --zero-commit --no-signature -o "$HERE/patches" "$VERSION..gabetv"
+    ls "$HERE"/patches
+    exit
+fi
+
 if [ ! -d "$SRC/.git" ]; then
     git clone --quiet --depth 1 --branch "$VERSION" https://git.eden-emu.dev/eden-emu/eden.git "$SRC"
-elif [ "$(git -C "$SRC" describe --tags --exact-match 2>/dev/null)" != "$VERSION" ]; then
-    echo "build/src is not at $VERSION: remove it to fetch that version" >&2
+fi
+if ! git -C "$SRC" merge-base --is-ancestor "$VERSION" HEAD 2>/dev/null; then
+    echo "build/src is not built on $VERSION: remove it to fetch that version" >&2
     exit 1
 fi
 
-# Our changes to Eden (patches/): applied once, on top of the fetched version.
-for patch in "$HERE"/patches/*.patch; do
-    if git -C "$SRC" apply --check "$patch" 2>/dev/null; then
-        git -C "$SRC" apply "$patch"
-        echo "applied $(basename "$patch")"
-    elif ! git -C "$SRC" apply --reverse --check "$patch" 2>/dev/null; then
-        echo "$(basename "$patch") doesn't apply to $VERSION" >&2
-        exit 1
-    fi
-done
+if ! git -C "$SRC" rev-parse --verify --quiet gabetv >/dev/null; then
+    git -C "$SRC" switch --quiet -c gabetv "$VERSION"
+    # Whoever runs the build commits them; the patches keep their own authors.
+    GIT_COMMITTER_NAME=${GIT_COMMITTER_NAME:-GabeTV build} GIT_COMMITTER_EMAIL=${GIT_COMMITTER_EMAIL:-build@localhost} \
+        git -C "$SRC" am --quiet "$HERE"/patches/*.patch
+    echo "applied $(ls "$HERE"/patches/*.patch | wc -l) patches as the branch gabetv"
+elif [ "$(cat "$HERE"/patches/*.patch | patch_ids)" != "$(git -C "$SRC" format-patch --stdout "$VERSION..gabetv" | patch_ids)" ]; then
+    echo "note: build/src's branch gabetv is not what patches/ says: --export-patches if it is" \
+        "the newer, or remove build/src if patches/ is" >&2
+fi
 
 # Our own source files for Eden (driver/) and the controller service's side of what they
 # speak (../../controllers/protocol) go into Eden's tree; a patch hooks them in. Only

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 18:55:39 +0100
+Subject: [PATCH] debugger: Hold only the application for the GDB stub; name
+ the process of a break
+
+With the stub on, every new process waited for a debugger, but the stub follows only
+one: a library applet the application opened never started, and the application
+waited for it. A break also stopped a thread of any process for the debugger. Both
+now apply to the application only, and every break logs its process.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/hle/kernel/k_process.cpp         | 5 +++--
+ src/core/hle/kernel/svc/svc_exception.cpp | 8 +++++++-
+ 2 files changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/hle/kernel/k_process.cpp b/src/core/hle/kernel/k_process.cpp
+index 70e578f..591d64f 100644
+--- a/src/core/hle/kernel/k_process.cpp
++++ b/src/core/hle/kernel/k_process.cpp
+@@ -1008,8 +1008,9 @@ Result KProcess::Run(s32 priority, size_t stack_size) {
+         this->ChangeState(state);
+     };
+ 
+-    // Suspend for debug, if we should.
+-    if (m_kernel.System().DebuggerEnabled()) {
++    // Suspend for debug, if we should: the debugger follows the application only, and an
++    // applet held for it would never start.
++    if (m_kernel.System().DebuggerEnabled() && this->IsApplication()) {
+         main_thread->RequestSuspend(SuspendType::Debug);
+     }
+ 
+diff --git a/src/core/hle/kernel/svc/svc_exception.cpp b/src/core/hle/kernel/svc/svc_exception.cpp
+index 47b7568..bd2835c 100644
+--- a/src/core/hle/kernel/svc/svc_exception.cpp
++++ b/src/core/hle/kernel/svc/svc_exception.cpp
+@@ -18,6 +18,11 @@ void Break(Core::System& system, BreakReason reason, u64 info1, u64 info2) {
+         reason & static_cast<BreakReason>(~BreakReason::NotificationOnlyFlag);
+     bool notification_only = True(reason & BreakReason::NotificationOnlyFlag);
+ 
++    // Which program it is: a game and the applets it opens break alike.
++    auto& process = GetCurrentProcess(system.Kernel());
++    LOG_INFO(Debug_Emulated, "Break in process {} ({:#018x}), reason {:#x}", process.GetName(),
++             process.GetProgramId(), static_cast<u32>(reason));
++
+     bool has_dumped_buffer{};
+     std::vector<u8> debug_buffer;
+ 
+@@ -109,7 +114,8 @@ void Break(Core::System& system, BreakReason reason, u64 info1, u64 info2) {
+     const bool is_hbl = GetCurrentProcess(system.Kernel()).IsHbl();
+     const bool should_break = is_hbl || !notification_only;
+ 
+-    if (system.DebuggerEnabled() && should_break) {
++    // The debugger follows the application only; an applet stopped for it would never go on.
++    if (system.DebuggerEnabled() && should_break && process.IsApplication()) {
+         auto* thread = system.Kernel().GetCurrentEmuThread();
+         system.GetDebugger().NotifyThreadStopped(thread);
+         thread->RequestSuspend(Kernel::SuspendType::Debug);

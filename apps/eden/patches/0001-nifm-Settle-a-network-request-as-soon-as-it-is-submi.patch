@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 18:55:39 +0100
+Subject: [PATCH] nifm: Settle a network request as soon as it is submitted
+
+A submitted request stayed on hold until the program asked for its result. A program
+that waits for the request's state to change after submitting it, as a Switch's own
+nifm changes it a moment later, waited for ever (Ring Fit Adventure 5.0.0 at the
+start of a world). The request is now accepted or refused at once, by the same test
+GetResult uses, and the change is signalled.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/hle/service/nifm/nifm.cpp | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/core/hle/service/nifm/nifm.cpp b/src/core/hle/service/nifm/nifm.cpp
+index a0302a5..04999fe 100644
+--- a/src/core/hle/service/nifm/nifm.cpp
++++ b/src/core/hle/service/nifm/nifm.cpp
+@@ -388,6 +388,12 @@ private:
+ 
+         if (state == RequestState::NotSubmitted) {
+             UpdateState(RequestState::OnHold);
++            // Decided at once, as a Switch's own nifm does a moment after: left on hold until
++            // the game asked for the result, a game that waits for the state to change waited
++            // for ever (Ring Fit 5.0.0 entering a world).
++            const bool has_connection = Network::GetHostIPv4Address().has_value() &&
++                                        !Settings::values.airplane_mode.GetValue();
++            UpdateState(has_connection ? RequestState::Accepted : RequestState::Invalid);
+         }
+ 
+         IPC::ResponseBuilder rb{ctx, 2};

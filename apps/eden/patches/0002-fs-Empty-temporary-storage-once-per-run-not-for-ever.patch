@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 18:55:39 +0100
+Subject: [PATCH] fs: Empty temporary storage once per run, not for every
+ process
+
+A SaveDataFactory is made for every registered process and every save data
+controller, and each emptied all temporary storage. A library applet starting wiped
+what the application had just put there for it: Ring Fit Adventure 5.0.0 writes the
+icons of its settings page there, and its nn::fs::CleanDirectoryRecursively after
+the applet failed and aborted the thread, so quitting the game later hung.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/file_sys/savedata_factory.cpp | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/core/file_sys/savedata_factory.cpp b/src/core/file_sys/savedata_factory.cpp
+index 0ba839e..f8bad8b 100644
+--- a/src/core/file_sys/savedata_factory.cpp
++++ b/src/core/file_sys/savedata_factory.cpp
+@@ -4,6 +4,7 @@
+ // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <atomic>
+ #include "common/assert.h"
+ #include "common/common_types.h"
+ #include "common/logging.h"
+@@ -60,7 +61,14 @@ SaveDataFactory::SaveDataFactory(Core::System& system_, ProgramId program_id_,
+     : system{system_}, program_id{program_id_}, dir{std::move(save_directory_)} {
+     // Delete all temporary storages
+     // On hardware, it is expected that temporary storage be empty at first use.
+-    dir->DeleteSubdirectoryRecursive("temp");
++    // Once per run only: a factory is made for every process and every save data controller,
++    // and emptying it each time wiped what a game had put there for a library applet it then
++    // opened (Ring Fit 5.0.0's icons for its settings page: the game, finding them gone, broke
++    // in nn::fs::CleanDirectoryRecursively and later hung on quitting).
++    static std::atomic_bool emptied{false};
++    if (!emptied.exchange(true)) {
++        dir->DeleteSubdirectoryRecursive("temp");
++    }
+ }
+ 
+ SaveDataFactory::~SaveDataFactory() = default;

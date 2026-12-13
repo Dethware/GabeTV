@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 18:55:39 +0100
+Subject: [PATCH] hid: Leave the polling mode alone for a controller another
+ applet has set up
+
+InitNewlyAddedController set the polling mode to Active for every applet resource
+user id. The mode belongs to the one EmulatedController, so a library applet the
+game opens (Ring Fit Adventure's settings, an offline web page) switched off the
+Ring-Con the game was polling, and the game doesn't ask for it again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/hid_core/resources/npad/npad.cpp | 31 ++++++++++++++++++++--------
+ 1 file changed, 22 insertions(+), 9 deletions(-)
+
+diff --git a/src/hid_core/resources/npad/npad.cpp b/src/hid_core/resources/npad/npad.cpp
+index 3a191f4..0e3d24f 100644
+--- a/src/hid_core/resources/npad/npad.cpp
++++ b/src/hid_core/resources/npad/npad.cpp
+@@ -358,18 +358,31 @@ void NPad::InitNewlyAddedController(u64 aruid, Core::HID::NpadIdType npad_id) {
+     controller.is_connected = true;
+     controller.device->Connect();
+     controller.device->SetLedPattern();
+-    if (controller_type == Core::HID::NpadStyleIndex::JoyconDual) {
+-        if (controller.is_dual_left_connected) {
+-            controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::LeftIndex,
+-                                              Common::Input::PollingMode::Active);
++    // A controller already set up for another applet is shared with it, polling mode and
++    // all: a library applet the game opens (Ring Fit's web pages) must not switch off the
++    // ring the game still reads, and the game would not ask for it again.
++    bool set_up_elsewhere = false;
++    for (std::size_t aruid_index = 0; aruid_index < AruidIndexMax; ++aruid_index) {
++        const auto* data = applet_resource_holder.applet_resource->GetAruidDataByIndex(aruid_index);
++        if (data != nullptr && data->flag.is_assigned && data->aruid != aruid &&
++            controller_data[aruid_index][NpadIdTypeToIndex(npad_id)].is_connected) {
++            set_up_elsewhere = true;
+         }
+-        if (controller.is_dual_right_connected) {
+-            controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++    }
++    if (!set_up_elsewhere) {
++        if (controller_type == Core::HID::NpadStyleIndex::JoyconDual) {
++            if (controller.is_dual_left_connected) {
++                controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::LeftIndex,
++                                                  Common::Input::PollingMode::Active);
++            }
++            if (controller.is_dual_right_connected) {
++                controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++                                                  Common::Input::PollingMode::Active);
++            }
++        } else {
++            controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::AllDevices,
+                                               Common::Input::PollingMode::Active);
+         }
+-    } else {
+-        controller.device->SetPollingMode(Core::HID::EmulatedDeviceIndex::AllDevices,
+-                                          Common::Input::PollingMode::Active);
+     }
+ 
+     npad_resource.SignalStyleSetUpdateEvent(aruid, npad_id);

@@ -60,6 +60,8 @@ converts the game's save; a copy of the saves from before the first one is in
 
 ## Patches
 
-`patches/*.patch` are applied in name order to the fetched source, once. A patch that no
-longer applies to a new version stops the build. Our own source files for Eden are in
+`patches/` is our changes to Eden as a patch set, one change each, made into the branch
+`gabetv` of the fetched source the first time `./build.sh` runs. A patch that no longer
+applies to a new version stops the build. To change Eden, commit on that branch in
+`build/src` and run `./build.sh --export-patches`. Our own source files for Eden are in
 `driver/`; `./build.sh` places them in Eden's tree.

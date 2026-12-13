@@ -6,23 +6,41 @@ How our build of Eden differs from Eden's own, and why. For building and install
 
 ## What is ours
 
-- **`build.sh`** fetches a pinned Eden version, places our own source files in its tree,
-  applies `patches/*.patch` and builds a plain folder. Eden's own copy of `fmt` is built in
+- **`build.sh`** fetches a pinned Eden version, makes our branch of it from `patches/`,
+  places our own source files in its tree and builds a plain folder. Eden's own copy of `fmt` is built in
   (`-Dfmt_FORCE_BUNDLED=ON`): the version in SteamOS's repositories is newer than the one
   Eden is written for and doesn't compile with it.
 - **`driver/tv_controllers.{h,cpp}`** go to `src/hid_core/frontend/`, and the controller
   service's contract, `../../controllers/protocol/emulator.h`, goes next to them as
   `tv_emulator_protocol.h`. They link into Eden, so they are GPL-3 like Eden.
-- **`patches/tv-controllers.patch`** is the hooks in Eden's own files, kept as few as
-  possible so that a new Eden version rarely conflicts with them. It also carries fixes to
-  Eden's own services that Ring Fit needs: the IR camera's processors; the ring's
-  calibration checks; a network request settled as soon as it is submitted (Eden left it
-  on hold until the game asked for its result, and Ring Fit 5.0.0, which waits for the
-  state to change, stopped at the start of a world); temporary storage emptied once per
-  run, not for every process (the settings menu's start wiped the icons the game had put
-  there for it, and the game's thread that cleans up after the menu died, so quitting
-  hung). For debugging, only the application waits for the GDB stub, and every break
-  logs the process it came from.
+- **`patches/`** is our branch of Eden, `gabetv` in `build/src` on top of the pinned
+  version, exported with `git format-patch` (`./build.sh --export-patches`). A fresh
+  `build/src` gets the branch made from it (`git am`); a branch that differs from it gets
+  a note. One commit per change, each message saying why, so that a commit can be
+  amended or fixed up where it belongs and offered to Eden on its own. Two kinds:
+  - **Fixes to Eden itself**, which apply to plain Eden one by one and are candidates for
+    upstream (their comments still name Ring Fit and would be made general first):
+    `nifm` settles a network request as soon as it is submitted (Ring Fit 5.0.0 waited
+    for the state to change and stopped at the start of a world); `fs` empties temporary
+    storage once per run, not for every process (a library applet's start wiped what the
+    game had put there for it); `irs` gives the right Joy-Con back to its earlier mode when
+    a camera processor stops (the ring after the heart-rate check); `hid` leaves the
+    polling mode alone for a controller another applet has set up (the ring after Ring
+    Fit's settings), and gives an applet the controllers' halves and assignment as another
+    applet has them (Ring Fit's settings saw the Joy-Cons the game had taken apart as a
+    pair), makes the applet given the input the active one, so that one it opens takes its
+    hold type (nothing made an applet active, and Ring Fit's settings held Joy-Cons
+    upright), and turns a sideways single Joy-Con in the system's view of it, which system
+    applets read (Ring Fit's settings read the right Joy-Con as held upright, its stick not
+    at all); `hidbus` calculates the Ring-Con's calibration checks; `debugger`
+    holds only the application for the GDB stub and names the process of every break.
+    The first two are plain bugs, the next two most likely welcome, the checks minor, the
+    debugger change a convenience.
+  - **Ours** (`GabeTV:`), kept as few lines as possible so that a new Eden version rarely
+    conflicts with them: the hooks for the controller driver and the shell's player, the
+    Tera plugin processor on the real Joy-Con (not for upstream as it is: nothing in plain
+    Eden feeds it the MCU's data). While something is being looked into, a diagnostics
+    commit goes on top and comes out again once it is understood.
 
 ## Controllers
 

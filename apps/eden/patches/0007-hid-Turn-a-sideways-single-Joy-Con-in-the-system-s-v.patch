@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 19:16:03 +0100
+Subject: [PATCH] hid: Turn a sideways single Joy-Con in the system's view of
+ it
+
+The system's state of a controller (NpadSystemExtState) was its raw state. System applets
+read only its left stick and its buttons, so with a single right Joy-Con held sideways the
+stick did nothing and the buttons counted as held upright (Ring Fit Adventure's settings
+page, which asks for the right Joy-Con alone; the left one's stick moved its cursor). For a
+single Joy-Con of an applet holding Joy-Cons horizontally the stick is now the left stick,
+turned as held, and the buttons are named by where they sit: the right one is A, SL and SR
+are L and R. The style's own state is left as it is.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/hid_core/resources/npad/npad.cpp | 50 ++++++++++++++++++++++++++++
+ 1 file changed, 50 insertions(+)
+
+diff --git a/src/hid_core/resources/npad/npad.cpp b/src/hid_core/resources/npad/npad.cpp
+index fc3ffa1..d9b305b 100644
+--- a/src/hid_core/resources/npad/npad.cpp
++++ b/src/hid_core/resources/npad/npad.cpp
+@@ -27,6 +27,49 @@
+ #include "hid_core/resources/shared_memory_format.h"
+ 
+ namespace Service::HID {
++namespace {
++
++// The system's view of a single Joy-Con held sideways (NpadSystemExtState, which system
++// applets read: they look at its left stick and its buttons only). Its stick is the left
++// stick, turned as it is held, and its buttons are named by where they sit as held: the one
++// on the right is A, the shoulder buttons SL and SR are L and R. A right Joy-Con is turned
++// a quarter clockwise (its top to the right), a left one a quarter counterclockwise.
++void TurnSideways(NPadGenericState& state, Core::HID::NpadStyleIndex style) {
++    constexpr s32 direction = 0x4000; // half way, for the stick's direction bits
++    const auto held = state.npad_buttons;
++    auto& out = state.npad_buttons;
++    out.raw = Core::HID::NpadButton::None;
++    out.plus.Assign(held.plus);
++    out.minus.Assign(held.minus);
++    Core::HID::AnalogStickState stick{};
++    if (style == Core::HID::NpadStyleIndex::JoyconRight) {
++        stick = {.x = state.r_stick.y, .y = -state.r_stick.x};
++        out.a.Assign(held.x);
++        out.b.Assign(held.a);
++        out.y.Assign(held.b);
++        out.x.Assign(held.y);
++        out.l.Assign(held.right_sl);
++        out.r.Assign(held.right_sr);
++        out.stick_l.Assign(held.stick_r);
++    } else {
++        stick = {.x = -state.l_stick.y, .y = state.l_stick.x};
++        out.a.Assign(held.down);
++        out.b.Assign(held.left);
++        out.y.Assign(held.up);
++        out.x.Assign(held.right);
++        out.l.Assign(held.left_sl);
++        out.r.Assign(held.left_sr);
++        out.stick_l.Assign(held.stick_l);
++    }
++    out.stick_l_left.Assign(stick.x < -direction);
++    out.stick_l_right.Assign(stick.x > direction);
++    out.stick_l_down.Assign(stick.y < -direction);
++    out.stick_l_up.Assign(stick.y > direction);
++    state.l_stick = stick;
++    state.r_stick = {};
++}
++
++} // namespace
+ 
+ NPad::NPad(Core::HID::HIDCore& hid_core_, KernelHelpers::ServiceContext& service_context_)
+     : hid_core{hid_core_}, service_context{service_context_}, npad_resource{service_context} {
+@@ -651,6 +694,13 @@ void NPad::OnUpdate(const Core::Timing::CoreTiming& core_timing) {
+             libnx_state.npad_buttons.raw = pad_state.npad_buttons.raw;
+             libnx_state.l_stick = pad_state.l_stick;
+             libnx_state.r_stick = pad_state.r_stick;
++            NpadJoyHoldType hold_type{NpadJoyHoldType::Vertical};
++            if ((controller_type == Core::HID::NpadStyleIndex::JoyconLeft ||
++                 controller_type == Core::HID::NpadStyleIndex::JoyconRight) &&
++                npad_resource.GetNpadJoyHoldType(hold_type, aruid).IsSuccess() &&
++                hold_type == NpadJoyHoldType::Horizontal) {
++                TurnSideways(libnx_state, controller_type);
++            }
+             libnx_state.sampling_number =
+                 npad->system_ext_lifo.ReadCurrentEntry().state.sampling_number + 1;
+             npad->system_ext_lifo.WriteNextEntry(libnx_state);

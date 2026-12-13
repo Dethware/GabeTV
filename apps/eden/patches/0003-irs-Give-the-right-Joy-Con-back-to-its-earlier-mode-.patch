@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 18:55:39 +0100
+Subject: [PATCH] irs: Give the right Joy-Con back to its earlier mode when a
+ processor stops
+
+Starting a camera processor sets the right Joy-Con to IR, and stopping one set it to
+Active. A game that had the Ring-Con polled (Ring Fit Adventure's heart-rate check)
+switches it on once and doesn't ask again, so the ring stayed off. The mode before
+the camera is now kept and restored, unless something else changed it meanwhile.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/core/hle/service/hid/irs.cpp | 46 +++++++++++++++++++-------------
+ src/core/hle/service/hid/irs.h   |  9 +++++++
+ 2 files changed, 37 insertions(+), 18 deletions(-)
+
+diff --git a/src/core/hle/service/hid/irs.cpp b/src/core/hle/service/hid/irs.cpp
+index 7d7368f..184efee 100644
+--- a/src/core/hle/service/hid/irs.cpp
++++ b/src/core/hle/service/hid/irs.cpp
+@@ -85,8 +85,7 @@ Result IRS::StopImageProcessor(Core::IrSensor::IrCameraHandle camera_handle,
+     R_TRY(IsIrCameraHandleValid(camera_handle));
+ 
+     // TODO: Stop Image processor
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::Active);
++    StopCamera();
+     R_SUCCEED();
+ }
+ 
+@@ -103,8 +102,7 @@ Result IRS::RunMomentProcessor(
+     MakeProcessorWithCoreContext<MomentProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<MomentProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -122,8 +120,7 @@ Result IRS::RunClusteringProcessor(
+     MakeProcessorWithCoreContext<ClusteringProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<ClusteringProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -148,8 +145,7 @@ Result IRS::RunImageTransferProcessor(
+     auto& image_transfer_processor = GetProcessor<ImageTransferProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+     image_transfer_processor.SetTransferMemoryAddress(t_mem->GetSourceAddress());
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -190,8 +186,7 @@ Result IRS::RunTeraPluginProcessor(Core::IrSensor::IrCameraHandle camera_handle,
+     MakeProcessor<TeraPluginProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<TeraPluginProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -227,8 +222,7 @@ Result IRS::RunPointingProcessor(
+     MakeProcessor<PointingProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<PointingProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -296,8 +290,7 @@ Result IRS::RunImageTransferExProcessor(
+     auto& image_transfer_processor = GetProcessor<ImageTransferProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+     image_transfer_processor.SetTransferMemoryAddress(t_mem->GetSourceAddress());
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -318,8 +311,7 @@ Result IRS::RunIrLedProcessor(Core::IrSensor::IrCameraHandle camera_handle,
+     MakeProcessor<IrLedProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<IrLedProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -333,8 +325,7 @@ Result IRS::StopImageProcessorAsync(Core::IrSensor::IrCameraHandle camera_handle
+     R_TRY(IsIrCameraHandleValid(camera_handle));
+ 
+     // TODO: Stop image processor async
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::Active);
++    StopCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -357,6 +348,25 @@ Result IRS::IsIrCameraHandleValid(const Core::IrSensor::IrCameraHandle& camera_h
+     return ResultSuccess;
+ }
+ 
++void IRS::StartCamera() {
++    const auto mode = npad_device->GetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex);
++    if (mode != Common::Input::PollingMode::IR) {
++        mode_before_camera = mode;
++    }
++    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++                                Common::Input::PollingMode::IR);
++}
++
++void IRS::StopCamera() {
++    // Only if the camera still has the Joy-Con: whatever took it since decided for itself.
++    if (npad_device->GetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex) ==
++        Common::Input::PollingMode::IR) {
++        npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++                                    mode_before_camera);
++    }
++    mode_before_camera = Common::Input::PollingMode::Active;
++}
++
+ Core::IrSensor::DeviceFormat& IRS::GetIrCameraSharedMemoryDeviceEntry(
+     const Core::IrSensor::IrCameraHandle& camera_handle) {
+     const auto npad_id_max_index = static_cast<u8>(sizeof(StatusManager::device));
+diff --git a/src/core/hle/service/hid/irs.h b/src/core/hle/service/hid/irs.h
+index 58dfee6..563d02e 100644
+--- a/src/core/hle/service/hid/irs.h
++++ b/src/core/hle/service/hid/irs.h
+@@ -3,6 +3,7 @@
+ 
+ #pragma once
+ 
++#include "common/input.h"
+ #include "core/core.h"
+ #include "core/hle/service/cmif_types.h"
+ #include "core/hle/service/service.h"
+@@ -154,7 +155,15 @@ private:
+         return static_cast<T&>(*processors[index]);
+     }
+ 
++    // The camera shares the right Joy-Con with the ring: switching the camera on puts what the
++    // Joy-Con was doing aside, and switching it off goes back to that. A game switches the
++    // ring on once and expects it to stay on; Ring Fit's heart-rate check stopped the ring
++    // for good when the camera went straight back to plain input.
++    void StartCamera();
++    void StopCamera();
++
+     Core::HID::EmulatedController* npad_device = nullptr;
++    Common::Input::PollingMode mode_before_camera = Common::Input::PollingMode::Active;
+     StatusManager* shared_memory = nullptr;
+     std::array<std::unique_ptr<ProcessorBase>, 9> processors{};
+ };

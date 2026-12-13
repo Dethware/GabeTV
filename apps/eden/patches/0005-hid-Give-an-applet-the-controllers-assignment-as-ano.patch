@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 19:06:57 +0100
+Subject: [PATCH] hid: Give an applet the controllers' assignment as another
+ applet has it
+
+Which halves of a pair are there and how the Joy-Cons are assigned (dual or single) were
+kept per applet resource user id, and a controller appearing for a new applet started from
+the defaults. After a game took a pair apart, a library applet it opened saw the single
+right Joy-Con as assigned dual and the left one as a whole pair (Ring Fit Adventure's
+settings, whose own hint asks for the right Joy-Con alone). A controller appearing for an
+applet now takes them from an applet that already has it set up; a change the applet makes
+itself still sets them first.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/hid_core/resources/npad/npad.cpp | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/src/hid_core/resources/npad/npad.cpp b/src/hid_core/resources/npad/npad.cpp
+index 0e3d24f..9c2fa05 100644
+--- a/src/hid_core/resources/npad/npad.cpp
++++ b/src/hid_core/resources/npad/npad.cpp
+@@ -425,6 +425,26 @@ void NPad::RequestPadStateUpdate(u64 aruid, Core::HID::NpadIdType npad_id) {
+         return;
+     }
+     if (controller.device->IsConnected() && !controller.is_connected) {
++        // Which halves of a pair are there and how the Joy-Cons are assigned belong to the
++        // controllers, not to each applet: a controller appearing for an applet while another
++        // already has it set up takes them from there. Otherwise a library applet the game
++        // opens sees the defaults (Ring Fit's settings saw the left Joy-Con the game had taken
++        // apart as a whole pair). Only here: a change the applet makes itself (SetNpadMode,
++        // merging) sets them before setting the controller up again.
++        for (std::size_t aruid_index = 0; aruid_index < AruidIndexMax; ++aruid_index) {
++            const auto* data =
++                applet_resource_holder.applet_resource->GetAruidDataByIndex(aruid_index);
++            const auto& other = controller_data[aruid_index][NpadIdTypeToIndex(npad_id)];
++            if (data == nullptr || !data->flag.is_assigned || data->aruid == aruid ||
++                !other.is_connected || other.shared_memory == nullptr ||
++                controller.shared_memory == nullptr) {
++                continue;
++            }
++            controller.is_dual_left_connected = other.is_dual_left_connected;
++            controller.is_dual_right_connected = other.is_dual_right_connected;
++            controller.shared_memory->assignment_mode = other.shared_memory->assignment_mode;
++            break;
++        }
+         InitNewlyAddedController(aruid, npad_id);
+     }
+ 

@@ -6508,6 +6508,109 @@ says "Navigate this screen using [stick] and [buttons] on the Joy-Con (R)".
   value was changed, which Eden ignores. Both lines set now.
 - Tried (about 19:10): settings menu, the normal menu, quitting: "No more white screen. It
   exits properly". The log has 20 breaks, all the menu's loading of its NROs, none a panic.
+
+## Eden's patch as a patch set (2026-12-13, evening)
+
+The user: "we should separate the patch into a patch set and consider what could go
+upstream", and "Realistically, we could have those as Git commits too". Done as one
+commit per change on a branch `gabetv` in `build/src`, built in the index from the
+working tree so nothing rebuilt (a throwaway script), and exported with `git format-patch`
+into `patches/`: six fixes to Eden itself (`nifm`, `fs`, `irs`, `hid`, `hidbus`,
+`debugger`), each of which applies to plain v0.2.1 alone, and three of ours (`GabeTV:`
+controllers, the Tera plugin processor, the hold type logging). Replayed with `git am` on a
+fresh checkout of v0.2.1 it gives the same tree as the branch
+(`f3cb85b997d2f08348737f16a57e15bb141a9662`). Eden's version string now says `gabetv`
+(its build id comes from the branch name).
+
+## What the settings menu sees of the controllers (2026-12-13, evening)
+
+Before fixing the menu's view of the Joy-Cons (the user: "Let's log more. It's better than
+guessing."): `NPad::UpdateControllerAt` sets the style on the one `EmulatedController` of
+a player, shared by every program, so the menu may well get the single right Joy-Con as
+player 1 and the left one as player 2, rather than the pair. The diagnostics commit now also
+logs, at info, every applet resource user id registering, the styles each supports, every
+npad set up or disconnected for each (style, assignment, which halves of a pair), and
+every `SetNpadMode` (deployed about 19:35).
+- Read after one visit (about 19:40). The game (aruid 81), after its `SetNpadMode` (single,
+  right): npad 0 style 7 (right Joy-Con) assignment 1 (single); npad 1 style 5 (pair) with
+  only the left half. Each settings page (aruids 82 and 83, one per page): npad 0 style 7
+  but assignment 0 (dual), npad 1 style 5 with **both** halves marked there. So the menu
+  saw player 2 as a whole pair held in hands. Eden keeps the halves and the assignment per
+  applet resource user id, and an applet's controller appearing starts from the defaults;
+  on a Switch they are the controllers'.
+- Fix, a commit of its own among the fixes to Eden (`hid: Give an applet the controllers'
+  assignment as another applet has it`, applies alone to v0.2.1): a controller appearing
+  for an applet (`RequestPadStateUpdate`) takes the halves and assignment from an applet
+  that already has it set up. Not in `InitNewlyAddedController`, which a `SetNpadMode` of
+  the applet's own also goes through: there the copy would undo the applet's own change.
+  Moved next to the other `hid` fix in a separate worktree, so the build's files weren't
+  touched. Deployed about 19:50.
+- Tried (about 19:55): "That seems the same as before". The log: each settings page
+  (aruids 82 to 84) now gets the controllers exactly as the game has them (npad 0 right
+  Joy-Con, single; npad 1 pair style with only the left half). So the halves and the
+  assignment weren't what the user sees; the fix stays (it is what a Switch does), the
+  cause is still open.
+- The user, exactly: "Left joycon stick moves the cursor. Right joycon stick does nothing.
+  Right joycon buttons are rotated as if it was held in hand. A confirms, B goes back,
+  etc. I would expect X to confirm, A to go back, etc." And of the Switch: the menu "was
+  a bit special on the switch too. It definitely doesn't recognize the ring con gestures."
+- Eden's source: the system's view of a controller (`NpadSystemExtState`, written next to
+  the style's own state in `NPad::OnUpdate`, which Eden's comment thinks only libnx reads)
+  is the raw state. System applets read its left stick and its buttons: the right
+  Joy-Con's stick (its right stick) went unread, the left Joy-Con's moved the cursor, the
+  buttons came as held upright. The game reads the right Joy-Con's own state and turns it
+  itself (it works in the game). Fix, another commit among the fixes to Eden (`hid: Turn a
+  sideways single Joy-Con in the system's view of it`, applies alone to v0.2.1): for a
+  single Joy-Con of an applet holding Joy-Cons horizontally, the stick becomes the left
+  stick, turned as held (right Joy-Con: x from its y, y from its -x), and the buttons are
+  named by where they sit (right Joy-Con: X is A, A is B, B is Y, Y is X, SL and SR are L
+  and R; left Joy-Con: its arrows the same way). Deployed about 20:10.
+- Tried: "still the same". The turn applies only to an applet holding Joy-Cons
+  horizontally, and the menu never sets a hold type; that it inherits the game's was
+  assumed, not seen. The diagnostics commit now logs, for each applet and npad, its style,
+  its hold type and whether its system view is turned, when that changes (deployed about
+  20:20).
+- Read after one visit: the game (81) npad 0 style 7 hold type 1 (horizontal), system view
+  turned; the settings page (82) npad 0 style 7 hold type **0** (vertical), "as it is".
+  `ApplyNpadSystemCommonPolicy` gives an applet `default_hold_type`, which
+  `NPadResource::SetAppletResourceUserId` takes from the active applet when another
+  becomes active; nothing in Eden calls that, so the default stayed vertical. On a Switch
+  the system sets the active applet when the input moves. Fix, another commit among the
+  fixes to Eden (`hid: Make the applet given input the active one for the npads`, applies
+  alone to v0.2.1): `ResourceManager::EnableInput(aruid, true)`, which AM calls for the
+  applet getting the input, now also makes it the active one. Deployed about 20:30.
+- Tried: "Still weird". The log: the settings page (82) still hold type 0. Not known
+  whether AM gives it the input at all, or in an order where nothing carries over; the
+  diagnostics now log every applet made active (with its hold type then) and what
+  `ApplyNpadSystemCommonPolicy` starts from (the default hold type, the active applet).
+- Read after one visit: the settings pages (82, 83) were made active, each with hold type
+  0, and their policy started from default hold type 0; the game (81) was never made
+  active. AM registers every applet with its input on (`RegisterAppletResourceUserId(…,
+  true)`) and gives the application its input that way only, so `EnableInput` never came
+  for it. The commit now also makes an applet registered with its input on the active one
+  (folded into it in a separate worktree; deployed about 20:55).
+- Tried: "still the same". The log: the game (81) is now made active at its registration,
+  sets hold type 1 while active, and yet the settings page (82), made active at its own
+  registration, starts from default hold type 0. Something between the game's setting and
+  the switch leaves the active data's hold type at 0; not seen where. The diagnostics now
+  also log every active switch (from, to, the active data's hold type then) and every hold
+  type set (and which applet is active then); deployed about 21:05.
+- Read: the game (81) active from its registration, sets hold type 1 while active (9.3 and
+  10.6 s); the settings page (82) registers at 79.80 s, the switch 81 -> 82 sees the
+  active data's hold type 1, and still its policy at 80.20 s starts from default 0. Between
+  them `NPadResource` sets the new applet up, and while that applet is the active one it
+  takes the default from the active data, now the new applet's own (vertical). Made active
+  at its registration was too early for an applet after the first. The commit now makes an
+  applet active at its registration only while none is (the application at its start);
+  later ones become active when AM gives them the input, after they are set up.
+- Tried (about 21:10): "It does the right thing now". The log: the settings page (82) made
+  active at 60.61 s from the game (81), its npad 0 style 7, hold type 1, system view
+  turned. So three fixes together: the controllers' assignment for a new applet (0005),
+  the applet given the input made the active one (0006), and the sideways single Joy-Con
+  turned in the system's view (0007).
+- The diagnostics commit taken out again at the user's word ("Let's take it out"), about
+  21:15: the patch set is now eleven, the eight fixes to Eden and three of ours; rebuilt
+  and deployed.
 - The user also heard "some sound glitches switching between the menus". Not looked at.
 
 ## Waydroid prerequisites

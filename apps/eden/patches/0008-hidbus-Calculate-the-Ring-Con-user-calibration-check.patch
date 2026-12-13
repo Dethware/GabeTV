@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Petr=20Mr=C3=A1zek?= <peterix@gmail.com>
+Date: Sun, 13 Dec 2026 18:55:39 +0100
+Subject: [PATCH] hidbus: Calculate the Ring-Con user calibration checks
+
+The checks were fixed numbers for the fixed values. They are CRC-8, polynomial 0x8d,
+from 0, over the value's two bytes, little endian: the only common CRC-8 that gives
+228, 239 and 225 for 2500, -2500 and 2280. With other values and the old checks Ring
+Fit Adventure says the ring's user data is corrupted.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/hid_core/hidbus/ringcon.h | 23 ++++++++++++++++++++---
+ 1 file changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/src/hid_core/hidbus/ringcon.h b/src/hid_core/hidbus/ringcon.h
+index a48eeed..de5f969 100644
+--- a/src/hid_core/hidbus/ringcon.h
++++ b/src/hid_core/hidbus/ringcon.h
+@@ -15,6 +15,23 @@ class EmulatedController;
+ 
+ namespace Service::HID {
+ 
++// A Ring-Con user calibration value's check: CRC-8, polynomial 0x8d, from 0, over the value's
++// two bytes (little endian). The only common CRC-8 that gives the checks the real ring's
++// values came with (228, 239 and 225 for 2500, -2500 and 2280). With a wrong one Ring Fit
++// says the ring's "user-data settings" are corrupted.
++constexpr u16 RingCalibrationCrc(s16 value) {
++    u8 crc = 0;
++    for (const u8 byte : {static_cast<u8>(value & 0xff), static_cast<u8>((value >> 8) & 0xff)}) {
++        crc ^= byte;
++        for (int bit = 0; bit < 8; ++bit) {
++            crc = static_cast<u8>((crc & 0x80) ? (crc << 1) ^ 0x8d : crc << 1);
++        }
++    }
++    return crc;
++}
++static_assert(RingCalibrationCrc(2500) == 228 && RingCalibrationCrc(-2500) == 239 &&
++              RingCalibrationCrc(2280) == 225);
++
+ class RingController final : public HidbusBase {
+ public:
+     explicit RingController(Core::System& system_, KernelHelpers::ServiceContext& service_context_);
+@@ -243,9 +260,9 @@ private:
+         .zero_max = idle_value + idle_deadzone,
+     };
+     UserCalibration user_calibration = {
+-        .os_max = {.value = range, .crc = 228},
+-        .hk_max = {.value = -range, .crc = 239},
+-        .zero = {.value = idle_value, .crc = 225},
++        .os_max = {.value = range, .crc = RingCalibrationCrc(range)},
++        .hk_max = {.value = -range, .crc = RingCalibrationCrc(-range)},
++        .zero = {.value = idle_value, .crc = RingCalibrationCrc(idle_value)},
+     };
+ 
+     Core::HID::EmulatedController* input;
