@@ -6347,6 +6347,171 @@ then worked on the second try": **Pulse 127 / min, Moderate Exercise (70%)**.
   (rumble now and then). So drops happen without the remote too, though this was one in
   about 45 minutes of play.
 
+## Ring Fit's update 5.0.0 (2026-12-13, evening)
+
+The user put the update (`01002FF008C24800`, v327680, that is 5.0.0; an NSP of 500 MB) in
+gabecube's home folder: "Supposedly there's a way for it to be added from the normal eden
+ui, or it can find it somehow." Eden's interface isn't shown when the shell starts the game.
+
+- Eden's source: `FileSystemController::CreateFactories` makes an `ExternalContentProvider`
+  from `Settings::values.external_content_dirs` (`Paths\external_content_dirs` in
+  `qt-config.ini`) whenever the system is set up, so also with `-g`; it scans each folder
+  and its subfolders for NSP and XCI files, and the patch manager looks there first for a
+  title's update. Nothing is installed into the NAND.
+- Done 17:14, Eden closed: the saves copied to `~/apps/eden/user/save-before-update-5.0.0`
+  (an update converts its game's save), the NSP moved to
+  `~/Games/Emulators/Switch/ringfit/updates/`, and that folder made Eden's one external
+  content folder (`qt-config.ini` copied to `qt-config.ini.before-updates` first). A
+  folder of its own: the game's own folder also has `ROM.xci`, which a scan would read as
+  well.
+- The link from Eden's SD card content folder to the Switch SD card copy (14:31) is still
+  in place; it found no update.
+- Started from the shell's tile at about 17:20: Eden's log "ExeFS: Update (v0.5.0) applied
+  successfully" and the same for the RomFS, `main` now build id `B0A94A27…` (1.0.0 was
+  `BC4CCE89…`), and the game showed its "Update Notice" ("You can now use online features,
+  set alarms for workout reminders, and more!"). The ring, the camera and the settings
+  menu's fix are not tried on 5.0.0 yet.
+- **Stuck at world 4's title card** ("World 04, The Nation of Sporta"; the game still
+  rumbled, so it ran). Eden's log, read after the user closed it: at 382.7 s the game asked
+  `IsAnyInternetRequestAccepted`, which Eden answers yes whenever the machine has an IPv4
+  address and its airplane mode is off, then for its ID token cache, then had Nintendo's
+  name server resolve `g2db19f00-%.s.n.srv.nintendo.net` (Eden: `EAI_AGAIN`), and then
+  nothing more until it was closed at 638.8 s. 1.0.0 never asked. *Inferred:* 5.0.0's
+  online features wait for a server that never answers.
+- Eden's airplane mode switched on (`airplane_mode=true` in `qt-config.ini`, the file
+  copied to `qt-config.ini.before-airplane` first), 17:31: the internet check then says
+  no, and the game shouldn't try anything online.
+- **Still stuck** at the same card ("Still getting stuck on that one"). This run's log:
+  at the start (50.5 s) the game asked for the network, got no, asked `GetAppletInfo`
+  (Eden: all zeros), Eden started a stub for "applet_id=00", and the game logged a
+  "Userspace PANIC" and carried on. Entering world 4 (80.7 s): `SetConnectionConfirmationOption`
+  on a new request, then nothing at all until it was closed at 214.6 s. Eden's `IRequest`
+  (`core/hle/service/nifm/nifm.cpp`): `Submit` puts the request on hold and only
+  `GetResult` moves it on, to accepted or invalid. *Inferred:* the game waits for the
+  request's state to change after submitting it, as a Switch's own nifm changes it a
+  moment later, and with Eden it never did; the first hang, with the internet reported,
+  went the same way after its name lookup failed. Our patch now has `Submit` decide at
+  once (accepted with a connection, invalid without) and signal the change. Airplane mode
+  stays on.
+- Deployed about 17:45: world 4 started ("Alright.. That's working").
+
+## Ring Fit's settings menu sees the Joy-Cons as a pair (2026-12-13, evening)
+
+The user, in the settings menu on 5.0.0: "it is using both joycons as if they were held in
+hands"; "The rotated buttons and using the wrong stick is confusing." In the game itself
+"The buttons and sticks behave correctly ... (using right joycon in the ring)". The menu
+says "Navigate this screen using [stick] and [buttons] on the Joy-Con (R)".
+
+- Eden with `SetNpadJoyHoldType` logged at info (deployed about 17:55): the game
+  (applet resource user id 81) sets hold type 1, horizontal, at 9.4 and 10.7 s, then
+  `SetNpadJoyAssignmentModeSingle` for player 1's right Joy-Con. The settings menu (82)
+  sets none: `ApplyNpadSystemCommonPolicy` gives it Eden's default, which is the hold type
+  of the program that was in front, so horizontal too.
+- Eden's `NPad::SetNpadMode` splits the pair in the controller data of the program that
+  asked (`GetControllerFromNpadIdType(aruid, …)`), and so does `Split` through our patch.
+  The settings menu has data of its own, where the pair was never split. *Inferred:* on a
+  Switch the split belongs to the controllers, and the menu would see a single right
+  Joy-Con held sideways, as its hint says.
+- Leaving the menu with "a button that opens the other game menu" (79.9 s): 0.02 s after
+  the menu's window went away, `SetTerminateResult` with `0xffffffff` and a "Userspace
+  PANIC", then the menu's `PushOutData` and `ExitProcessAndReturn`. The game went on (Home
+  paused it at 88.9 s, it carried on at 91.2 s), so the break was most likely the menu's
+  own process on its way out; which process broke isn't in the log. The same break came
+  once at the start of an earlier run (50.8 s), also without the game stopping.
+- **The white screen** came when the user ended the session: the game saved (`Commit`,
+  111.6 s), started a network request (`SetConnectionConfirmationOption`, 112.8 s) and
+  logged nothing more until it was closed at 565 s. The same kind of wait as world 4, past
+  the fix for that one. Eden now logs its network service at debug level
+  (`log_filter="*:Info Service.NIFM:Debug"`, the settings copied to
+  `qt-config.ini.before-nifm-debug` first) to see where it waits.
+- Reproduced with that (Eden started about 18:20): every request is settled at once now,
+  at the start (40.0 s), after a save (61.0 s) and at the session's end (85.2 s), each
+  `Submit`, two state changes, `GetRequestState` and `GetResult` twice. After 61.0 s the
+  game went on and opened its web menu three times; after 85.2 s it called no service at
+  the info level, nor the network service at debug, until it was paused at 91.9 s. So it
+  waits on something else. Next: debug logging for the services an online feature may
+  use (accounts, applets, BCAT, friends, notifications, play reports, SSL, sockets, time;
+  `log_filter` in `qt-config.ini`).
+- Reproduced with that (about 18:16): the session's save at 82.8 s, then the game asked for
+  the calendar time once a frame (two calls every 16.7 ms), `CheckAvailability` (accounts)
+  at 83.9 s, the network request at 83.97 s settled as before, and from then until it was
+  paused at 92.4 s nothing but the calendar time, once a frame. The game runs, renders and
+  calls no other service while the screen stays white. Not known what it waits for; 5.0.0
+  added alarms for workout reminders, and the time read every frame may belong to that
+  (not checked).
+- Next, the user's choice ("Let's try airplane mode off first"): airplane mode off again
+  (about 18:25), so a request is accepted and the game's attempt to reach Nintendo fails
+  on its own; the detailed logging stays on.
+- Same white screen (Eden started about 18:20:29): the save at 94.2 s, `CheckAvailability`,
+  the request accepted, the sockets registered, `IsAnyInternetRequestAccepted` (yes),
+  `EnsureIdTokenCacheAsync` (Eden's is complete at once, with success), the name lookup of
+  `g2db19f00-%.s.n.srv.nintendo.net` refused (`EAI_AGAIN`), `HasDone` at 95.40 s, and from
+  then only the calendar time once a frame until it was paused at 113.3 s. Before that the
+  game answered the Joy-Con's presses with a rumble each (up to 18:22:02); after it, presses
+  (18:22:14 to 18:22:43) got no rumble. So with or without the internet reported, the game
+  ends up in the same state: its frame loop runs, it takes no input, and it calls no
+  service. *Inferred:* one of its own threads waits for something that never comes; what,
+  the logs can't show.
+- The session is saved before the white screen (`Commit` each time), so closing the game
+  from the shell then loses nothing.
+- Airplane mode back on (about 18:35): the same result, and the game doesn't try to reach
+  Nintendo.
+- Next, the user's choice ("Let's debug this"): Eden's GDB stub switched on (`use_gdbstub`,
+  port 6543, which it opens on every address; the settings copied to
+  `qt-config.ini.before-gdbstub` first), to see what each of the game's threads waits on at
+  the white screen. A debugger attaching pauses the emulation; reached through ssh.
+- Eden's log written as it goes, at the user's asking ("making the log flush without
+  exiting eden"): Eden flushes its log file only for an error or when it closes, unless
+  `flush_line` (Miscellaneous) is on; switched on. The clock service's debug logging, two
+  lines a frame, taken back out of `log_filter`.
+- With the stub on, Eden waits at "Launching…" until a debugger attaches. The stub doesn't
+  support detaching, and gdb quitting while attached sends `k`, which Eden answers by
+  stopping the game (`ShutdownEmulation`): that ended the first try (156 s). So one gdb
+  stays attached for the whole run, through an ssh tunnel, and takes its commands from a
+  file (a throwaway script in the scratch folder).
+- With the debugger on, Eden suspends the main thread of every new process for the
+  debugger (`KProcess::Run`, `SuspendType::Debug`), not only the game's: opening the
+  settings menu (a library applet, its own process) locked the game, which waited for the
+  menu (18:33, 93.3 s).
+- The user: "that white screen only happens when entering the settings menu, then the
+  normal menu and then quitting". So the menu is part of it, and it broke ("Userspace
+  PANIC") on its way out every time. Our patch now holds only the application for the
+  debugger (`KProcess::Run`, and a break in `svc_exception.cpp`), and every break logs the
+  process it came from (deployed about 18:45).
+- **Caught** (Eden started 18:47, gdb attached through the tunnel): settings menu, then
+  the normal menu, then quitting. At 109.0 s, 0.03 s after the menu's window went away, a
+  break "in process Application (0x01002ff008c24000)": the game itself, thread
+  `DownloadThread`, PC `0x82daa4d4` in `nnSdk`. Its abort information names
+  `temp:/Icon0128`. The frames, by frame pointer: the game (`Billy.nss`, loaded at
+  `0x801a3000`) at `0x809de280` lists its icons, formats `Icon%04d` and calls `0x80a04ef0`,
+  which formats `temp:/%s` and calls through its import stub `0x8172b8b0` (GOT `0x8241e7a8`)
+  `nn::fs::CleanDirectoryRecursively(char const*)` (nnSdk `+0x657d0`, by the module's own
+  symbol table), whose last instruction is the call to abort: the call failed, and the
+  SDK's file system aborts on a failure the program doesn't handle. (The code was read from
+  a dump of the running process, kept in the scratch folder only.)
+- Why it failed: Eden's `SaveDataFactory` empties all temporary storage
+  (`nand/temp`) in its constructor, and `FileSystemController` makes one for every process
+  it registers (`RegisterProcess`) and every save data controller. The settings menu is a
+  process of its own, so opening it wiped what the game had just put in its temporary
+  storage for the menu (the icons), and the game, cleaning up after the menu, found the
+  folder gone. Its download thread died there, and quitting waits for that thread: the
+  white screen. On a Switch temporary storage is empty at the application's first use, not
+  at every process. Our patch now empties it once per run (not deployed yet).
+- The settings menu's pages also showed parts **upside down** (the user: "This specific
+  menu's graphics flash an upside down version sometimes"; a photo of the exercise log
+  with its lower half mirrored). Not looked at; most likely how Eden draws that web
+  applet.
+- Afterwards (about 19:05, Eden closed): the GDB stub off, `log_filter` back to
+  `*:Info` (`flush_line` stays on), the fix deployed. Airplane mode had been off since
+  18:35 although the file said `airplane_mode=true`: setting it false for the test, Eden
+  wrote it back on closing as a default (`airplane_mode\default=true`), and then only the
+  value was changed, which Eden ignores. Both lines set now.
+- Tried (about 19:10): settings menu, the normal menu, quitting: "No more white screen. It
+  exits properly". The log has 20 breaks, all the menu's loading of its NROs, none a panic.
+- The user also heard "some sound glitches switching between the menus". Not looked at.
+
+## Waydroid prerequisites
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

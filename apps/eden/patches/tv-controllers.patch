@@ -1,3 +1,89 @@
+diff --git a/src/core/file_sys/savedata_factory.cpp b/src/core/file_sys/savedata_factory.cpp
+index 0ba839e..f8bad8b 100644
+--- a/src/core/file_sys/savedata_factory.cpp
++++ b/src/core/file_sys/savedata_factory.cpp
+@@ -4,6 +4,7 @@
+ // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <atomic>
+ #include "common/assert.h"
+ #include "common/common_types.h"
+ #include "common/logging.h"
+@@ -60,7 +61,14 @@ SaveDataFactory::SaveDataFactory(Core::System& system_, ProgramId program_id_,
+     : system{system_}, program_id{program_id_}, dir{std::move(save_directory_)} {
+     // Delete all temporary storages
+     // On hardware, it is expected that temporary storage be empty at first use.
+-    dir->DeleteSubdirectoryRecursive("temp");
++    // Once per run only: a factory is made for every process and every save data controller,
++    // and emptying it each time wiped what a game had put there for a library applet it then
++    // opened (Ring Fit 5.0.0's icons for its settings page: the game, finding them gone, broke
++    // in nn::fs::CleanDirectoryRecursively and later hung on quitting).
++    static std::atomic_bool emptied{false};
++    if (!emptied.exchange(true)) {
++        dir->DeleteSubdirectoryRecursive("temp");
++    }
+ }
+ 
+ SaveDataFactory::~SaveDataFactory() = default;
+diff --git a/src/core/hle/kernel/k_process.cpp b/src/core/hle/kernel/k_process.cpp
+index 70e578f..591d64f 100644
+--- a/src/core/hle/kernel/k_process.cpp
++++ b/src/core/hle/kernel/k_process.cpp
+@@ -1008,8 +1008,9 @@ Result KProcess::Run(s32 priority, size_t stack_size) {
+         this->ChangeState(state);
+     };
+ 
+-    // Suspend for debug, if we should.
+-    if (m_kernel.System().DebuggerEnabled()) {
++    // Suspend for debug, if we should: the debugger follows the application only, and an
++    // applet held for it would never start.
++    if (m_kernel.System().DebuggerEnabled() && this->IsApplication()) {
+         main_thread->RequestSuspend(SuspendType::Debug);
+     }
+ 
+diff --git a/src/core/hle/kernel/svc/svc_exception.cpp b/src/core/hle/kernel/svc/svc_exception.cpp
+index 47b7568..bd2835c 100644
+--- a/src/core/hle/kernel/svc/svc_exception.cpp
++++ b/src/core/hle/kernel/svc/svc_exception.cpp
+@@ -18,6 +18,11 @@ void Break(Core::System& system, BreakReason reason, u64 info1, u64 info2) {
+         reason & static_cast<BreakReason>(~BreakReason::NotificationOnlyFlag);
+     bool notification_only = True(reason & BreakReason::NotificationOnlyFlag);
+ 
++    // Which program it is: a game and the applets it opens break alike.
++    auto& process = GetCurrentProcess(system.Kernel());
++    LOG_INFO(Debug_Emulated, "Break in process {} ({:#018x}), reason {:#x}", process.GetName(),
++             process.GetProgramId(), static_cast<u32>(reason));
++
+     bool has_dumped_buffer{};
+     std::vector<u8> debug_buffer;
+ 
+@@ -109,7 +114,8 @@ void Break(Core::System& system, BreakReason reason, u64 info1, u64 info2) {
+     const bool is_hbl = GetCurrentProcess(system.Kernel()).IsHbl();
+     const bool should_break = is_hbl || !notification_only;
+ 
+-    if (system.DebuggerEnabled() && should_break) {
++    // The debugger follows the application only; an applet stopped for it would never go on.
++    if (system.DebuggerEnabled() && should_break && process.IsApplication()) {
+         auto* thread = system.Kernel().GetCurrentEmuThread();
+         system.GetDebugger().NotifyThreadStopped(thread);
+         thread->RequestSuspend(Kernel::SuspendType::Debug);
+diff --git a/src/core/hle/service/hid/hid_server.cpp b/src/core/hle/service/hid/hid_server.cpp
+index f29cf4e..3302c33 100644
+--- a/src/core/hle/service/hid/hid_server.cpp
++++ b/src/core/hle/service/hid/hid_server.cpp
+@@ -756,8 +756,9 @@ Result IHidServer::ActivateNpadWithRevision(NpadRevision revision,
+ }
+ 
+ Result IHidServer::SetNpadJoyHoldType(ClientAppletResourceUserId aruid, NpadJoyHoldType hold_type) {
+-    LOG_DEBUG(Service_HID, "called, applet_resource_user_id={}, hold_type={}", aruid.pid,
+-              hold_type);
++    // Info, not debug: which way each program (the game, its applets) holds a single Joy-Con.
++    LOG_INFO(Service_HID, "called, applet_resource_user_id={}, hold_type={}", aruid.pid,
++             hold_type);
+ 
+     if (hold_type != NpadJoyHoldType::Horizontal && hold_type != NpadJoyHoldType::Vertical) {
+         // This should crash console
 diff --git a/src/core/hle/service/hid/irs.cpp b/src/core/hle/service/hid/irs.cpp
 index 7d7368f..73dbd93 100644
 --- a/src/core/hle/service/hid/irs.cpp
@@ -164,6 +250,23 @@ index 58dfee6..563d02e 100644
      StatusManager* shared_memory = nullptr;
      std::array<std::unique_ptr<ProcessorBase>, 9> processors{};
  };
+diff --git a/src/core/hle/service/nifm/nifm.cpp b/src/core/hle/service/nifm/nifm.cpp
+index a0302a5..04999fe 100644
+--- a/src/core/hle/service/nifm/nifm.cpp
++++ b/src/core/hle/service/nifm/nifm.cpp
+@@ -388,6 +388,12 @@ private:
+ 
+         if (state == RequestState::NotSubmitted) {
+             UpdateState(RequestState::OnHold);
++            // Decided at once, as a Switch's own nifm does a moment after: left on hold until
++            // the game asked for the result, a game that waits for the state to change waited
++            // for ever (Ring Fit 5.0.0 entering a world).
++            const bool has_connection = Network::GetHostIPv4Address().has_value() &&
++                                        !Settings::values.airplane_mode.GetValue();
++            UpdateState(has_connection ? RequestState::Accepted : RequestState::Invalid);
+         }
+ 
+         IPC::ResponseBuilder rb{ctx, 2};
 diff --git a/src/hid_core/CMakeLists.txt b/src/hid_core/CMakeLists.txt
 index c740cdb..5ecaa39 100644
 --- a/src/hid_core/CMakeLists.txt

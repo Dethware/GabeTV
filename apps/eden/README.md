@@ -47,6 +47,17 @@ Switch's system files, saves, shader caches. `./deploy.sh` creates that folder a
 touches what is in it. The game, keys and firmware themselves are in
 `~/Games/Emulators/Switch/`.
 
+Eden's airplane mode is on: games are told there is no internet. Ring Fit's update has
+online features, and with internet reported it waited for a Nintendo server at the start of
+a world.
+
+Game updates (and add-ons) are NSP files in `~/Games/Emulators/Switch/ringfit/updates/`
+(its subfolders too): Eden looks there whenever it starts and uses the newest update it
+finds, nothing is installed. That folder is set in Eden's settings
+(`~/apps/eden/user/config/qt-config.ini`, `Paths\external_content_dirs`). An update
+converts the game's save; a copy of the saves from before the first one is in
+`~/apps/eden/user/save-before-update-5.0.0/`.
+
 ## Patches
 
 `patches/*.patch` are applied in name order to the fetched source, once. A patch that no

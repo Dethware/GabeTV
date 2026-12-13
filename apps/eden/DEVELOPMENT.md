@@ -14,7 +14,15 @@ How our build of Eden differs from Eden's own, and why. For building and install
   service's contract, `../../controllers/protocol/emulator.h`, goes next to them as
   `tv_emulator_protocol.h`. They link into Eden, so they are GPL-3 like Eden.
 - **`patches/tv-controllers.patch`** is the hooks in Eden's own files, kept as few as
-  possible so that a new Eden version rarely conflicts with them.
+  possible so that a new Eden version rarely conflicts with them. It also carries fixes to
+  Eden's own services that Ring Fit needs: the IR camera's processors; the ring's
+  calibration checks; a network request settled as soon as it is submitted (Eden left it
+  on hold until the game asked for its result, and Ring Fit 5.0.0, which waits for the
+  state to change, stopped at the start of a world); temporary storage emptied once per
+  run, not for every process (the settings menu's start wiped the icons the game had put
+  there for it, and the game's thread that cleans up after the menu died, so quitting
+  hung). For debugging, only the application waits for the GDB stub, and every break
+  logs the process it came from.
 
 ## Controllers
 
@@ -133,6 +141,17 @@ the `…\default` line above it says `false`:
 - `region_index=2` (Europe) and `language_index=12` (British English). With the default,
   USA, Ring Fit asks "Canada or outside Canada" and uses imperial units outside.
 - `enable_joycon_driver=false`, `udp_input_servers=` (empty).
+- `airplane_mode=true`: games are told there is no internet (Ring Fit 5.0.0's online
+  features waited for a Nintendo server).
+- `flush_line=true`: the log (`user/log/eden_log.txt`) is written line by line. Without
+  it Eden writes it out only for an error or when it closes, so a game that hangs leaves
+  its last minutes unwritten.
+- Eden writes the whole file back when it closes, and marks a value that equals its
+  default as `\default=true`: change a value only while Eden is closed, and set its
+  `\default` line to `false` with it.
+- For a hunt only, and set back after: `log_filter` with services at `Debug`, and
+  `use_gdbstub=true`, which opens a GDB stub on port 6543 (on every address) that pauses
+  the game while a debugger is attached.
 
 Eden must be started with `~/apps/eden` as its working directory: that is where it looks
 for `user/`.
