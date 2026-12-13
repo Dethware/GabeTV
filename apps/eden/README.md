@@ -5,7 +5,8 @@ plain folder: its binary plus the few libraries SteamOS doesn't have. It uses th
 and ffmpeg that SteamOS ships, and nothing is installed system-wide. It is built from source
 so that our own changes (`patches/`) can go on top of a pinned version.
 
-It is there for Ring Fit Adventure with the Joy-Cons and the Ring-Con. Its controllers
+It is there for Ring Fit Adventure with the Joy-Cons and the Ring-Con; its pulse check
+works with the right Joy-Con's IR camera. Its controllers
 come from the TV's controller service (`../../controllers`) and from nowhere else: the
 Joy-Cons and the Pro Controller, as that service has them. Eden's own controller settings
 have no effect, and other controllers (the Steam Controller) don't play in it. How that is

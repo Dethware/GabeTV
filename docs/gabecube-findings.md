@@ -6148,6 +6148,205 @@ small DHCP server on the cable, so both ends have fixed addresses.
   stays as built and the version is the one SteamOS 3.10.1 has; `verify.sh` still matches
   gabecube (361 packages).
 
+## The other Joy-Cons drop too; Ring Fit's heart-rate check (2026-12-13)
+
+Ring Fit Adventure from 13:17, with the other pair of Joy-Cons (R `70:F0:88:03:DD:CE`, L
+`70:F0:88:04:6D:7D`) and the Google TV Remote connected, to rule out the first pair's
+hardware ("The Google TV Remote's connection drops the Joy-Cons", 2026-12-11).
+
+- **The other pair drops as well.** The game refused sniff at 13:17:37 ("kept active"); the
+  left Joy-Con dropped at 13:21:08, "disconnect reason: Unknown", last report 184 ms
+  before. Its 2,669 reports lost on the radio count from 11:26, when it connected, most of
+  it idle. The remote was disconnected at 13:21:36 (`bluetoothctl disconnect`), at the
+  user's word ("Let's turn off that remote"). *Inferred:* the drops come from the remote's
+  connection, not from either pair of Joy-Cons. The fix is not decided.
+- **What Ring Fit asks of the camera.** The game switches the IR sensor on and off all the
+  time (`ActivateIrsensorWithFunctionLevel`, function level 3, and `DeactivateIrsensor`,
+  from 345 s on), around screens that may lead to the check. The camera itself only for the
+  check after a level, "Postworkout check" ("Press your right thumb lightly against the
+  Joy-Con", a 3-2-1 count): `RunTeraPluginProcessor` with **mode 5** and required MCU
+  version **6.26** (13:46:54), and `StopImageProcessorAsync` when the user pressed Stop
+  (13:52:04). No other processor was asked for. *Inferred:* the pulse is worked out by a
+  plugin running on the Joy-Con's own MCU, and the game reads the plugin's results (the
+  Tera plugin state has 0x12c bytes of plugin data), not a picture. How a Joy-Con is told to
+  run it isn't known to us; the Switch's own `hid` system module, in the firmware dump on
+  gabecube, is where it can be read.
+- **The ring stayed off after the check.** Eden has one polling mode for the right
+  Joy-Con: starting a camera processor sets it to IR (the service: "Eden no longer wants
+  the ring", `5b`, `22 00`), and stopping one sets it to Active, not back to the ring. The
+  game had switched the ring on at 254 s (`EnableJoyPollingReceiveMode`) and never asks
+  again, so squeezes and pulls did nothing from then on. Fixed in our patch: the IR
+  service remembers what the Joy-Con was doing when a camera processor starts and goes
+  back to it when it stops. Tried at 14:08: the camera from 14:08:51 to 14:08:59, and the
+  ring worked again after it ("Fix works"), "about a second of lag" first. That second
+  was the service's: from "Eden wants the ring" (14:08:59.62) to the first question to
+  the rail (`59`, 14:09:00.70) it waited for its timer's first second; the ring was there
+  at 14:09:00.79. The rail is now asked as soon as the second processor is configured.
+- With that (14:12), the lag was still there. The user's "lag" is the game answering the
+  Stop button on the check, not the ring: the button at 14:16:23.463, Eden's
+  `StopImageProcessorAsync` at 14:16:23.48 (186.641 s, Eden started 14:13:16.84), and the
+  screen about a second later. The service did nothing on the Joy-Con this time: Eden let go
+  of the ring at 14:16:16.96 and wanted it again at 14:16:23.48, but another of the ring's
+  users held it on all along (the MCU was switched on at 14:13:11.5, before Eden asked at
+  14:13:22), so the ring's values never stopped. *Inferred:* the game waits for something
+  after asking the camera to stop. Eden's stop leaves the shared memory as the processor set
+  it (mode TeraPluginProcessor, camera "Unconnected", internal status "Stopped"); what the
+  game waits for isn't known. Tried next: stopping a processor set the mode in the shared
+  memory back to none. The lag stayed ("Still lags"), so that went out again; the
+  deployed Eden still has it until the next deploy. Left as it is for now: with the real
+  camera wired up, what the shared memory shows comes from the Joy-Con's own state, and
+  the lag can be looked at again then (the user: "we will probably have to wire it up to
+  the real thing later anyway").
+- Asking the rail at once right after the MCU is switched on: no answer for 3 s at
+  14:13:11 (four rounds of three tries), then `2000` at 14:13:14.74; that was a fresh
+  connection, which also took several seconds before.
+- Eden writes its log to disk only on an error or when it closes: the file stopped at
+  13:46:43 while the game ran, and the camera calls appeared after the user closed Eden.
+  Read the log after closing Eden.
+- The game is 1.0.0, from the cartridge dump; no update is installed in Eden. The user
+  misses options of later versions, and finds squeezing the ring triggers too soon. The
+  copy of the Switch's SD card (`~/Games/Emulators/Switch/sdcard/Nintendo`, 43 GB, 203
+  items in `Contents/registered`) may hold the update; Eden's keys include `sd_seed`, so
+  Eden could read it. Tried at 14:31: Eden's `sdmc/Nintendo/Contents/registered` (empty)
+  replaced with a link to the copy's (139 files, the copy is from 2022). Ring Fit started
+  as before: the same `main` build id (`BC4CCE89…`), no update patched in, and no error
+  about the SD card's content in the log. *Inferred:* the update isn't in that copy (it
+  may be in the Switch's system memory, or installed after 2022); not checked file by
+  file, as nothing on gabecube decrypts them besides Eden. What Eden tells the game about the ring, against what
+  was measured on it: rest 3700 (±120), full squeeze 6420 (measured 6217), full pull 980
+  (measured 1474). The user calibration Eden reports keeps the checksums of Eden's own
+  numbers (2280, ±2500).
+
+## How the Switch runs the heart-rate plugin, read from its firmware (2026-12-13)
+
+The user chose to read the Switch's own system software for the plugin's commands ("Yes,
+read the firmware"), as no public source covers them: jc_toolkit and joycon-ircam-android
+document the camera's picture mode (IR mode 7: registers, 300-byte fragments and their
+acknowledgements) and list IR modes 8 to 10 as "hand analysis"; dekuNukem's notes have
+the subcommands only.
+
+- How it was read: the `hid` system module (program `0100000000000013`, which also runs
+  the `irs` service) from firmware 22.5.0 on gabecube, decrypted there with its keys by a
+  throwaway script through `openssl`, and only the unpacked code (`main`, 2.2 MB) copied
+  off for Ghidra 12.2 (`AARCH64:LE:64:v8A`, base 0; the module's relocations are RELR, so
+  pointers are already in place). Nothing of it is kept in the repository.
+- "Tera" is Nintendo's name for the Joy-Con's MCU (`nn::xcd::TeraBase`,
+  `TeraStateMachine`, `TeraUpdater`), and `nn::xcd::IrsensorBase` holds one processor of
+  each kind: moment, clustering, image transfer, Tera plugin and DPD.
+- **IR mode 8 is the Tera plugin**, not only hand analysis: data reports arriving in IR
+  mode 8 go to `IrsensorTeraPluginProcessor`. The mode byte sent is 8 plus the plugin's
+  own mode, so Ring Fit's mode 5 is IR mode **13 (0x0D)**. The other modes as the code
+  uses them: 2 stop, 3 moment, 4 DPD, 6 clustering, 7 image transfer.
+- **The command that starts a mode** is the usual MCU write (subcommand `0x21`), 0x26
+  bytes: `23`, `01`, the IR mode, the number of fragments (image transfer only, else 0),
+  the required MCU firmware as big-endian major and minor, a flag (image transfer only),
+  then for the plugin the game's config: byte 9 is its byte 1 (`& 0x9f`: bit 7 and the low
+  five bits), from byte 10 its bytes 2 and 3; the rest 0, and a CRC-8 over bytes 1 to
+  0x24 at 0x25. Before it the MCU goes into IR mode and its firmware is read; after it a
+  single `03 00…` report (the start of streaming, as for the picture with nothing
+  acknowledged yet). The plugin's results need no acknowledgement.
+- **The required firmware** comes from a table by the game's function level, not from
+  the game's config: level 0: 3.11, 1: 4.18, 2: 5.24, 3: **6.26**, 4: 8.27 (major.minor
+  in decimal; jc_toolkit's "5.18" is 5.24 written in hex). Ring Fit uses level 3. The
+  module refuses to start a processor on a Joy-Con with older MCU firmware.
+- **What comes back** in each `0x31` report, from byte 49: a type byte (`0x03` data; `0x13`
+  status with the IR mode and firmware; `0x1b` register values), then for the plugin: five
+  bytes and two 16-bit values the module keeps as the processor's state, **300 bytes of
+  plugin data from byte 59** (byte 10 of the MCU's part), a sample counter at byte 359 and
+  four bits at 360. The module hands the 300 bytes to the game as they are (the Tera plugin
+  state's `plugin_data`, 0x12c bytes), so working out the pulse stays in the game.
+- Logged at the next check (Eden and the service with more logging, deployed 14:55):
+  Ring Fit's config is mode 5, required MCU 6.26, `unknown_1` 0x02, `unknown_2` and
+  `unknown_3` 0. So the command to start it is `23 01 0d 00 00 06 00 1a 00 02 00…` and the
+  CRC. The right Joy-Con (`70:F0:88:03:DD:CE`) answered the MCU's standby with the state
+  report `01 00 ff 00 08 00 1b 06`: **MCU firmware 8.27**, new enough.
+- How the module makes the game's state of it (its plugin state reader and the writer into
+  the shared memory): the sampling number counts the states; the time goes up by 15 ms for
+  every two steps of the plugin's counter (byte 310 of the MCU's part; half steps since
+  the module sets a flag for firmware from 3.12 on, which Ring Fit's 6.26 is); the
+  ambient noise level is the ratio of the 16-bit counts at 8 and 6 (above 0.6 high,
+  above 0.4 medium, else low). In the shared memory: the number of states written, how
+  many of six are filled, then six states of 0x140 bytes, each written at the count
+  before it goes up (Eden's `Lifo` counts first).
+- Built from this (decided with the user: "It does sound like it will cut through all the
+  layers"): the service runs the camera mode a new `SetCamera` asks for and passes the
+  MCU's part of each report back as `Camera` (protocol version 3); Eden's Tera plugin
+  processor, an empty stub before, asks for IR mode 8 + its mode and writes those states.
+  The camera's other modes come later, each on its own where it makes sense (the user:
+  "Get the different modes working on their own, wherever it makes sense").
+
+## The heart-rate camera's first try (2026-12-13, afternoon)
+
+Deployed 15:13 (protocol version 3). At the check after a level, 15:42:10: the service
+started mode 13 in 0.42 s ("camera runs in mode 13" at 15:42:11.05) on MCU firmware 8.27.
+The user: the IR camera box was "checked for a split second", and "the camera part of the
+joycon was lighting up". So the plugin ran and its results reached the game.
+
+- **Data only in bursts.** The service asked for data once and again only after 500 ms
+  without any: it logged "sent nothing for 500 ms" 49 times in the 49 s the camera ran, so
+  the data came in short bursts after each request. Read again in the firmware: the `hid`
+  module's request goes out from the IR object's state 0 and leaves it in state 7, and its
+  plugin state reader, which runs for every sample, sets state 0 again whenever the last
+  request went out (the event `IrsensorBase` signals after sending). So the Switch asks
+  again and again, as fast as requests can go out. The service now sends the request in
+  every report slot that rumble isn't using (not tried yet).
+- **"Ring-Con Read Error".** After cancelling the check, and earlier whenever the Joy-Cons
+  came back after losing the connection, Ring Fit said: "The user-data settings on the
+  Ring-Con are corrupted. Use Adjust Ring-Con by entering Quick Play". The user calibration
+  Eden's pretend ring reports carried the checks of Eden's own numbers (2500, -2500, 2280)
+  with our ring's (2600, -2600, 3700). The check is CRC-8, polynomial 0x8d, from 0, over
+  the value's two bytes, little endian: of all 2048 CRC-8 variants tried (every
+  polynomial, start 0 or 0xff, reflected or not, final xor 0 or 0xff, either byte order)
+  it is the only one that gives 228, 239 and 225 for Eden's three. Eden now calculates the
+  checks for the numbers it reports (not tried yet).
+
+Second try, deployed 15:50 (requests in every free report slot, the calibration checks):
+
+- No "Ring-Con Read Error" mentioned by the user this time.
+- The user: the check "now gets to the point where it would measure, but it immediately
+  cancels out of the new screen. Holding my finger on the camera cycles between the
+  countdown and the next screen canceling." The game asked for mode 5 once
+  (`RunTeraPluginProcessor` at 158.7 s) and nothing else until it stopped it, so no other
+  mode is involved.
+- The data still stopped now and then: the service's "sent nothing for 500 ms" came in
+  groups of two or three about every 4 s (15:53:42.7, 47.2 to 48.2, 51.7 to 52.2, 55.7 to
+  56.7, 15:54:00.7 to 01.2, …), so about 3 s with data and 1 to 1.5 s without, a rhythm
+  much like the user's cycle. *Inferred:* the game cancels the measurement when the
+  plugin's data stops. Why it stops isn't known: the service now logs once a second what
+  the MCU sent (reports by type, the plugin's counter, the start of the last data).
+- The right Joy-Con dropped at 15:54:46 with the camera running ("disconnect reason:
+  Unknown", 24 reports lost) and came back at 15:55:38 without the camera: the service's
+  camera ended with the connection, and Eden had put the controller back in ring mode on
+  its return. Eden now remembers the camera per player and asks again when the Joy-Con
+  comes back; the IR service stops it explicitly when a processor stops.
+
+## Ring Fit measures the pulse (2026-12-13, 16:05)
+
+Third try, deployed 16:02 (the service summing up the camera's reports every second, the
+camera restored after a reconnect). The user: "it canceled out of this screen once, but
+then worked on the second try": **Pulse 127 / min, Moderate Exercise (70%)**.
+
+- The camera ran 16:05:37 to 16:05:53. Its MCU sent about 89 reports a second (the link
+  kept active): 23 to 27 a second with plugin data (type `0x03`, its part starting
+  `03 00 0d`, then two 16-bit counts, `02 64` at 10 and 11), the rest `0xff`, which Eden's
+  joycon_protocol calls "empty, awaiting a command". The plugin's counter (byte 310) went
+  up 3 to 15 per data report, mostly 6 to 9.
+- The data dropped to 1 to 14 reports a second at 16:05:40 to 41 and 16:05:44 to 45, the
+  very seconds the game rumbled (16:05:39.5 to 41.1 and 16:05:43.8 to 45.3). Rumble took
+  the report slots (one write every 30 ms at most), the data request went out only in the
+  slots rumble left, so the MCU waited for a command (`0xff`) and the measurement
+  cancelled. The rumble now goes with the data request while the camera runs.
+- Tried, deployed 16:17: the check at 16:35:43 measured on the first try ("That seems to
+  work"). 26 to 29 data reports every second for the 15 s the camera ran, none short.
+- The shell's new "Disconnect remote" (hold Power) was used at 15:38:43: bluez let the
+  remote go 3 s later, it was back 0.8 s after that, and a second time (15:38:51.9) it
+  stayed away. From then on the remote was not connected.
+- **A Joy-Con dropped all the same**, the right one at 16:36:15, 17 s after the camera
+  stopped and 13 s after the ring was back: "disconnect reason: Unknown", 37 reports lost
+  since 16:17:56, the last report 200 ms before, nothing unusual in the seconds before
+  (rumble now and then). So drops happen without the remote too, though this was one in
+  about 45 minutes of play.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

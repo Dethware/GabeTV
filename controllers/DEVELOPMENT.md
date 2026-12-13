@@ -186,7 +186,9 @@ the bus every three seconds.
   changes, the list of controllers (side, how it is held, whose it is, its partner,
   battery, ring), and for every report an `Input` with buttons, stick, the report's three
   motion readings with their times and the ring's raw flex. It asks for the ring with
-  `SetRing` and says with `Playing` when a game is being played: the units' virtual pads
+  `SetRing`, for the IR camera with `SetCamera` (and gets the camera's part of every
+  report as `Camera`, only the client that asked), and says with `Playing` when a game is
+  being played: the units' virtual pads
   are then held neutral (`UnitManager::setPadsHeld`), so that the controllers are the
   game's alone, while Home still reaches the shell. While a game is played the server
   wants rumble on every controller it knows (`JoyCon::setRumbleWanted`), and `Rumble`
@@ -212,6 +214,25 @@ the bus every three seconds.
   reports. The flex is passed on as it comes, about 3700 at rest and 1500 to 6200 at the
   ends: the game calibrates it for the player. The second processor costs battery, so it
   runs only while the ring is wanted; when nobody wants it any more it is switched off.
+- **The IR camera** is the same second processor's, so the ring and the camera take turns:
+  while `JoyCon::setCamera` has a camera mode running, the ring isn't read
+  (`setRingWanted` waits for the camera), and when the camera stops the ring comes back
+  if it is still wanted. The mode and its arguments are the MCU's own, as a Switch sends
+  them; the service runs them without knowing what they mean. Starting is a sequence of
+  steps (`CameraStep`, the bytes in `JoyConProtocol.h`): full reports with the MCU's data
+  (0x31), the MCU on, a status request (output report 0x11) every 100 ms until the MCU
+  says standby, the MCU into IR mode and status requests until it says so; its firmware
+  is in that report and a mode that needs newer firmware is refused; then the mode
+  command, sent again until the reply says it took. From then on the MCU's part of every
+  report goes out as it is (`cameraData`), and the MCU is asked for data in every report
+  slot, at most every 30 ms like rumble, which then goes with the request instead of on
+  its own (as the Switch asks again whenever its request went out; asked once, the MCU
+  sends only a burst, and a slot used for rumble alone left it waiting). Stopping sets IR mode 2, switches the MCU off
+  and goes back to ordinary full reports. While it runs the log (debug) sums up every
+  second what the MCU sent: its reports by type, the plugin's counter and the start of the
+  last data. Only the heart-rate plugin is used so far, whose
+  request is always the same; a picture, sent in fragments each acknowledged, will need
+  the request to say which fragment came.
 - **Rumble.** A Joy-Con keeps its connection in sniff mode, a low-power rhythm with a
   slot every 15 ms. For every packet the computer sends it there, the kernel's Bluetooth
   stack first wakes the link ("Exit Sniff Mode") and the Joy-Con puts it back to sleep

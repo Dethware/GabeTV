@@ -64,7 +64,9 @@ so that layer is bypassed:
   to normal whenever it sets a controller up for an applet. Our patch skips that for a
   controller already set up for another applet: a library applet the game opens (Ring
   Fit's settings are an offline web page) would otherwise switch off the ring, and the
-  game doesn't ask for it again.
+  game doesn't ask for it again. For the same reason the IR service, which takes the
+  right Joy-Con for the camera while a processor runs, gives it back to what it was doing
+  before (the ring) instead of to normal when the processor stops.
   Every new vibration value goes to the service as the game sets it, for the half it is
   meant for (and on a Pro Controller the grip); Eden's vibration settings and its filter
   of values close together are bypassed, since the service paces what it writes to the
@@ -72,7 +74,23 @@ so that layer is bypassed:
 - **The ring.** The game gets the ring's raw value. Eden's pretend ring
   (`hid_core/hidbus/ringcon.h`) reports the numbers of our real ring (`TvRingRest`,
   `TvRingRange`) in place of its own, and `TvControllers` gives the raw value as its share
-  of that range, which the ring code turns back into the same number.
+  of that range, which the ring code turns back into the same number. The user
+  calibration it reports carries checks calculated for those numbers
+  (`RingCalibrationCrc`): with Eden's own checks Ring Fit called the ring's settings
+  corrupted.
+- **The IR camera.** A camera processor that can be run on the real Joy-Con asks for its
+  mode through `EmulatedController::SetTvCamera`, which `TvControllers` sends as
+  `SetCamera` for the player's right Joy-Con; the IR service stops it whenever a
+  processor stops. `TvControllers` remembers it per player, like the ring: a Joy-Con that
+  comes back gets it again, and a parked game's camera stops until the game carries on. The MCU's part of each report comes back as `Camera` and is put in
+  the controller's camera state, where the processor reads it. So far that is the Tera
+  plugin processor (`hid_core/irsensor/tera_plugin_processor.cpp`, Eden's own was an
+  empty stub): its config becomes IR mode 8 plus the plugin's mode, and every data report
+  a state in the shared memory, laid out as the Switch's own `hid` module writes it (six
+  states, the newest at the count before it went up, unlike Eden's `Lifo`), with the
+  plugin's 300 bytes as they came, a time made of the plugin's own counter and the ambient
+  noise from the two counts in front of them. The other processors still make their
+  pictures from Eden's own camera input, which has nothing behind it here.
 - **Eden's own dialogs.** Its on-screen keyboard stands in for the Switch's and moves by
   the stick's direction. In the ring the Joy-Con is a quarter turned (its top to the
   player's right), so the dialog asks `AsThePlayerSeesIt` first, which turns the right
@@ -123,7 +141,9 @@ for `user/`.
 
 1. A pass over all of this for refactoring and architecture: it was built in one long
    evening of trying things on the TV, and was meant to be gone over afterwards.
-2. The IR camera (Ring Fit reads a pulse with it).
+2. The IR camera's other modes (a picture, moment, clustering, pointing), each on its own
+   where a game needs it: the plugin's path through the service and `SetCamera` is there,
+   a picture also needs its fragments acknowledged.
 3. More games: one unit per game in place of `eden.service` naming Ring Fit, and a place
    for them in the shell (`../../DEVELOPMENT.md`, Next). The shell reads a game's name and
    icon itself.

@@ -55,8 +55,9 @@ A game in Eden makes the controllers rumble as it would on a Switch. While a gam
 being played, the controllers' connections are kept fully awake for that, which uses a
 little more of their battery. Bluetooth audio on the same machine (a soundbar,
 headphones) shares the radio with them and can make the Joy-Cons lose their connection
-while they rumble. Not there yet: the player lights as a game sets them, and the IR
-camera.
+while they rumble. The right Joy-Con's IR camera works for Ring Fit's pulse check; its
+other uses (a picture, pointing) aren't there yet, nor the player lights as a game sets
+them.
 
 ## Install
 

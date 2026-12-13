@@ -147,6 +147,11 @@ void TvControllers::Run(std::stop_token stop_token) {
                 TvProtocol::Input message;
                 std::memcpy(&message, buffer.data(), sizeof(message));
                 OnInput(message);
+            } else if (header.type == TvProtocol::Type::Camera &&
+                       size >= static_cast<ssize_t>(sizeof(TvProtocol::Camera))) {
+                TvProtocol::Camera message;
+                std::memcpy(&message, buffer.data(), sizeof(message));
+                OnCamera(message);
             } else if (header.type == TvProtocol::Type::Controllers &&
                        size >= static_cast<ssize_t>(sizeof(TvProtocol::Controllers))) {
                 TvProtocol::Controllers message;
@@ -228,10 +233,19 @@ void TvControllers::OnControllers(const TvProtocol::Controllers& message) {
                 ApplyBattery(controller, Half::Right, one);
             }
         }
-        // A game that had the ring on still wants it after the service was away.
+        // A game that had the ring on still wants it after the service was away, and its
+        // camera too.
         if (changed && playing && seat.right != Nobody &&
             controller.controller.right_polling_mode == Common::Input::PollingMode::Ring) {
             WantRing(seat.right, true);
+        }
+        TvProtocol::SetCamera camera;
+        {
+            std::scoped_lock lock{mutex};
+            camera = cameras[player];
+        }
+        if (changed && playing && seat.right != Nobody && camera.mode != 0) {
+            SendCamera(seat.right, camera);
         }
     }
 }
@@ -390,6 +404,26 @@ void TvControllers::OnInput(const TvProtocol::Input& received) {
     last_time = message.motion[TvProtocol::MotionReadings - 1].time;
 }
 
+void TvControllers::OnCamera(const TvProtocol::Camera& received) {
+    std::array<Seat, Players> now;
+    {
+        std::scoped_lock lock{mutex};
+        now = seats;
+    }
+    // The camera is a right Joy-Con's: the data goes to the player holding it, for the
+    // camera processor to read (tera_plugin_processor.cpp).
+    for (std::size_t player = 0; player < Players; ++player) {
+        if (now[player].right != received.id) {
+            continue;
+        }
+        EmulatedController& controller = *hid_core.GetEmulatedControllerByIndex(player);
+        auto& camera = controller.controller.camera_state;
+        camera.data.assign(std::begin(received.data), std::end(received.data));
+        camera.sample++;
+        controller.TriggerOnChange(ControllerTriggerType::IrSensor, true);
+    }
+}
+
 void TvControllers::ApplyInput(EmulatedController& controller, Half half,
                                const TvProtocol::Input& message, u64& last_time) {
     auto& state = controller.controller;
@@ -499,6 +533,36 @@ void TvControllers::WantRing(u8 id, bool on) {
     Send(&request, sizeof(request));
 }
 
+void TvControllers::SetCamera(EmulatedController& controller, u8 mode, u16 required_major,
+                              u16 required_minor, std::span<const u8> arguments) {
+    const std::size_t player = Service::HID::NpadIdTypeToIndex(controller.npad_id_type);
+    TvProtocol::SetCamera request{};
+    request.mode = mode;
+    request.required[0] = required_major;
+    request.required[1] = required_minor;
+    std::copy_n(arguments.begin(), (std::min)(arguments.size(), sizeof(request.arguments)),
+                request.arguments);
+    u8 right;
+    {
+        std::scoped_lock lock{mutex};
+        if (player >= Players || (mode == 0 && cameras[player].mode == 0)) {
+            return;
+        }
+        cameras[player] = request;
+        right = seats[player].right;
+    }
+    LOG_INFO(Input, "Camera of player {}'s right Joy-Con: mode {}", player + 1, mode);
+    if (right != Nobody) {
+        SendCamera(right, request);
+    }
+}
+
+void TvControllers::SendCamera(u8 id, const TvProtocol::SetCamera& camera) {
+    TvProtocol::SetCamera request = camera;
+    request.id = id;
+    Send(&request, sizeof(request));
+}
+
 Common::Input::DriverResult TvControllers::SetPollingMode(EmulatedController& controller,
                                                           EmulatedDeviceIndex device_index,
                                                           Common::Input::PollingMode polling_mode) {
@@ -594,11 +658,24 @@ void TvControllers::SetPlaying(bool playing_) {
         std::scoped_lock lock{mutex};
         now = seats;
     }
+    std::array<TvProtocol::SetCamera, Players> camera;
+    {
+        std::scoped_lock lock{mutex};
+        camera = cameras;
+    }
     for (std::size_t player = 0; player < Players; ++player) {
         const EmulatedController& controller = *hid_core.GetEmulatedControllerByIndex(player);
         if (now[player].right != Nobody &&
             controller.controller.right_polling_mode == Common::Input::PollingMode::Ring) {
             WantRing(now[player].right, playing_);
+        }
+        // So does its camera.
+        if (now[player].right != Nobody && camera[player].mode != 0) {
+            TvProtocol::SetCamera request = camera[player];
+            if (!playing_) {
+                request.mode = 0;
+            }
+            SendCamera(now[player].right, request);
         }
     }
 }

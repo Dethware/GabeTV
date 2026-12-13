@@ -30,6 +30,13 @@ constexpr int RingLookMs = 1000;
 // How long a probe waits for the rail's answer (it came within two seconds when tried).
 constexpr int RingProbeMs = 5000;
 constexpr int RingGoneReports = 10;
+// The camera: how often the MCU is asked for its state while starting, and how many times
+// before giving up (3 s); how often the configured mode is sent before giving up (Eden
+// tries 28 times); how often what it sends is summed up in the log while it runs.
+constexpr int CameraPollMs = 100;
+constexpr int CameraWaitTries = 30;
+constexpr int CameraConfigureTries = 28;
+constexpr int CameraSummaryMs = 1000;
 
 // CRC-8, polynomial 7, starting from 0: the second processor's checksum.
 quint8 crc8(const QByteArray &data, int from, int count)
@@ -104,6 +111,30 @@ JoyCon::JoyCon(const QString &node, Side side, const QString &address, QObject *
     connect(&m_probeTimer, &QTimer::timeout, this, [this] { setRingWanted(RingUser::Probe, false); });
     m_ringTimer.setInterval(RingLookMs);
     connect(&m_ringTimer, &QTimer::timeout, this, &JoyCon::lookForRing);
+    connect(&m_cameraTimer, &QTimer::timeout, this, [this] {
+        if (m_cameraStep == CameraStep::Running) {
+            QStringList types;
+            for (auto it = m_cameraTypes.cbegin(); it != m_cameraTypes.cend(); ++it)
+                types << QStringLiteral("%1x%2").arg(it.key(), 2, 16, QLatin1Char('0')).arg(it.value());
+            QStringList counters;
+            for (quint8 counter : std::as_const(m_cameraCounters))
+                counters << QString::number(counter);
+            qCDebug(lcJoyCon).noquote() << name() << "camera, last second:" << types.join(QLatin1Char(' '))
+                                        << "- counters" << counters.join(QLatin1Char(' ')) << "- last data"
+                                        << m_cameraLast.left(12).toHex(' ') << "..."
+                                        << m_cameraLast.mid(308, 4).toHex(' ');
+            m_cameraTypes.clear();
+            m_cameraCounters.clear();
+        } else if (m_cameraStep == CameraStep::Standby || m_cameraStep == CameraStep::IrMode) {
+            if (++m_cameraTries > CameraWaitTries) {
+                qCWarning(lcJoyCon).noquote() << name() << m_address << "camera: the MCU didn't get"
+                                              << (m_cameraStep == CameraStep::Standby ? "ready" : "into IR mode");
+                stopCamera();
+                return;
+            }
+            sendMcuRequest(McuRequestStatus);
+        }
+    });
     m_lightsTimer.setSingleShot(true);
     m_lightsTimer.setInterval(LightsCheckMs);
     connect(&m_lightsTimer, &QTimer::timeout, this, &JoyCon::checkLights);
@@ -256,7 +287,8 @@ void JoyCon::readMotionCalibration(quint32 address, bool user)
 void JoyCon::setRingWanted(RingUser who, bool wanted)
 {
     m_ringUsers = wanted ? m_ringUsers | int(who) : m_ringUsers & ~int(who);
-    applyRingWanted(m_ringUsers != 0);
+    // The camera has the MCU: the ring waits for it.
+    applyRingWanted(m_ringUsers != 0 && m_cameraStep == CameraStep::Off);
 }
 
 void JoyCon::applyRingWanted(bool wanted)
@@ -272,9 +304,24 @@ void JoyCon::applyRingWanted(bool wanted)
         config[1] = char(0x01); // set the device mode
         config[2] = char(0x01); // standby
         config[McuConfigSize - 1] = char(crc8(config, 1, McuConfigSize - 2));
-        send(SetMcuConfig, config, [this](const QByteArray &) {
-            if (m_ringWanted && !m_ring)
+        send(SetMcuConfig, config, [this](const QByteArray &reply) {
+            // The reply is the MCU's state report: type 0x01, its firmware as big-endian
+            // major and minor at 3 and 5. The IR camera's modes need a minimum (Ring Fit's
+            // heart rate 6.26), so it is logged once per connection.
+            if (!m_mcuFirmwareLogged && reply.size() >= 8) {
+                m_mcuFirmwareLogged = true;
+                qCInfo(lcJoyCon).noquote() << name() << m_address << "MCU state report"
+                                           << reply.left(8).toHex(' ') << "firmware"
+                                           << QStringLiteral("%1.%2")
+                                                  .arg(qFromBigEndian<quint16>(reply.constData() + 3))
+                                                  .arg(qFromBigEndian<quint16>(reply.constData() + 5));
+            }
+            // Asked at once, not only after the timer's first second: a game that had the
+            // ring off for a moment (Ring Fit's heart-rate check) waited for that second.
+            if (m_ringWanted && !m_ring) {
+                lookForRing();
                 m_ringTimer.start();
+            }
         });
     } else {
         m_ringTimer.stop();
@@ -283,6 +330,170 @@ void JoyCon::applyRingWanted(bool wanted)
         send(SetMcuState, QByteArray(1, char(0x00)));
         setRing(false);
     }
+}
+
+namespace {
+
+// The MCU command that sets the camera's mode (JoyConProtocol.h, the camera, step 3).
+QByteArray irModeCommand(quint8 mode, const JoyCon::CameraMode &camera)
+{
+    QByteArray command(McuConfigSize, '\0');
+    command[0] = char(0x23); // the IR camera
+    command[1] = char(0x01); // set its mode
+    command[2] = char(mode);
+    command[3] = char(0x00); // fragments: only for a picture
+    command[4] = char(camera.requiredMajor >> 8);
+    command[5] = char(camera.requiredMajor & 0xff);
+    command[6] = char(camera.requiredMinor >> 8);
+    command[7] = char(camera.requiredMinor & 0xff);
+    for (int i = 0; i < camera.arguments.size() && 8 + i < McuConfigSize - 1; ++i)
+        command[8 + i] = camera.arguments[i];
+    command[McuConfigSize - 1] = char(crc8(command, 1, McuConfigSize - 2));
+    return command;
+}
+
+} // namespace
+
+void JoyCon::setCamera(const CameraMode &mode)
+{
+    if (m_side != Side::Right)
+        return;
+    if (mode.mode == 0) {
+        m_camera = {};
+        stopCamera();
+        return;
+    }
+    if (m_cameraStep != CameraStep::Off && mode.mode == m_camera.mode && mode.arguments == m_camera.arguments)
+        return;
+    const bool running = m_cameraStep != CameraStep::Off;
+    m_camera = mode;
+    if (running) {
+        // Another mode: from the start, the MCU through standby again.
+        m_cameraStep = CameraStep::Off;
+        m_cameraTimer.stop();
+        send(SetMcuState, QByteArray(1, char(0x00)));
+    }
+    startCamera();
+}
+
+void JoyCon::startCamera()
+{
+    qCInfo(lcJoyCon).noquote() << name() << m_address << "camera on, mode" << m_camera.mode << "needing MCU firmware"
+                               << QStringLiteral("%1.%2").arg(m_camera.requiredMajor).arg(m_camera.requiredMinor);
+    m_cameraStep = CameraStep::Standby;
+    applyRingWanted(false);
+    send(SetInputMode, QByteArray(1, char(InputMcu)));
+    send(SetMcuState, QByteArray(1, char(0x01)), [this](const QByteArray &) {
+        if (m_cameraStep != CameraStep::Standby)
+            return;
+        m_cameraTries = 0;
+        sendMcuRequest(McuRequestStatus);
+        m_cameraTimer.start(CameraPollMs);
+    });
+}
+
+void JoyCon::stopCamera()
+{
+    if (m_cameraStep == CameraStep::Off)
+        return;
+    qCInfo(lcJoyCon).noquote() << name() << m_address << "camera off";
+    m_cameraStep = CameraStep::Off;
+    m_cameraTimer.stop();
+    send(SetMcuConfig, irModeCommand(IrModeStop, m_camera));
+    send(SetMcuState, QByteArray(1, char(0x00)));
+    send(SetInputMode, QByteArray(1, char(InputFull)));
+    // The ring, if it is still wanted, has the MCU again.
+    applyRingWanted(m_ringUsers != 0);
+}
+
+void JoyCon::cameraReport(const QByteArray &mcu)
+{
+    if (mcu.isEmpty())
+        return;
+    const quint8 type = quint8(mcu[0]);
+    const bool state = type == McuReportState && mcu.size() > 7;
+    switch (m_cameraStep) {
+    case CameraStep::Off:
+    case CameraStep::Configuring:
+        return;
+    case CameraStep::Standby:
+        if (state && quint8(mcu[7]) == McuModeStandby) {
+            QByteArray config(McuConfigSize, '\0');
+            config[0] = char(0x21); // configure the MCU
+            config[1] = char(0x00); // set its mode
+            config[2] = char(McuModeIr);
+            config[McuConfigSize - 1] = char(crc8(config, 1, McuConfigSize - 2));
+            m_cameraStep = CameraStep::IrMode;
+            m_cameraTries = 0;
+            send(SetMcuConfig, config);
+        }
+        return;
+    case CameraStep::IrMode:
+        if (state && quint8(mcu[7]) == McuModeIr) {
+            m_cameraTimer.stop();
+            const quint16 major = qFromBigEndian<quint16>(mcu.constData() + 3);
+            const quint16 minor = qFromBigEndian<quint16>(mcu.constData() + 5);
+            if (major < m_camera.requiredMajor || (major == m_camera.requiredMajor && minor < m_camera.requiredMinor)) {
+                qCWarning(lcJoyCon).noquote() << name() << m_address << "camera: its MCU firmware"
+                                              << QStringLiteral("%1.%2").arg(major).arg(minor) << "is older than mode"
+                                              << m_camera.mode << "needs";
+                stopCamera();
+                return;
+            }
+            m_cameraStep = CameraStep::Configuring;
+            m_cameraTries = 0;
+            configureCamera();
+        }
+        return;
+    case CameraStep::Running:
+        ++m_cameraTypes[type];
+        if (type == McuReportIrData && mcu.size() > 310) {
+            m_cameraCounters << quint8(mcu[310]);
+            m_cameraLast = mcu;
+        }
+        emit cameraData(mcu);
+        return;
+    }
+}
+
+void JoyCon::configureCamera()
+{
+    send(SetMcuConfig, irModeCommand(m_camera.mode, m_camera), [this](const QByteArray &reply) {
+        if (m_cameraStep != CameraStep::Configuring)
+            return;
+        if (!reply.isEmpty() && quint8(reply[0]) == IrModeConfigured) {
+            qCInfo(lcJoyCon).noquote() << name() << m_address << "camera runs in mode" << m_camera.mode;
+            m_cameraStep = CameraStep::Running;
+            m_cameraTypes.clear();
+            m_cameraCounters.clear();
+            sendMcuRequest(McuRequestIrData);
+            m_cameraTimer.start(CameraSummaryMs);
+        } else if (++m_cameraTries < CameraConfigureTries) {
+            configureCamera();
+        } else {
+            qCWarning(lcJoyCon).noquote() << name() << m_address << "camera: the MCU didn't take mode" << m_camera.mode
+                                          << "- its last reply" << reply.left(8).toHex(' ');
+            stopCamera();
+        }
+    });
+}
+
+void JoyCon::sendMcuRequest(quint8 request, const QByteArray &args)
+{
+    if (m_fd < 0)
+        return;
+    QByteArray packet;
+    packet.append(char(OutputMcu));
+    packet.append(char(m_counter++ & 0x0f));
+    packet.append(takeRumbleData());
+    packet.append(char(request));
+    QByteArray arguments = args.left(McuRequestArgumentsSize);
+    arguments.append(QByteArray(McuRequestArgumentsSize - arguments.size(), '\0'));
+    packet.append(arguments);
+    packet.append(char(crc8(packet, SubcommandOffset + 1, McuRequestArgumentsSize)));
+    packet.append(char(0xff));
+    if (::write(m_fd, packet.constData(), packet.size()) < 0)
+        qCWarning(lcJoyCon).noquote() << name() << "write failed:" << std::strerror(errno);
 }
 
 void JoyCon::probeRing()
@@ -485,6 +696,13 @@ void JoyCon::writeRumble()
     const bool due = m_rumbleChanged || m_stopsLeft > 0 || (m_rumbling && since >= RumbleRefreshMs);
     if (since < RumbleWriteMs || !due)
         return;
+    // While the camera runs, the rumble goes with its data request instead: a slot taken by
+    // a rumble report alone left the MCU without a request, and it stopped sending (a
+    // pulse measurement cancelled whenever Ring Fit rumbled).
+    if (m_cameraStep == CameraStep::Running) {
+        sendMcuRequest(McuRequestIrData);
+        return;
+    }
     QByteArray packet;
     packet.append(char(OutputRumble));
     packet.append(char(m_counter++ & 0x0f));
@@ -586,6 +804,7 @@ void JoyCon::readReports()
         m_lightsTimer.stop();
         m_quietTimer.stop();
         m_ringTimer.stop();
+        m_cameraTimer.stop();
         emit lost();
         return;
     }
@@ -608,7 +827,7 @@ void JoyCon::handleReport(const QByteArray &report)
         // Written in step with the reports, which also stop while it is out of reach.
         writeRumble();
     }
-    if ((type != InputFull && type != InputSubcommandReply) || report.size() < RightStickOffset + 3)
+    if ((type != InputFull && type != InputMcu && type != InputSubcommandReply) || report.size() < RightStickOffset + 3)
         return;
 
     State state = m_state;
@@ -628,7 +847,8 @@ void JoyCon::handleReport(const QByteArray &report)
         emit stateChanged();
     }
 
-    if (type == InputFull && m_ready && report.size() >= MotionOffset + MotionSamples * MotionSampleSize) {
+    if ((type == InputFull || type == InputMcu) && m_ready
+        && report.size() >= MotionOffset + MotionSamples * MotionSampleSize) {
         const StoredMotionCalibration &c = m_motionCalibration;
         // The sensor in a right Joy-Con is mounted the other way round: its y and z point
         // the opposite way, so they are turned to match the others.
@@ -742,6 +962,15 @@ void JoyCon::handleReport(const QByteArray &report)
         // A gap spoils the stretch of stillness being watched, filled in or not.
         trackRest(samples, lost > 0);
         emit motion(samples);
+    }
+    if (type == InputMcu && m_cameraStep != CameraStep::Off && report.size() > McuDataOffset) {
+        cameraReport(report.mid(McuDataOffset));
+        // The MCU sends the camera's data only while it is asked for, as the Switch does it:
+        // a request goes out for every one that went out (docs/gabecube-findings.md,
+        // 2026-12-13). In every slot; rumble goes with it (writeRumble).
+        if (m_cameraStep == CameraStep::Running
+            && (!m_sinceWrite.isValid() || m_sinceWrite.elapsed() >= RumbleWriteMs))
+            sendMcuRequest(McuRequestIrData);
     }
 
     bool ours = type == InputSubcommandReply && m_waiting && report.size() > ReplyDataOffset

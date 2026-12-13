@@ -6,6 +6,7 @@
 #include <atomic>
 #include <functional>
 #include <optional>
+#include <span>
 #include <mutex>
 #include <stop_token>
 #include <thread>
@@ -57,6 +58,13 @@ public:
                                                EmulatedDeviceIndex device_index,
                                                Common::Input::PollingMode polling_mode);
     void SetLeds(EmulatedController& controller);
+    // The IR camera of the controller's right Joy-Con in one of its MCU's modes, as a
+    // camera processor asks for it (EmulatedController::SetTvCamera); mode 0 stops it, as
+    // the IR service does whenever a processor stops. It is remembered: a Joy-Con that
+    // comes back (the connection was lost, L+R again) gets it again, and a parked game's
+    // camera stops until the game carries on.
+    void SetCamera(EmulatedController& controller, u8 mode, u16 required_major,
+                   u16 required_minor, std::span<const u8> arguments);
     // Every vibration value the game sets, as it sets it: the service paces what it writes
     // to the controller itself and keeps short pulses.
     bool SetVibration(EmulatedController& controller, DeviceIndex device_index,
@@ -113,6 +121,7 @@ private:
 
     void OnControllers(const TvProtocol::Controllers& message);
     void OnInput(const TvProtocol::Input& received);
+    void OnCamera(const TvProtocol::Camera& received);
 
     // Makes the emulated controller what its seat says: its kind, and whether it is there.
     void Apply(std::size_t player, const Seat& seat);
@@ -121,6 +130,7 @@ private:
     void ApplyBattery(EmulatedController& controller, Half half,
                       const TvProtocol::Controller& described);
     void WantRing(u8 id, bool on);
+    void SendCamera(u8 id, const TvProtocol::SetCamera& camera);
 
     HIDCore& hid_core;
 
@@ -132,6 +142,8 @@ private:
     std::array<Seat, Players> assigned{};
     std::array<Seat, Players> seats{};
     TvProtocol::Controllers described{};
+    // The camera each player's processor runs, if any (mode 0: none).
+    std::array<TvProtocol::SetCamera, Players> cameras{};
     // Players whose Joy-Cons the game wants apart: whether the left one stays.
     std::array<std::optional<bool>, Players> wanted_apart{};
     std::function<void(NpadIdType, bool)> splitter;

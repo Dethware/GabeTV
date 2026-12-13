@@ -21,6 +21,10 @@ constexpr quint8 OutputSubcommand = 0x01;
 constexpr int SubcommandOffset = 10;
 // Output report 0x10: a packet counter and the eight bytes of rumble data alone.
 constexpr quint8 OutputRumble = 0x10;
+// Output report 0x11: like 0x01, but its "subcommand" is a request to the MCU: 36 bytes of
+// arguments from byte 11, a CRC-8 of them at 47 and 0xff at 48.
+constexpr quint8 OutputMcu = 0x11;
+constexpr int McuRequestArgumentsSize = 36;
 
 // Rumble data: four bytes for the left Joy-Con's actuator, then four for the right's (a
 // Pro Controller has one in each grip; a Joy-Con alone is given the same in both). Each
@@ -81,6 +85,9 @@ inline void encodeRumble(float lowAmplitude, float lowFrequency, float highAmpli
 // bytes of buttons, three bytes per stick, the vibrator state.
 constexpr quint8 InputSubcommandReply = 0x21;
 constexpr quint8 InputFull = 0x30; // 66 a second; motion data from byte 13
+// A full report with the MCU's data from byte 49 (what the camera and NFC send).
+constexpr quint8 InputMcu = 0x31;
+constexpr int McuDataOffset = 49;
 constexpr quint8 InputSimple = 0x3f; // what a Joy-Con sends until it is told otherwise
 
 constexpr int BatteryOffset = 2;
@@ -145,6 +152,29 @@ constexpr quint8 RingFormat[37] = {0x06, 0x03, 0x25, 0x06, 0x00, 0x00, 0x00, 0x0
                                    0x00, 0x00, 0x00, 0x0a, 0x64, 0x0b, 0xe6, 0xa9, 0x22, 0x00, 0x00, 0x04, 0x00,
                                    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x90, 0xa8, 0xe1, 0x34, 0x36};
 constexpr quint8 RingPolling[4] = {0x04, 0x01, 0x01, 0x02};
+
+// The IR camera, also the MCU's. Facts from Eden's joycon_protocol (irs.cpp,
+// common_protocol.cpp, joycon_types.h), jc_toolkit, and the Switch's own `hid` module
+// (docs/gabecube-findings.md, 2026-12-13):
+//   1. input mode 0x31, the MCU on, and a status request (OutputMcu, McuRequestStatus)
+//      until the MCU's part of a report is a state report saying standby;
+//   2. SetMcuConfig with command 0x21, subcommand 0 (set MCU mode), mode 5 (IR), then
+//      status requests until the state report says IR; it also carries the firmware;
+//   3. SetMcuConfig with command 0x23, subcommand 1 (set IR mode), the mode, the number of
+//      fragments, the firmware the mode needs (big-endian major and minor) and the mode's
+//      arguments, until the reply's data starts with 0x0b;
+//   4. a data request (McuRequestIrData, zeros) to start the stream.
+// Stopping: IR mode 2, the MCU off, input mode 0x30.
+constexpr quint8 McuRequestStatus = 0x01;
+constexpr quint8 McuRequestIrData = 0x03;
+// The MCU's part of a report: its type; a state report has the firmware as big-endian
+// major and minor at 3 and 5, and the MCU's mode at 7.
+constexpr quint8 McuReportState = 0x01;
+constexpr quint8 McuReportIrData = 0x03;
+constexpr quint8 McuModeStandby = 0x01;
+constexpr quint8 McuModeIr = 0x05;
+constexpr quint8 IrModeStop = 0x02;
+constexpr quint8 IrModeConfigured = 0x0b;
 
 // The buttons as one value: byte 3 of the report in bits 0-7 (the right Joy-Con's), byte 4
 // in bits 8-15 (shared), byte 5 in bits 16-23 (the left Joy-Con's).

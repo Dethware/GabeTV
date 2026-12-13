@@ -1,3 +1,169 @@
+diff --git a/src/core/hle/service/hid/irs.cpp b/src/core/hle/service/hid/irs.cpp
+index 7d7368f..73dbd93 100644
+--- a/src/core/hle/service/hid/irs.cpp
++++ b/src/core/hle/service/hid/irs.cpp
+@@ -85,8 +85,7 @@ Result IRS::StopImageProcessor(Core::IrSensor::IrCameraHandle camera_handle,
+     R_TRY(IsIrCameraHandleValid(camera_handle));
+ 
+     // TODO: Stop Image processor
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::Active);
++    StopCamera();
+     R_SUCCEED();
+ }
+ 
+@@ -103,8 +102,7 @@ Result IRS::RunMomentProcessor(
+     MakeProcessorWithCoreContext<MomentProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<MomentProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -122,8 +120,7 @@ Result IRS::RunClusteringProcessor(
+     MakeProcessorWithCoreContext<ClusteringProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<ClusteringProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -148,8 +145,7 @@ Result IRS::RunImageTransferProcessor(
+     auto& image_transfer_processor = GetProcessor<ImageTransferProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+     image_transfer_processor.SetTransferMemoryAddress(t_mem->GetSourceAddress());
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -179,19 +175,20 @@ Result IRS::RunTeraPluginProcessor(Core::IrSensor::IrCameraHandle camera_handle,
+                                    ClientAppletResourceUserId aruid) {
+     LOG_WARNING(Service_IRS,
+                 "(STUBBED) called, npad_type={}, npad_id={}, mode={}, mcu_version={}.{}, "
++                "unknown_1={:#04x}, unknown_2={:#04x}, unknown_3={:#04x}, "
+                 "applet_resource_user_id={}",
+                 camera_handle.npad_type, camera_handle.npad_id, processor_config.mode,
+                 processor_config.required_mcu_version.major,
+-                processor_config.required_mcu_version.minor, aruid.pid);
++                processor_config.required_mcu_version.minor, processor_config.unknown_1,
++                processor_config.unknown_2, processor_config.unknown_3, aruid.pid);
+ 
+     R_TRY(IsIrCameraHandleValid(camera_handle));
+ 
+     auto& device = GetIrCameraSharedMemoryDeviceEntry(camera_handle);
+-    MakeProcessor<TeraPluginProcessor>(camera_handle, device);
++    MakeProcessorWithCoreContext<TeraPluginProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<TeraPluginProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -227,8 +224,7 @@ Result IRS::RunPointingProcessor(
+     MakeProcessor<PointingProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<PointingProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -296,8 +292,7 @@ Result IRS::RunImageTransferExProcessor(
+     auto& image_transfer_processor = GetProcessor<ImageTransferProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+     image_transfer_processor.SetTransferMemoryAddress(t_mem->GetSourceAddress());
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -318,8 +313,7 @@ Result IRS::RunIrLedProcessor(Core::IrSensor::IrCameraHandle camera_handle,
+     MakeProcessor<IrLedProcessor>(camera_handle, device);
+     auto& image_transfer_processor = GetProcessor<IrLedProcessor>(camera_handle);
+     image_transfer_processor.SetConfig(processor_config);
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::IR);
++    StartCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -333,8 +327,7 @@ Result IRS::StopImageProcessorAsync(Core::IrSensor::IrCameraHandle camera_handle
+     R_TRY(IsIrCameraHandleValid(camera_handle));
+ 
+     // TODO: Stop image processor async
+-    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
+-                                Common::Input::PollingMode::Active);
++    StopCamera();
+ 
+     R_SUCCEED();
+ }
+@@ -357,6 +350,28 @@ Result IRS::IsIrCameraHandleValid(const Core::IrSensor::IrCameraHandle& camera_h
+     return ResultSuccess;
+ }
+ 
++void IRS::StartCamera() {
++    const auto mode = npad_device->GetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex);
++    if (mode != Common::Input::PollingMode::IR) {
++        mode_before_camera = mode;
++    }
++    npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++                                Common::Input::PollingMode::IR);
++}
++
++void IRS::StopCamera() {
++    // A camera run on the real Joy-Con (the TV's controller service) stops too.
++    npad_device->SetTvCamera(0, 0, 0, {});
++
++    // Only if the camera still has the Joy-Con: whatever took it since decided for itself.
++    if (npad_device->GetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex) ==
++        Common::Input::PollingMode::IR) {
++        npad_device->SetPollingMode(Core::HID::EmulatedDeviceIndex::RightIndex,
++                                    mode_before_camera);
++    }
++    mode_before_camera = Common::Input::PollingMode::Active;
++}
++
+ Core::IrSensor::DeviceFormat& IRS::GetIrCameraSharedMemoryDeviceEntry(
+     const Core::IrSensor::IrCameraHandle& camera_handle) {
+     const auto npad_id_max_index = static_cast<u8>(sizeof(StatusManager::device));
+diff --git a/src/core/hle/service/hid/irs.h b/src/core/hle/service/hid/irs.h
+index 58dfee6..563d02e 100644
+--- a/src/core/hle/service/hid/irs.h
++++ b/src/core/hle/service/hid/irs.h
+@@ -3,6 +3,7 @@
+ 
+ #pragma once
+ 
++#include "common/input.h"
+ #include "core/core.h"
+ #include "core/hle/service/cmif_types.h"
+ #include "core/hle/service/service.h"
+@@ -154,7 +155,15 @@ private:
+         return static_cast<T&>(*processors[index]);
+     }
+ 
++    // The camera shares the right Joy-Con with the ring: switching the camera on puts what the
++    // Joy-Con was doing aside, and switching it off goes back to that. A game switches the
++    // ring on once and expects it to stay on; Ring Fit's heart-rate check stopped the ring
++    // for good when the camera went straight back to plain input.
++    void StartCamera();
++    void StopCamera();
++
+     Core::HID::EmulatedController* npad_device = nullptr;
++    Common::Input::PollingMode mode_before_camera = Common::Input::PollingMode::Active;
+     StatusManager* shared_memory = nullptr;
+     std::array<std::unique_ptr<ProcessorBase>, 9> processors{};
+ };
 diff --git a/src/hid_core/CMakeLists.txt b/src/hid_core/CMakeLists.txt
 index c740cdb..5ecaa39 100644
 --- a/src/hid_core/CMakeLists.txt
@@ -13,7 +179,7 @@ index c740cdb..5ecaa39 100644
      hidbus/hidbus_base.h
      hidbus/ringcon.cpp
 diff --git a/src/hid_core/frontend/emulated_controller.cpp b/src/hid_core/frontend/emulated_controller.cpp
-index ef841e2..daf7c76 100644
+index ef841e2..3ff4fb5 100644
 --- a/src/hid_core/frontend/emulated_controller.cpp
 +++ b/src/hid_core/frontend/emulated_controller.cpp
 @@ -12,6 +12,7 @@
@@ -72,11 +238,33 @@ index ef841e2..daf7c76 100644
  
      for (auto& device : output_devices) {
          if (!device) {
+@@ -1853,6 +1874,13 @@ BatteryLevelState EmulatedController::GetBattery() const {
+     return controller.battery_state;
+ }
+ 
++void EmulatedController::SetTvCamera(u8 mode, u16 required_major, u16 required_minor,
++                                     std::span<const u8> arguments) {
++    if (tv_controllers) {
++        tv_controllers->SetCamera(*this, mode, required_major, required_minor, arguments);
++    }
++}
++
+ const CameraState& EmulatedController::GetCamera() const {
+     return controller.camera_state;
+ }
 diff --git a/src/hid_core/frontend/emulated_controller.h b/src/hid_core/frontend/emulated_controller.h
-index bee8fb8..55dc798 100644
+index bee8fb8..44ce548 100644
 --- a/src/hid_core/frontend/emulated_controller.h
 +++ b/src/hid_core/frontend/emulated_controller.h
-@@ -176,6 +176,8 @@ struct ControllerUpdateCallback {
+@@ -11,6 +11,7 @@
+ #include <memory>
+ #include <mutex>
+ #include <shared_mutex>
++#include <span>
+ #include <vector>
+ #include <atomic>
+ 
+@@ -176,6 +177,8 @@ struct ControllerUpdateCallback {
      bool is_npad_service;
  };
  
@@ -85,7 +273,23 @@ index bee8fb8..55dc798 100644
  class EmulatedController {
  public:
      /**
-@@ -476,6 +478,10 @@ public:
+@@ -413,6 +416,15 @@ public:
+      */
+     bool SetCameraFormat(Core::IrSensor::ImageTransferProcessorFormat camera_format);
+ 
++    /**
++     * Runs the IR camera of this controller's right Joy-Con in one of its MCU's modes, when
++     * the TV's controller service is its source (tv_emulator_protocol.h, SetCamera); its
++     * reports then come as the camera's data. Takes effect with the IR polling mode and ends
++     * with it.
++     */
++    void SetTvCamera(u8 mode, u16 required_major, u16 required_minor,
++                     std::span<const u8> arguments);
++
+     // Returns the current mapped ring device
+     Common::ParamPackage GetRingParam() const;
+ 
+@@ -476,6 +488,10 @@ public:
      void StatusUpdate();
  
  private:
@@ -157,7 +361,7 @@ index dae29c5..3b8ebe7 100644
      NpadIdType last_active_controller{NpadIdType::Handheld};
  };
 diff --git a/src/hid_core/hidbus/ringcon.h b/src/hid_core/hidbus/ringcon.h
-index a48eeed..e52b3c7 100644
+index a48eeed..0bc138a 100644
 --- a/src/hid_core/hidbus/ringcon.h
 +++ b/src/hid_core/hidbus/ringcon.h
 @@ -7,6 +7,7 @@
@@ -168,7 +372,31 @@ index a48eeed..e52b3c7 100644
  #include "hid_core/hidbus/hidbus_base.h"
  
  namespace Core::HID {
-@@ -37,10 +38,11 @@ public:
+@@ -15,6 +16,23 @@ class EmulatedController;
+ 
+ namespace Service::HID {
+ 
++// A Ring-Con user calibration value's check: CRC-8, polynomial 0x8d, from 0, over the value's
++// two bytes (little endian). The only common CRC-8 that gives the checks the real ring's
++// values came with (228, 239 and 225 for 2500, -2500 and 2280). With a wrong one Ring Fit
++// says the ring's "user-data settings" are corrupted.
++constexpr u16 RingCalibrationCrc(s16 value) {
++    u8 crc = 0;
++    for (const u8 byte : {static_cast<u8>(value & 0xff), static_cast<u8>((value >> 8) & 0xff)}) {
++        crc ^= byte;
++        for (int bit = 0; bit < 8; ++bit) {
++            crc = static_cast<u8>((crc & 0x80) ? (crc << 1) ^ 0x8d : crc << 1);
++        }
++    }
++    return crc;
++}
++static_assert(RingCalibrationCrc(2500) == 228 && RingCalibrationCrc(-2500) == 239 &&
++              RingCalibrationCrc(2280) == 225);
++
+ class RingController final : public HidbusBase {
+ public:
+     explicit RingController(Core::System& system_, KernelHelpers::ServiceContext& service_context_);
+@@ -37,10 +55,11 @@ public:
      u64 GetReply(std::span<u8> data) const override;
  
  private:
@@ -183,6 +411,194 @@ index a48eeed..e52b3c7 100644
  
      // Most missing command names are leftovers from other firmware versions
      enum class RingConCommands : u32 {
+@@ -243,9 +262,9 @@ private:
+         .zero_max = idle_value + idle_deadzone,
+     };
+     UserCalibration user_calibration = {
+-        .os_max = {.value = range, .crc = 228},
+-        .hk_max = {.value = -range, .crc = 239},
+-        .zero = {.value = idle_value, .crc = 225},
++        .os_max = {.value = range, .crc = RingCalibrationCrc(range)},
++        .hk_max = {.value = -range, .crc = RingCalibrationCrc(-range)},
++        .zero = {.value = idle_value, .crc = RingCalibrationCrc(idle_value)},
+     };
+ 
+     Core::HID::EmulatedController* input;
+diff --git a/src/hid_core/irsensor/tera_plugin_processor.cpp b/src/hid_core/irsensor/tera_plugin_processor.cpp
+index 2382e20..49ae2f3 100644
+--- a/src/hid_core/irsensor/tera_plugin_processor.cpp
++++ b/src/hid_core/irsensor/tera_plugin_processor.cpp
+@@ -1,19 +1,59 @@
+ // SPDX-FileCopyrightText: Copyright 2022 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
++#include <algorithm>
++#include <cstring>
++#include <memory>
++
++#include "core/core.h"
++#include "hid_core/frontend/emulated_controller.h"
++#include "hid_core/hid_core.h"
+ #include "hid_core/irsensor/tera_plugin_processor.h"
+ 
+ namespace Service::IRS {
+-TeraPluginProcessor::TeraPluginProcessor(Core::IrSensor::DeviceFormat& device_format)
++namespace {
++
++// The MCU's part of a report, as the TV's controller service passes it on: a data report is
++// type 3, then 0; two 16-bit counts at 6 and 8 (their ratio is the ambient noise), the
++// plugin's 300 bytes from 10, its sample counter at 310.
++constexpr std::size_t McuReportSize = 312;
++constexpr u8 McuReportData = 0x03;
++constexpr std::size_t PluginDataOffset = 10;
++constexpr std::size_t CounterOffset = 310;
++// The Switch's hid module counts half a step of the plugin's counter as 15 ms.
++constexpr u64 CounterStepNs = 15'000'000;
++
++} // namespace
++
++TeraPluginProcessor::TeraPluginProcessor(Core::System& system_,
++                                         Core::IrSensor::DeviceFormat& device_format,
++                                         std::size_t npad_index)
+     : device(device_format) {
++    npad_device = system_.HIDCore().GetEmulatedControllerByIndex(npad_index);
++
+     device.mode = Core::IrSensor::IrSensorMode::TeraPluginProcessor;
+     device.camera_status = Core::IrSensor::IrCameraStatus::Unconnected;
+     device.camera_internal_status = Core::IrSensor::IrCameraInternalStatus::Stopped;
++
++    shared_memory = std::construct_at(
++        reinterpret_cast<TeraPluginSharedMemory*>(&device_format.state.processor_raw_data));
++
++    Core::HID::ControllerUpdateCallback engine_callback{
++        .on_change = [this](Core::HID::ControllerTriggerType type) { OnControllerUpdate(type); },
++        .is_npad_service = true,
++    };
++    callback_key = npad_device->SetCallback(engine_callback);
+ }
+ 
+-TeraPluginProcessor::~TeraPluginProcessor() = default;
++TeraPluginProcessor::~TeraPluginProcessor() {
++    npad_device->DeleteCallback(callback_key);
++}
+ 
+-void TeraPluginProcessor::StartProcessor() {}
++void TeraPluginProcessor::StartProcessor() {
++    is_active = true;
++    device.camera_status = Core::IrSensor::IrCameraStatus::Available;
++    device.camera_internal_status = Core::IrSensor::IrCameraInternalStatus::Ready;
++}
+ 
+ void TeraPluginProcessor::SuspendProcessor() {}
+ 
+@@ -24,6 +64,49 @@ void TeraPluginProcessor::SetConfig(Core::IrSensor::PackedTeraPluginProcessorCon
+     current_config.unknown_1 = config.unknown_1;
+     current_config.unknown_2 = config.unknown_2;
+     current_config.unknown_3 = config.unknown_3;
++
++    // The MCU's IR mode for a plugin is 8 plus the plugin's mode, and the command carries the
++    // config's bytes as the Switch's hid module puts them: after a zero, byte 1 (its top bit
++    // and low five bits), 2 and 3.
++    const std::array<u8, 4> arguments{0, static_cast<u8>(config.unknown_1 & 0x9f),
++                                      config.unknown_2, config.unknown_3};
++    npad_device->SetTvCamera(static_cast<u8>(8 + config.mode), config.required_mcu_version.major,
++                             config.required_mcu_version.minor, arguments);
++}
++
++void TeraPluginProcessor::OnControllerUpdate(Core::HID::ControllerTriggerType type) {
++    if (type != Core::HID::ControllerTriggerType::IrSensor) {
++        return;
++    }
++    const auto& report = npad_device->GetCamera().data;
++    if (report.size() < McuReportSize || report[0] != McuReportData || report[1] != 0) {
++        return;
++    }
++
++    TeraPluginProcessorState state{};
++    const u8 counter = report[CounterOffset];
++    const u8 steps = static_cast<u8>(counter - last_counter);
++    last_counter = counter;
++    timestamp += (steps / 2) * CounterStepNs;
++
++    u16 counts[2];
++    std::memcpy(counts, report.data() + 6, sizeof(counts));
++    const float ratio = counts[0] != 0 ? static_cast<float>(counts[1]) / counts[0] : 0.0f;
++    state.ambient_noise_level = ratio > 0.6f   ? Core::IrSensor::CameraAmbientNoiseLevel::High
++                                : ratio > 0.4f ? Core::IrSensor::CameraAmbientNoiseLevel::Medium
++                                               : Core::IrSensor::CameraAmbientNoiseLevel::Low;
++    state.sampling_number = shared_memory->sampling_number;
++    state.timestamp = timestamp;
++    std::memcpy(state.data.data(), report.data() + PluginDataOffset, state.data.size());
++
++    shared_memory->entries[shared_memory->sampling_number % shared_memory->entries.size()] = state;
++    shared_memory->sampling_number++;
++    shared_memory->buffer_count =
++        std::min<s64>(shared_memory->buffer_count + 1, shared_memory->entries.size());
++
++    if (!IsProcessorActive()) {
++        StartProcessor();
++    }
+ }
+ 
+ } // namespace Service::IRS
+diff --git a/src/hid_core/irsensor/tera_plugin_processor.h b/src/hid_core/irsensor/tera_plugin_processor.h
+index dc8fe7d..c000d99 100644
+--- a/src/hid_core/irsensor/tera_plugin_processor.h
++++ b/src/hid_core/irsensor/tera_plugin_processor.h
+@@ -8,10 +8,24 @@
+ #include "hid_core/irsensor/irs_types.h"
+ #include "hid_core/irsensor/processor_base.h"
+ 
++namespace Core {
++class System;
++}
++
++namespace Core::HID {
++class EmulatedController;
++enum class ControllerTriggerType;
++} // namespace Core::HID
++
+ namespace Service::IRS {
++// A plugin the Joy-Con's MCU runs (Ring Fit's heart rate is mode 5). The plugin works on
++// the Joy-Con itself; its results reach the game as they come, 300 bytes at a time. Only
++// with the TV's controller service, which runs the plugin on the real Joy-Con and passes
++// the MCU's part of each report through as the controller's camera data.
+ class TeraPluginProcessor final : public ProcessorBase {
+ public:
+-    explicit TeraPluginProcessor(Core::IrSensor::DeviceFormat& device_format);
++    explicit TeraPluginProcessor(Core::System& system_, Core::IrSensor::DeviceFormat& device_format,
++                                 std::size_t npad_index);
+     ~TeraPluginProcessor() override;
+ 
+     // Called when the processor is initialized
+@@ -46,8 +60,27 @@ private:
+     static_assert(sizeof(TeraPluginProcessorState) == 0x140,
+                   "TeraPluginProcessorState is an invalid size");
+ 
++    // As the Switch's own hid module writes it: the number of states written, how many of
++    // the six are filled, then the six, each written at the count before it goes up (so the
++    // newest is at (sampling_number - 1) % 6, unlike Lifo, which counts first).
++    struct TeraPluginSharedMemory {
++        s64 sampling_number;
++        s64 buffer_count;
++        std::array<TeraPluginProcessorState, 6> entries;
++    };
++    static_assert(sizeof(TeraPluginSharedMemory) == 0x790,
++                  "TeraPluginSharedMemory is an invalid size");
++
++    void OnControllerUpdate(Core::HID::ControllerTriggerType type);
++
+     TeraPluginProcessorConfig current_config{};
+     Core::IrSensor::DeviceFormat& device;
++    Core::HID::EmulatedController* npad_device;
++    TeraPluginSharedMemory* shared_memory{};
++    int callback_key{};
++    // What the plugin's own sample counter said last, and the time made of it.
++    u8 last_counter{};
++    u64 timestamp{};
+ };
+ 
+ } // namespace Service::IRS
 diff --git a/src/hid_core/resources/npad/npad.cpp b/src/hid_core/resources/npad/npad.cpp
 index 3a191f4..ae983e4 100644
 --- a/src/hid_core/resources/npad/npad.cpp

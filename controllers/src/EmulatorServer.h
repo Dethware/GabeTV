@@ -42,6 +42,8 @@ private:
         bool greeted = false;
         // The Joy-Cons whose ring it asked for.
         QSet<JoyCon *> rings;
+        // The Joy-Cons whose camera it runs.
+        QSet<JoyCon *> cameras;
         // The controllers it made rumble: stopped when it stops playing or goes away.
         QSet<JoyCon *> rumbled;
         // It has a game being played (not paused).
@@ -65,6 +67,8 @@ private:
     void send(int fd, const QByteArray &message);
     void wantRing(int fd, JoyCon *joyCon, bool on);
     void updateRing(JoyCon *joyCon);
+    void setCamera(int fd, JoyCon *joyCon, const TvControllers::Emulator::SetCamera &request);
+    void sendCamera(JoyCon *joyCon, const QByteArray &data);
     void updatePlaying();
     void rumble(Client &client, const TvControllers::Emulator::Rumble &request);
     void stopRumble(Client &client);

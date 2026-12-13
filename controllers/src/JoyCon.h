@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -91,6 +92,19 @@ public:
     static constexpr int NoRingFlex = INT16_MIN;
     int lastRingFlex() const { return m_ringFlex; }
 
+    // The IR camera of a right Joy-Con, in a mode its MCU runs, as a Switch starts it
+    // (protocol/emulator.h, SetCamera). It takes the MCU from the ring while it runs; the
+    // ring comes back when it stops, if it is still wanted.
+    struct CameraMode
+    {
+        quint8 mode = 0; // 0: off
+        quint16 requiredMajor = 0;
+        quint16 requiredMinor = 0;
+        // The mode command's bytes from its ninth on.
+        QByteArray arguments;
+    };
+    void setCamera(const CameraMode &mode);
+
     // The stick's position: -1 to 1, right and up positive, calibrated, with a dead zone.
     struct Stick
     {
@@ -165,6 +179,8 @@ signals:
     void inRingChanged();
     // The ring's flex as the Joy-Con reports it, every 15 ms while a ring is attached.
     void ringFlex(int raw);
+    // The MCU's part of a report (from its byte 49), for every report while the camera runs.
+    void cameraData(const QByteArray &data);
     // Its connection should be kept out of sniff mode (Bluetooth::setSniffAllowed), or may
     // sleep again: while rumble is wanted, and a moment after.
     void activeLinkWanted(bool wanted);
@@ -197,6 +213,11 @@ private:
     void setRing(bool ring);
     void applyRingWanted(bool wanted);
     void setInRing(bool inRing);
+    void startCamera();
+    void stopCamera();
+    void cameraReport(const QByteArray &mcu);
+    void configureCamera();
+    void sendMcuRequest(quint8 request, const QByteArray &args = {});
     void writeRumble();
     QByteArray takeRumbleData();
     void traceRumble(const Vibration &vibration);
@@ -216,6 +237,7 @@ private:
     Side m_side;
     QString m_address;
     QString m_firmware;
+    bool m_mcuFirmwareLogged = false;
     State m_state;
     int m_fd = -1;
     QSocketNotifier *m_notifier = nullptr;
@@ -263,6 +285,19 @@ private:
     QTimer m_ringTimer;
     // Reports in a row without the ring's id: the ring was taken off.
     int m_ringSilent = 0;
+    // The camera: the mode asked for, and how far starting it got. While it waits for the
+    // MCU the timer repeats the status request, and gives up after a while; while it runs
+    // the timer restarts the stream if no data came since its last tick.
+    enum class CameraStep { Off, Standby, IrMode, Configuring, Running };
+    CameraMode m_camera;
+    CameraStep m_cameraStep = CameraStep::Off;
+    QTimer m_cameraTimer;
+    int m_cameraTries = 0;
+    // While it runs, for the log once a second: the reports by the type of their MCU part,
+    // the plugin's sample counter in its data reports, and the start of the last one.
+    QMap<quint8, int> m_cameraTypes;
+    QList<quint8> m_cameraCounters;
+    QByteArray m_cameraLast;
     // The time of the last motion reading (Motion::time), and the clock it is held to.
     qint64 m_motionTime = 0;
     int m_lastTimer = 0;

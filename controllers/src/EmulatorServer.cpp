@@ -167,6 +167,11 @@ void EmulatorServer::read(int fd)
             std::memcpy(&request, buffer, sizeof request);
             if (JoyCon *target = joyCon(request.id))
                 wantRing(fd, target, request.on != 0);
+        } else if (header.type == Emulator::Type::SetCamera && size >= ssize_t(sizeof(Emulator::SetCamera))) {
+            Emulator::SetCamera request;
+            std::memcpy(&request, buffer, sizeof request);
+            if (JoyCon *target = joyCon(request.id))
+                setCamera(fd, target, request);
         } else if (header.type == Emulator::Type::Playing && size >= ssize_t(sizeof(Emulator::Playing))) {
             Emulator::Playing playing;
             std::memcpy(&playing, buffer, sizeof playing);
@@ -209,6 +214,11 @@ void EmulatorServer::drop(int fd)
         qCInfo(lcEmulator).noquote() << client.name << "disconnected";
     for (JoyCon *ring : client.rings)
         updateRing(ring);
+    // Its camera stops; another client's would have taken it over anyway.
+    for (JoyCon *camera : client.cameras) {
+        if (m_ids.contains(camera))
+            camera->setCamera({});
+    }
     for (JoyCon *rumbled : client.rumbled) {
         if (m_ids.contains(rumbled))
             rumbled->stopRumble();
@@ -230,6 +240,47 @@ void EmulatorServer::wantRing(int fd, JoyCon *joyCon, bool on)
     qCInfo(lcEmulator).noquote() << found->name << (on ? "wants the ring on" : "no longer wants the ring on")
                                  << joyCon->name() << joyCon->address();
     updateRing(joyCon);
+}
+
+void EmulatorServer::setCamera(int fd, JoyCon *joyCon, const Emulator::SetCamera &request)
+{
+    const auto found = m_clients.find(fd);
+    if (found == m_clients.end())
+        return;
+    // The last one to ask has the camera.
+    for (Client &client : m_clients)
+        client.cameras.remove(joyCon);
+    JoyCon::CameraMode mode;
+    if (request.mode != 0) {
+        found->cameras.insert(joyCon);
+        mode.mode = request.mode;
+        mode.requiredMajor = request.required[0];
+        mode.requiredMinor = request.required[1];
+        mode.arguments = QByteArray(reinterpret_cast<const char *>(request.arguments), sizeof request.arguments);
+    }
+    qCInfo(lcEmulator).noquote() << found->name
+                                 << (request.mode != 0 ? QStringLiteral("wants the camera in mode %1, arguments %2")
+                                                             .arg(request.mode)
+                                                             .arg(QString::fromLatin1(mode.arguments.left(4).toHex(' ')))
+                                                       : QStringLiteral("no longer wants the camera"))
+                                 << "on" << joyCon->name() << joyCon->address();
+    joyCon->setCamera(mode);
+}
+
+void EmulatorServer::sendCamera(JoyCon *joyCon, const QByteArray &data)
+{
+    const auto id = m_ids.constFind(joyCon);
+    if (id == m_ids.constEnd())
+        return;
+    Emulator::Camera message{};
+    message.header = {Emulator::Type::Camera};
+    message.id = *id;
+    std::memcpy(message.data, data.constData(), qMin<qsizetype>(data.size(), sizeof message.data));
+    const QByteArray packet = bytes(message);
+    for (auto it = m_clients.cbegin(); it != m_clients.cend(); ++it) {
+        if (it->greeted && it->cameras.contains(joyCon))
+            send(it.key(), packet);
+    }
 }
 
 void EmulatorServer::rumble(Client &client, const Emulator::Rumble &request)
@@ -296,6 +347,7 @@ void EmulatorServer::watch(JoyCon *joyCon)
     // An id is given once it has answered: before that there is nothing to say about it.
     connect(joyCon, &JoyCon::ready, this, [this, joyCon] { adopt(joyCon); });
     connect(joyCon, &JoyCon::ringChanged, this, &EmulatorServer::announce);
+    connect(joyCon, &JoyCon::cameraData, this, [this, joyCon](const QByteArray &data) { sendCamera(joyCon, data); });
     connect(joyCon, &JoyCon::motion, this,
             [this, joyCon](const JoyCon::MotionReport &motion) { sendInput(joyCon, &motion); });
     // Silent, it sends no reports: its neutral state goes out once, marked.
@@ -325,6 +377,7 @@ void EmulatorServer::forget(JoyCon *joyCon)
     for (Client &client : m_clients) {
         client.rings.remove(joyCon);
         client.rumbled.remove(joyCon);
+        client.cameras.remove(joyCon);
     }
     if (m_ids.remove(joyCon) > 0)
         announce();

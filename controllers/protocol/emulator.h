@@ -17,7 +17,7 @@
 // floats IEEE 754. The emulator connects and says Hello; the service answers with
 // Controllers, and again whenever anything in it changes, and sends an Input for every
 // report of every controller (66 a second each). What the emulator asked for (the ring,
-// rumble, lights) ends when its connection does.
+// the camera, rumble, lights) ends when its connection does.
 
 #include <cstdint>
 
@@ -27,7 +27,7 @@ constexpr char SocketDirectory[] = "tvcontrollers";
 constexpr char SocketName[] = "emulator";
 
 // Raised when a message changes shape. The service refuses a Hello with another one.
-constexpr std::uint16_t Version = 2;
+constexpr std::uint16_t Version = 3;
 
 enum class Type : std::uint16_t {
     // Emulator to service.
@@ -36,9 +36,11 @@ enum class Type : std::uint16_t {
     SetLights = 3,
     Rumble = 4,
     Playing = 5,
+    SetCamera = 6,
     // Service to emulator.
     Controllers = 16,
     Input = 17,
+    Camera = 18,
 };
 
 #pragma pack(push, 1)
@@ -160,6 +162,20 @@ struct Input
     MotionReading motion[MotionReadings];
 };
 
+// What the IR camera of a right Joy-Con sent in one report while SetCamera has it running:
+// the MCU's part of the Joy-Con's report as it came, from its type byte on (byte 49 of the
+// report). In a data report (type 0x03, then 0) the mode's results start at byte 10; for
+// the Tera plugin they are 300 bytes, followed by a sample counter at 310 and four bits at
+// 311. Reports with nothing from the camera are passed on too: the type says.
+constexpr int CameraDataSize = 313;
+
+struct Camera
+{
+    Header header{Type::Camera};
+    std::uint8_t id;
+    std::uint8_t data[CameraDataSize];
+};
+
 // --- Emulator to service ---------------------------------------------------------------
 
 struct Hello
@@ -176,6 +192,27 @@ struct SetRing
     Header header{Type::SetRing};
     std::uint8_t id;
     std::uint8_t on; // 0 or 1
+};
+
+// Run the IR camera of this right Joy-Con in one of its MCU's modes, or stop it. The mode
+// and its arguments are the MCU's own, as a Switch sends them: mode 8 and up is the Tera
+// plugin (8 plus the plugin's mode; Ring Fit's heart rate is 13), 0 stops the camera. The
+// camera and the Ring-Con take turns on the Joy-Con's MCU: while the camera runs, the ring
+// isn't read, and SetRing takes effect when the camera stops. The service refuses a mode
+// the Joy-Con's MCU firmware is older than `required` for (Camera messages don't come).
+constexpr int CameraArgumentsSize = 29;
+
+struct SetCamera
+{
+    Header header{Type::SetCamera};
+    std::uint8_t id;
+    std::uint8_t mode;
+    // The MCU firmware the mode needs: major and minor (Ring Fit's heart rate: 6 and 26).
+    std::uint16_t required[2];
+    // The mode command's bytes from its ninth on (after the mode, the number of fragments
+    // and the firmware): for the plugin a zero, then the game's config bytes 1 (& 0x9f),
+    // 2 and 3; the rest zeros.
+    std::uint8_t arguments[CameraArgumentsSize];
 };
 
 // The four player lights, one bit each from the one nearest the stick's side (bit 0), as
@@ -229,5 +266,7 @@ static_assert(sizeof(Controller) == 14);
 static_assert(sizeof(MotionReading) == 32);
 static_assert(sizeof(Input) == 4 + 8 + 16 + MotionReadings * 32);
 static_assert(sizeof(Rumble) == 4 + 2 + 16);
+static_assert(sizeof(Camera) == 4 + 1 + CameraDataSize);
+static_assert(sizeof(SetCamera) == 4 + 2 + 4 + CameraArgumentsSize);
 
 } // namespace TvControllers::Emulator

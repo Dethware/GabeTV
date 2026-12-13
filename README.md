@@ -14,7 +14,8 @@ placeholders, and nothing is packaged for anyone else's setup.
   Immich server, which also make the screensaver. Everything works with a TV remote or a
   controller.
 - **Nintendo Switch games** in the Eden emulator, with real Joy-Cons, the Pro Controller and
-  the Ring-Con. Ring Fit Adventure plays with the ring and the leg strap. Home parks a game
+  the Ring-Con. Ring Fit Adventure plays with the ring and the leg strap, and measures the
+  pulse with the right Joy-Con's IR camera. Home parks a game
   and its tile brings it back where it was.
 - **The Nintendo controllers behave as they do on a Switch**: hold the sync button to add
   one, press L+R or SL+SR to say how you hold it, and it is a controller for everything on

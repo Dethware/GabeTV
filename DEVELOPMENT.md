@@ -159,7 +159,9 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
    of file, and in time one description per program in place of code that names each
    (`shell/DEVELOPMENT.md`, Next). The web app's sites, a folder each with its description
    (`apps/webapp`), are one step towards those descriptions.
-2. The Joy-Con's IR camera in Eden.
+2. The Joy-Con's IR camera in Eden: the heart-rate plugin goes through every layer; the
+   camera's other modes (a picture, moment, clustering, pointing) come later, each on its
+   own where it makes sense.
 3. More Switch games than Ring Fit, each with its own tile and its own unit for Eden in
    place of `eden.service` naming Ring Fit. The shell reads a game's name and icon from the
    game file itself, not through the emulator, which may be exchanged one day: Ring Fit's
