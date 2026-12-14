@@ -1,0 +1,11 @@
+[Unit]
+Description=Writes down what happens to the sound between the machine, the TV and the soundbar
+
+[Service]
+Type=exec
+ExecStart=%h/.local/share/sound-log/sound-log.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

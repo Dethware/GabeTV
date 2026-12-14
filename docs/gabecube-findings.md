@@ -6632,6 +6632,63 @@ logo of its own. The visualizer has a picture like Ring Fit's: of twelve
 screenshots of the preset on the TV just then, three seconds apart, the user picked the
 second (the middle of the screen, without the preset's dark frame at the edges).
 
+## The Pass Through offer comes even with Pass Through set (2026-12-14)
+
+The prompt of 2026-12-12 ("The TV offers Pass Through for games") was back: the same words, on
+the shell's Home, photographed by the user at 18:50 after the TV was woken at 18:48:28.
+
+- The setting was already what it offers. The TV's `soundOutputDigital` (category `sound`,
+  read through tvlink at 18:51) is `passThrough`, with `soundOutput` `external_arc` and
+  `eArcSupport` `on`. The EDID saved at 18:48:39, before the photo, already had the four
+  formats seen with Pass Through on 2026-12-12 (LPCM 8 channels, E-AC-3, AC-3, TrueHD). So
+  setting Pass Through doesn't keep the prompt away.
+- The user didn't answer it; they think it disappeared on its own.
+- Nothing on the machine's side marks this wake: link lost, back after 8.4 s, lost again,
+  back 1.6 s later, like most wakes since 12-12. The picture was there at 18:48:39, the
+  soundbar's CEC address at 18:48:45; it comes back 6 to 9 s after the picture on other
+  wakes too.
+- *Inferred:* the TV decides in those seconds, when it sees a game picture but no soundbar
+  yet to pass sound through to. Not tested.
+- The connector's `content type` is still `Game`. gamescope's source (master) sets it on
+  every modeset, with no option for it, so only a patched gamescope would change it.
+- `ssap://tv/executeOneShot` gives a URL to a 960x540 JPEG of the screen. The one taken at
+  18:51 shows the shell without the prompt; whether the prompt was gone by then or the
+  capture leaves the TV's own dialogs out isn't known.
+
+### The soundbar left after the next wake, and the TV's speakers played
+
+The same evening the user tried to play something: the TV's sound output said HDMI ARC, but
+the sound came from the TV's speakers. The soundbar is the LG NS90TY, on HDMI 2.
+
+- 18:58:54: the shell's idle timer (10 minutes) sent the TV to standby. 19:06:51: woken. The
+  TV took 16.9 s to come on, against about 12 s at 18:48.
+- 19:07:10: the soundbar was on CEC (address 5). 19:07:11: the TV dropped the machine's HDMI
+  link for 1.5 s, after it was already on. 19:07:26: cecd had the soundbar gone from CEC,
+  with the TV on (it may have left earlier, from 19:07:11 on).
+- It stayed away until 19:15:16. The music (from 19:12:26) fell in that time. PipeWire played
+  to the HDMI sink throughout, so the machine's side was fine.
+- 19:15:09 and 19:15:27: the HDMI link dropped twice more, the soundbar came back in between.
+  19:16:24: the user put the machine to sleep, it woke 4 s later; the soundbar was back at
+  19:16:38 and the sound was right again. Which of these brought the sound back isn't known.
+- In cecd's log since 2026-12-12 10:00 this is the only time the soundbar left without the TV
+  going to standby or the machine sleeping.
+- Read at 19:18, working again: `soundOutput` `external_arc`, `audio/getVolume` says
+  `external_arc_sound_mode_sync`. Not read during the failure, so whether the TV's own
+  interface shows it isn't known. cecd's audio address (0 with the TV on) does show it.
+- *Inferred:* the TV and the soundbar sometimes fail to agree on ARC after a standby, and the
+  Pass Through prompt may come from the same trouble. At the prompt's wake (18:48) the
+  soundbar did come back on CEC and stay, so that link isn't shown.
+
+The user wants it caught faster next time, with more data, before changing anything. For that,
+`system/sound-log`: it records each wake of the TV (what the TV says its output is, whether it
+sees the soundbar, the formats in the ELD, the CEC messages cecd passes on) and, while the
+soundbar is missing, the same every 10 s, with a message on the TV. It sends nothing on CEC by
+itself in the first 30 s without the soundbar, so as not to disturb the TV and the soundbar
+finding each other. Tried against a fake TV and cecd, then installed at 20:19. With the sound
+working, the soundbar answers neither Give Device Power Status nor Give System Audio Mode
+Status from the machine (timeouts at 19:18 with cec-ctl and at 20:20 through cecd; the
+Philips answered the second one in 50 ms), so a timeout there says nothing.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites
