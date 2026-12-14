@@ -589,8 +589,8 @@ notes: the log, "Voice protocol details".
   `steam://rungameid/<id>`.
 - **A Switch game's icon** (`switch/`): `SwitchGame` takes a game file (`.xci` or `.nsp`,
   relative to `~/Games/Emulators/Switch/`) and gives its name and its 256 px icon. Ring Fit's
-  tile on Home uses it (`AppTile`'s `icon`: in place of a drawn logo, the picture fills
-  the top of the tile, the name under it). The file is read
+  tile on Home uses it (`AppTile`'s `icon`: the picture fills the square at the top of the
+  tile, where the other apps have their logo on a lighter background). The file is read
   by the shell's own reader (`switch/format/`, plain C++ with libcrypto and zlib, written
   from switchbrew's descriptions, nothing from Eden), on a thread of its own, with the keys
   from the newest version folder in `~/Games/Emulators/Switch/keys/` (not Eden's copy),
@@ -656,7 +656,7 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   ([#3](https://github.com/Dethware/GabeTV/issues/3)).
 - Installed apps, defined outside the shell: an app is installed when it has a manifest
   (its name and other details) and an icon file, and the shell reads those in place of
-  naming each app in its code and drawing its logo itself. The manifest would also say how
+  naming each app in its code and carrying its logo. The manifest would also say how
   to start, pause, continue and close the app and which settings it has for the shell's
   Settings to show. Not designed yet on purpose: what it needs to say gets clearer with
   every app added (Jellyfin, Eden, YouTube, a library of Switch games). Until then the

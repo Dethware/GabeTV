@@ -6613,6 +6613,25 @@ every `SetNpadMode` (deployed about 19:35).
   and deployed.
 - The user also heard "some sound glitches switching between the menus". Not looked at.
 
+## One layout for the app tiles (2026-12-14)
+
+Home had two kinds of tile: a drawn logo and the name together in the middle, and Ring Fit's
+picture across the top with the name under it. The user asked to try merging them, with the
+second one's layout, and for the logos "a slightly different background than the rest of the
+tile so the layout doesn't look wrong. Let's say something slightly brighter than the tile?"
+All tiles now have the square at the top, `#2b363f` on the tile's `#1d252c`; a logo takes 0.6 of
+the tile's width in it, as before. The loaded dot has its dark ring on every tile. Steam's
+covers stay as they are, a full picture with no name.
+
+The same evening, the real logos in place of the ones drawn in QML, as SVG files in
+`shell/apps/logos/` (its README says where each is from). Jellyfin's is its project's icon for
+dark backgrounds, unchanged. YouTube's is the user's export of the brand page's `.ai`, its
+`viewBox` cut to the mark: the file has clear space around it, which would have made it
+smaller than the others. The music player's is the drawn mark turned into SVG, until it has a
+logo of its own. The visualizer has a picture like Ring Fit's: of twelve
+screenshots of the preset on the TV just then, three seconds apart, the user picked the
+second (the middle of the screen, without the preset's dark frame at the edges).
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

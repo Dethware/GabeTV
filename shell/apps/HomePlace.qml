@@ -30,29 +30,33 @@ FocusScope {
             ListElement {
                 appId: "youtube"
                 name: "YouTube"
+                logo: "youtube"
             }
             ListElement {
                 appId: "jellyfin"
                 name: "Jellyfin"
+                logo: "jellyfin"
             }
             ListElement {
                 appId: "ringfit"
                 name: "Ring Fit Adventure"
+                logo: ""
             }
             ListElement {
                 appId: "visualizer"
                 name: "Visualizer"
+                logo: ""
             }
             ListElement {
                 appId: "music"
                 name: "Music"
+                logo: "music"
             }
         }
 
         delegate: AppTile {
-            logo: appId === "youtube" ? youtubeLogo : appId === "jellyfin" ? jellyfinLogo
-                : appId === "music" ? musicLogo : null
-            icon: appId === "ringfit" ? ringFit.icon : ""
+            icon: appId === "ringfit" ? ringFit.icon
+                : appId === "visualizer" ? Qt.resolvedUrl("logos/visualizer.jpg") : ""
             running: place.runningApps.includes(appId)
         }
 
@@ -109,20 +113,5 @@ FocusScope {
         id: ringFit
 
         file: "ringfit/ROM.xci"
-    }
-
-    Component {
-        id: youtubeLogo
-        YouTubeLogo {}
-    }
-
-    Component {
-        id: jellyfinLogo
-        JellyfinLogo {}
-    }
-
-    Component {
-        id: musicLogo
-        MusicLogo {}
     }
 }

@@ -3,16 +3,17 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 
-// An app in a place's grid, in the same frame as the game covers: its logo (a component,
-// drawn) above its name, or a picture of its own (a Switch game's icon) across the top of the
-// tile with the name under it.
+// An app in a place's grid, in the same frame as the game covers: a square across the top of
+// the tile with the name under it. In the square is the app's logo, or a picture of its
+// own that fills it (a Switch game's icon, the visualizer's screenshot).
 Item {
     id: tile
 
     required property string appId
     required property string name
-    property Component logo
-    // A square picture in place of a drawn logo; used when set.
+    // The app's logo, as AppLogo names it.
+    required property string logo
+    // A square picture in place of a logo; used when set.
     property url icon
     // The app is loaded: a mark in the tile's corner.
     property bool running: false
@@ -32,46 +33,33 @@ Item {
         border.color: "white"
         border.width: tile.GridView.isCurrentItem && tile.GridView.view.activeFocus ? 6 : 0
 
-        Column {
-            anchors.centerIn: parent
-            width: parent.width * 0.6
-            spacing: 32
-            visible: !tile.hasIcon
-
-            // A square box for the logo, whatever its shape, so the names line up across tiles.
-            Item {
-                width: parent.width
-                height: width
-
-                Loader {
-                    anchors.centerIn: parent
-                    width: parent.width
-                    active: !tile.hasIcon
-                    sourceComponent: tile.logo
-                    onLoaded: item.width = width
-                }
-            }
-
-            Text {
-                width: parent.width
-                color: "white"
-                font.pixelSize: 36
-                font.weight: Font.DemiBold
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                text: tile.name
-            }
-        }
-
-        // The picture: square, the tile's full width (inside the focus border, like a cover),
-        // its corners rounded like the tile's.
-        Image {
-            id: iconImage
+        // The square the picture fills, across the top of the tile (inside the focus border, like
+        // a cover). A logo doesn't fill it, so the square is a shade brighter than the tile: that
+        // keeps it a square, and the tiles alike.
+        Rectangle {
+            id: square
 
             x: frame.border.width
             y: frame.border.width
             width: frame.width - 2 * frame.border.width
             height: width
+            radius: Math.max(0, frame.radius - frame.border.width / 2)
+            color: "#2b363f"
+
+            AppLogo {
+                anchors.centerIn: parent
+                // Of the tile, not of the square, so the logo keeps its size under the focus.
+                width: frame.width * 0.6
+                height: width
+                app: tile.hasIcon ? "" : tile.logo
+            }
+        }
+
+        // The picture, its corners rounded like the square's.
+        Image {
+            id: iconImage
+
+            anchors.fill: square
             visible: tile.hasIcon
             source: tile.icon
             fillMode: Image.PreserveAspectCrop
@@ -98,17 +86,15 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: Math.max(0, frame.radius - frame.border.width / 2)
+                radius: square.radius
             }
         }
 
         Text {
-            anchors.top: iconImage.bottom
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
+            anchors.fill: parent
             anchors.margins: 16
-            visible: tile.hasIcon
+            // Under the square as it is without the focus, so the name doesn't move with it.
+            anchors.topMargin: frame.width + 16
             color: "white"
             font.pixelSize: 36
             font.weight: Font.DemiBold
@@ -128,7 +114,7 @@ Item {
             radius: 10
             color: "#4fc3f7"
             border.color: "#1d252c"
-            border.width: tile.hasIcon ? 3 : 0
+            border.width: 3
             visible: tile.running
         }
     }
