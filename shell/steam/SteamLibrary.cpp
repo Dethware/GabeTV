@@ -16,9 +16,9 @@ namespace {
 // appmanifest StateFlags bit for "fully installed".
 constexpr int StateFullyInstalled = 4;
 
-// Steam installs these like games; they aren't.
+// Tools without a toolmanifest.vdf (see isTool), known by name: Proton's anti-cheat runtimes and the rest.
 const QRegularExpression toolNames(
-    QStringLiteral("^(Proton|Steam Linux Runtime|Steamworks Common Redistributables|SteamVR)"));
+    QStringLiteral("^(Proton .*Runtime|Steamworks Common Redistributables|SteamVR)"));
 
 QString readFile(const QString &path)
 {
@@ -34,6 +34,13 @@ QString vdfValue(const QString &text, const QString &key)
     const QRegularExpression pattern(QStringLiteral("\"%1\"\\s+\"([^\"]*)\"").arg(QRegularExpression::escape(key)),
                                      QRegularExpression::CaseInsensitiveOption);
     return pattern.match(text).captured(1);
+}
+
+// Steam installs its tools like games. Those that run games (every Proton version and Linux runtime)
+// have a toolmanifest.vdf in their folder, whatever they are called.
+bool isTool(const QString &name, const QString &installPath)
+{
+    return QFileInfo::exists(installPath + QStringLiteral("/toolmanifest.vdf")) || toolNames.match(name).hasMatch();
 }
 
 // Steam's portrait cover (600x900). Older entries keep it at the top of the app's cache folder;
@@ -121,7 +128,9 @@ void SteamLibrary::reload()
             game.appId = vdfValue(text, QStringLiteral("appid"));
             game.name = vdfValue(text, QStringLiteral("name"));
             const int state = vdfValue(text, QStringLiteral("StateFlags")).toInt();
-            if (game.appId.isEmpty() || !(state & StateFullyInstalled) || toolNames.match(game.name).hasMatch())
+            const QString installPath =
+                steamapps.filePath(QStringLiteral("common/") + vdfValue(text, QStringLiteral("installdir")));
+            if (game.appId.isEmpty() || !(state & StateFullyInstalled) || isTool(game.name, installPath))
                 continue;
             game.cover = findCover(m_steamRoot + QStringLiteral("/appcache/librarycache/") + game.appId);
             games << game;

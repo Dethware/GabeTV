@@ -586,7 +586,8 @@ notes: the log, "Voice protocol details".
   changed with left/right and saved at once through `QSettings` (`tvshell.conf`).
 - **Steam games** (`steam/SteamLibrary.*`, `steam/GamesPlace.qml`, `GameTile.qml`): installed
   games from Steam's manifests and its cached cover art; launched with
-  `steam://rungameid/<id>`.
+  `steam://rungameid/<id>`. Steam's tools have manifests too and are left out: Proton and the
+  Linux runtimes by the `toolmanifest.vdf` in their folder, the few without one by name.
 - **A Switch game's icon** (`switch/`): `SwitchGame` takes a game file (`.xci` or `.nsp`,
   relative to `~/Games/Emulators/Switch/`) and gives its name and its 256 px icon. Ring Fit's
   tile on Home uses it (`AppTile`'s `icon`: the picture fills the square at the top of the
