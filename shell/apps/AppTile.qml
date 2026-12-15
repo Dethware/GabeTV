@@ -49,7 +49,7 @@ Item {
             AppLogo {
                 anchors.centerIn: parent
                 // Of the tile, not of the square, so the logo keeps its size under the focus.
-                width: frame.width * 0.6
+                width: frame.width * 0.6 * optical
                 height: width
                 app: tile.hasIcon ? "" : tile.logo
             }
