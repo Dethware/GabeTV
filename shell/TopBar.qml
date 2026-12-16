@@ -14,8 +14,8 @@ FocusScope {
     property var tabs: []
     property int currentTab: 0
 
-    // What plays in the background ("" = nothing; then the item is hidden).
-    property string nowPlayingSource
+    // What plays in the background (title "" = nothing; then the item is hidden).
+    property url nowPlayingIcon
     property string nowPlayingTitle
     property string nowPlayingArtist
     property bool nowPlayingPaused
@@ -80,7 +80,7 @@ FocusScope {
         anchors.rightMargin: 40
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.nowPlayingTitle.length > 0
-        source: bar.nowPlayingSource
+        icon: bar.nowPlayingIcon
         title: bar.nowPlayingTitle
         artist: bar.nowPlayingArtist
         paused: bar.nowPlayingPaused

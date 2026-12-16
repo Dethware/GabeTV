@@ -155,10 +155,9 @@ not Android TV, so the TV versions of apps may not appear or behave.
 Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smaller ones.
 
 1. A pass over the controller service, the Eden source and the shell for refactoring and
-   architecture. For the shell the direction is set: its source by topic and not by kind
-   of file, and in time one description per program in place of code that names each
-   (`shell/DEVELOPMENT.md`, Next). The web app's sites, a folder each with its description
-   (`apps/webapp`), are one step towards those descriptions.
+   architecture. The shell discovers installed apps from their manifests (`app.json`) and
+   icons (`shell/DEVELOPMENT.md`, Managed apps); next are shared helpers, bug fixes and
+   tighter module contracts.
 2. The Joy-Con's IR camera in Eden: the heart-rate plugin goes through every layer; the
    camera's other modes (a picture, moment, clustering, pointing) come later, each on its
    own where it makes sense.

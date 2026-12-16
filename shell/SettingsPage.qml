@@ -19,6 +19,7 @@ FocusScope {
     required property AlbumPlaces places
     required property YouTubeSettings youtube
     required property AppSettings apps
+    required property AppRegistry appRegistry
     required property ImmichClient immich
     required property ControllerClient controllers
 
@@ -102,11 +103,17 @@ FocusScope {
     }
 
     // How long one app stays loaded once left.
-    function closeOption(label, app) {
+    function closeOption(label, app, fallback) {
         return { label: label,
-                 value: () => apps.closeAfter[app] === 0 ? qsTr("Stays loaded")
-                                                          : qsTr("Closes after %1").arg(formatDuration(apps.closeAfter[app])),
-                 change: d => apps.setCloseAfter(app, stepIn(closeDurations, apps.closeAfter[app], d)) }
+                 value: () => {
+                     const seconds = app in apps.closeAfter ? apps.closeAfter[app] : fallback
+                     return seconds === 0 ? qsTr("Stays loaded")
+                                          : qsTr("Closes after %1").arg(formatDuration(seconds))
+                 },
+                 change: d => {
+                     const seconds = app in apps.closeAfter ? apps.closeAfter[app] : fallback
+                     apps.setCloseAfter(app, stepIn(closeDurations, seconds, d))
+                 } }
     }
 
     function albumsText() {
@@ -173,10 +180,11 @@ FocusScope {
               value: () => apps.webAppSuspendAfter === 0 ? qsTr("Never")
                                                          : qsTr("After %1").arg(formatDuration(apps.webAppSuspendAfter)),
               change: d => apps.webAppSuspendAfter = stepIn(suspendDurations, apps.webAppSuspendAfter, d) },
-            closeOption(qsTr("YouTube, left with nothing playing"), "youtube"),
-            closeOption(qsTr("Jellyfin, left with nothing playing"), "jellyfin"),
-            closeOption(qsTr("Music, left paused"), "music"),
-        ],
+        ].concat(appRegistry.apps.filter(a => a.closeAfterConfigurable).map(a =>
+            closeOption(a.closeAfterLabel.length > 0 ? a.closeAfterLabel
+                                                     : qsTr("%1, left with nothing playing").arg(a.name),
+                        a.id, Math.max(0, a.defaultCloseAfter))
+        )),
         // YouTube: what keeps playing when it is left, what SponsorBlock skips
         [
             backgroundOption(qsTr("Songs (cover only), when you leave YouTube"), "song"),

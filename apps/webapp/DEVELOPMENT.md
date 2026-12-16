@@ -175,6 +175,7 @@ Lines a script logs with `console.log("webapp: …")` go to the program's log.
   SponsorBlock browser extension (Qt 6.10+ can load extensions): that one is written for
   the desktop site.
 - Sign-in: YouTube shows a code to enter at youtube.com/activate on a phone.
+- `sites/<name>/app.json` and `icon.svg` describe the site to the TV shell (`../../shell/DEVELOPMENT.md`, Managed apps). YouTube's `icon.svg` is `yt_icon_red_digital` from [YouTube's brand resources](https://brand.youtube/youtube-icon/) (a trademark of Google LLC, used under its brand guidelines; `viewBox` centered in a square for optical alignment, drawing unchanged).
 
 ## Open
 

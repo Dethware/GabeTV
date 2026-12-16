@@ -1,0 +1,10 @@
+{
+    "id": "visualizer",
+    "name": "Visualizer",
+    "icon": "icon.jpg",
+    "iconStyle": "cover",
+    "unit": "visualizer.service",
+    "windowClass": "visualizer",
+    "watchesPlayback": true,
+    "closeAfter": 60
+}

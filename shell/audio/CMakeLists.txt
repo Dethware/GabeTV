@@ -10,8 +10,6 @@ qt_add_qml_module(tvshell_audio
     SOURCES
         SystemVolume.cpp
         SystemVolume.h
-    DEPENDENCIES
-        TARGET tvshell_apps
 )
 
 # The generated type registration includes the headers by name.
@@ -22,5 +20,4 @@ target_link_libraries(tvshell_audio
         Qt6::Qml
         Qt6::Quick
         PkgConfig::PULSE
-        tvshell_apps
 )

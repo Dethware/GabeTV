@@ -31,6 +31,8 @@ On the Steam Machine:
 ```
 ~/apps/visualizer/
     visualizer          the program
+    app.json            manifest for the TV shell
+    icon.jpg            screenshot of "EoS + Phat - locus interactii b2 phat edit 02"
     lib/                libprojectM-4.so.4
     presets/            preset packs, one folder each: cream-of-the-crop/
     textures/           the images presets use (Milkdrop's texture pack)

@@ -78,6 +78,7 @@ To remove it, delete the folder (and those two for its data).
 | `jellyfin-desktop` | the player; looks for libraries in `lib/` first |
 | `lib/` | `libmpv` and what it needs that SteamOS lacks, from SteamOS's own packages (listed in `lib/PACKAGES`) |
 | `VERSION` | the player's version |
+| `app.json`, `icon.svg` | manifest and icon for the TV shell (`icon.svg` from [jellyfin-ux](https://github.com/jellyfin/jellyfin-ux) at `69a2b7b`, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), `viewBox` padded for optical alignment) |
 
 After a SteamOS update that changes Qt or the libraries mpv uses, rebuild the toolchain image
 and run both scripts again.

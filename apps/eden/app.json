@@ -1,0 +1,12 @@
+{
+    "id": "ringfit",
+    "name": "Ring Fit Adventure",
+    "switchGame": "ringfit/ROM.xci",
+    "iconStyle": "cover",
+    "unit": "eden.service",
+    "windowClass": "eden",
+    "mprisName": "org.mpris.MediaPlayer2.eden",
+    "allWindows": true,
+    "alwaysResume": true,
+    "confirmBeforeGame": true
+}

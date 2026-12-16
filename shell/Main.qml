@@ -24,13 +24,12 @@ Window {
     property string page: "home"
     // When the shell stepped aside for Quick Access (ms timestamp, 0 = not pending).
     property double quickAccessHandoff: 0
-    // Where leaving YouTube goes back to: the page it was opened from, or Steam or the game if
-    // one of them had the screen when the remote's YouTube key opened it.
-    property string youtubeReturnPage: "home"
-    property bool youtubeReturnToSteam: false
-    property bool youtubeReturnToGame: false
-    // The managed app that has the screen in place of the shell (YouTube, Jellyfin, a Switch
-    // game in Eden, the visualizer, the music player), or null.
+    // Where an app with returnToOrigin goes back to on LeaveApp: the page it was opened from,
+    // or Steam or the game if one of them had the screen when a remote shortcut opened it.
+    property string originPage: "home"
+    property bool originWasSteam: false
+    property bool originWasGame: false
+    // The managed app that has the screen in place of the shell, or null.
     property ManagedApp shownApp: null
     // The screen was turned off over a running game: back to the game when it's on again.
     property bool gameOnWake: false
@@ -41,33 +40,78 @@ Window {
     // Settings opened over an app: the app, and the shell's page under it.
     property ManagedApp settingsApp: null
     property string settingsReturnPage: "home"
-    readonly property var apps: [youtube, jellyfin, eden, visualizer, music]
-    // What the top bar shows while it isn't shown: whichever plays; otherwise YouTube while
-    // what it has keeps playing when left or leaving paused it; otherwise the music player
-    // while it has a track. null for nothing.
+    readonly property var apps: appRegistry.apps
+    // What the top bar shows while it isn't shown: whichever eligible app plays; otherwise a
+    // mixed app (e.g. YouTube) while what it has keeps playing when left or leaving paused it;
+    // otherwise an audio-only app while it has a track. null for nothing.
     readonly property ManagedApp barApp: {
-        const youtubeOnBar = shownApp !== youtube && (youtube.background || youtube.pausedWhileAway)
-        const musicOnBar = shownApp !== music && music.running && music.title.length > 0
-        if (musicOnBar && music.playing)
-            return music
-        if (youtubeOnBar)
-            return youtube
-        return musicOnBar ? music : null
+        let playing = null
+        let mixed = null
+        let audio = null
+        for (const app of appRegistry.apps) {
+            if (!app.nowPlayingBar || app === shownApp || !app.running)
+                continue
+            const eligible = app.audioOnly ? app.title.length > 0 : (app.background || app.pausedWhileAway)
+            if (!eligible)
+                continue
+            if (app.playing && !playing)
+                playing = app
+            else if (!app.audioOnly && !mixed)
+                mixed = app
+            else if (app.audioOnly && !audio)
+                audio = app
+        }
+        return playing || mixed || audio
+    }
+    // Resolved Home tile entries from [home] items ("app:<id>", "steam:<appId>").
+    readonly property var homeItems: {
+        steamLibrary.count
+        const result = []
+        for (const entry of appRegistry.homeItems) {
+            if (entry.startsWith("app:")) {
+                const app = appRegistry.app(entry.substring(4))
+                if (app)
+                    result.push({ entryId: entry, kind: "app", id: app.id, app: app, name: "", cover: "" })
+            } else if (entry.startsWith("steam:")) {
+                const id = entry.substring(6)
+                if (steamLibrary.hasGame(id)) {
+                    result.push({
+                        entryId: entry,
+                        kind: "steam",
+                        id: id,
+                        app: null,
+                        name: steamLibrary.name(id),
+                        cover: steamLibrary.cover(id)
+                    })
+                }
+            }
+        }
+        return result
     }
 
     // Show a managed app, starting it if needed and continuing it if leaving it paused it.
     // The shell stays on screen until its window is there. What plays in the background goes
-    // on until the app plays something itself (onlyOnePlaying).
+    // on until the app plays something itself (AppRegistry pauses other playing apps).
     function openApp(app) {
+        if (!app || shownApp === app)
+            return
+        if (app.returnToOrigin) {
+            originPage = page
+            // Coming from another app the shell wasn't on screen, but Steam didn't have it either.
+            const front = whatIsInFront()
+            originWasGame = front === "game"
+            originWasSteam = front === "steam"
+        }
+        leaveApp()
         app.start()
         app.resume()
         shownApp = app
     }
 
     // Back to the shell. What plays on in the background (by the Settings: music, podcasts)
-    // carries on; anything else pauses. What
-    // happens to the app then is up to Settings (Apps): it stays, or it is closed after a
-    // while; a game stays parked as it is until it is opened again or closed.
+    // carries on; anything else pauses. What happens to the app then is up to Settings (Apps)
+    // and its manifest: it stays, or it closes after a while; a game stays parked until opened
+    // again or closed.
     function leaveApp() {
         if (!shownApp)
             return
@@ -75,15 +119,6 @@ Window {
         if (!app.background)
             app.pauseWhileAway()
         shownApp = null
-    }
-
-    // One thing plays at a time: when an app starts playing, the others pause (for good: they
-    // don't continue by themselves when opened again).
-    function onlyOnePlaying(app) {
-        for (const other of apps) {
-            if (other !== app && other.playing)
-                other.pause()
-        }
     }
 
     // What has the screen: "app" (a managed app), "game" (a running game), "steam" (Steam's
@@ -107,29 +142,52 @@ Window {
             baseLayer.claim = false
     }
 
-    function openYouTube() {
-        if (shownApp === youtube)
-            return
-        youtubeReturnPage = page
-        // Coming from another app the shell wasn't on screen, but Steam didn't have it either.
-        const front = whatIsInFront()
-        youtubeReturnToGame = front === "game"
-        youtubeReturnToSteam = front === "steam"
-        leaveApp()
-        openApp(youtube)
-    }
-
-    // YouTube's own way back (Back on its account picker, its Exit): to where it was opened
-    // from.
-    function leaveYouTube() {
-        if (youtubeReturnToGame) {
+    // An app's own way back (LeaveApp) when returnToOrigin is set: to where it was opened from.
+    function leaveAppToOrigin() {
+        if (originWasGame) {
+            originWasGame = false
+            originWasSteam = false
             returnToGame()
             return
         }
+        const toSteam = originWasSteam
+        originWasGame = false
+        originWasSteam = false
         leaveApp()
-        showPage(youtubeReturnPage)
-        if (youtubeReturnToSteam)
+        showPage(originPage)
+        if (toSteam)
             baseLayer.claim = false
+    }
+
+    function closeDialogs() {
+        if (menuDialog.visible)
+            menuDialog.close()
+        if (gameDialog.visible)
+            gameDialog.close()
+        if (tileMenu.visible)
+            tileMenu.close()
+        if (parkedDialog.visible)
+            parkedDialog.close()
+        if (runningGameDialog.visible)
+            runningGameDialog.close()
+    }
+
+    // A remote shortcut key (configured in tvshell.conf [keys]): open its app from anywhere.
+    function openShortcut(key) {
+        const app = appRegistry.shortcutApp(key)
+        if (!app)
+            return
+        idle.wake()
+        closeDialogs()
+        if (shownApp === app) {
+            baseLayer.claim = true
+            return
+        }
+        if (!app.returnToOrigin)
+            showPage("home")
+        openApp(app)
+        stepInFrontOfGame()
+        baseLayer.claim = true
     }
 
     function showPage(name) {
@@ -166,29 +224,26 @@ Window {
         showPage("photos")
     }
 
-    function openTile(appId) {
-        if (appId === "youtube")
-            openYouTube()
-        else if (appId === "jellyfin")
-            openApp(jellyfin)
-        else if (appId === "ringfit")
-            openApp(eden)
-        else if (appId === "visualizer")
-            openApp(visualizer)
-        else if (appId === "music")
-            openApp(music)
+    function openHomeItem(item) {
+        if (item.kind === "app")
+            openApp(item.app)
+        else if (item.kind === "steam")
+            launchGame(item.id, item.name)
     }
 
-    // Close ends the program the way it ends itself; force close is for one that doesn't.
-    function closeTile(appId, force) {
-        const app = appId === "youtube" ? youtube : appId === "jellyfin" ? jellyfin : appId === "ringfit" ? eden
-                  : appId === "visualizer" ? visualizer : appId === "music" ? music : null
-        if (!app)
-            return
-        if (force)
-            app.kill()
-        else
-            app.quit()
+    function openHomeMenu(item) {
+        if (item.kind === "app") {
+            tileMenu.app = item.app
+            tileMenu.title = item.app.name
+            tileMenu.open()
+        } else if (item.kind === "steam") {
+            if (baseLayer.gameRunning && String(baseLayer.game) === item.id) {
+                runningGameDialog.gameName = item.name
+                runningGameDialog.open()
+            } else {
+                launchGame(item.id, item.name)
+            }
+        }
     }
 
     // Starting a game from the shell. With a Switch game parked: ask first whether to close
@@ -221,7 +276,9 @@ Window {
         }
         pendingGame = appId
         pendingGameName = name
-        if (eden.running) {
+        const parked = apps.find(app => app.confirmBeforeGame && app.running)
+        if (parked) {
+            parkedDialog.app = parked
             parkedDialog.title = qsTr("Start %1?").arg(name)
             parkedDialog.open()
         } else {
@@ -333,10 +390,7 @@ Window {
             root.stepInFrontOfGame()
             idle.wake()
             claim = true
-            if (menuDialog.visible)
-                menuDialog.close()
-            if (gameDialog.visible)
-                gameDialog.close()
+            root.closeDialogs()
             root.leaveApp()
             root.showPage("home")
             if (alreadyHome) {
@@ -344,30 +398,9 @@ Window {
                 homePlace.forceActiveFocus()
             }
         }
-        // The remote's YouTube key: YouTube, from anywhere.
-        onYoutubePressed: {
-            idle.wake()
-            if (menuDialog.visible)
-                menuDialog.close()
-            root.openYouTube()
-            root.stepInFrontOfGame()
-            claim = true
-        }
-        // The remote's Netflix key: Jellyfin, from anywhere.
-        onNetflixPressed: {
-            root.stepInFrontOfGame()
-            idle.wake()
-            if (menuDialog.visible)
-                menuDialog.close()
-            if (gameDialog.visible)
-                gameDialog.close()
-            if (root.shownApp === jellyfin)
-                return
-            root.leaveApp()
-            root.showPage("home")
-            root.openApp(jellyfin)
-            claim = true
-        }
+        // The remote's shortcut keys (configured in tvshell.conf [keys]).
+        onYoutubePressed: root.openShortcut("youtube")
+        onNetflixPressed: root.openShortcut("netflix")
         onMutePressed: systemVolume.toggleMute()
         onPowerPressed: {
             if (menuDialog.visible) {
@@ -397,7 +430,7 @@ Window {
         // that only shows its cover; that is background (audioPlaying). The visualizer on
         // screen while something plays is watched too.
         watching: photoViewer.playing || (root.shownApp !== null && root.shownApp.playing && !root.shownApp.coverOnly)
-                  || (root.shownApp === visualizer && root.apps.some(app => app.playing))
+                  || (root.shownApp !== null && root.shownApp.watchesPlayback && root.apps.some(app => app.playing))
         // What plays on in the background (music, podcasts; shown or not): screensaver and a
         // black screen as usual, but
         // the sound's signal stays and the machine doesn't sleep.
@@ -419,81 +452,15 @@ Window {
         }
     }
 
-    // YouTube, a web app (apps/webapp) shown in place of the shell like Jellyfin. Its player
-    // is Chromium's; whether what it plays keeps playing when left comes from the web app,
-    // which decides by the kinds chosen in Settings (YouTube).
-    ManagedApp {
-        id: youtube
-        unit: "webapp@youtube.service"
-        windowClass: "webapp-youtube"
-        appId: 0x7E000004
-        mprisName: "org.mpris.MediaPlayer2.chromium.instance"
-        mediaKindName: "local.webapp.youtube"
-        onPlayingChanged: if (playing) root.onlyOnePlaying(youtube)
-        onExited: {
-            if (root.shownApp === youtube)
-                root.shownApp = null
-        }
-    }
+    // Installed managed apps discovered from ~/apps/**/app.json, with their Home tile list
+    // ([home] items) and remote shortcut bindings ([keys]).
+    AppRegistry {
+        id: appRegistry
 
-    // Jellyfin Desktop, a separate program (apps/jellyfin-desktop) shown in place of the shell.
-    ManagedApp {
-        id: jellyfin
-        unit: "jellyfin-desktop.service"
-        windowClass: "jellyfin-desktop"
-        appId: 0x7E000002
-        mprisName: "org.mpris.MediaPlayer2.JellyfinDesktop"
-        onPlayingChanged: if (playing) root.onlyOnePlaying(jellyfin)
-        // Quit from its own menu, or crashed: the shell is back by itself.
-        onExited: {
-            if (root.shownApp === jellyfin)
-                root.shownApp = null
-        }
-    }
-
-    // Eden with a Switch game (apps/eden), shown in place of the shell like Jellyfin. Left
-    // with Home it is paused and stays: a parked game, continued from its tile. It opens
-    // windows as it goes (its on-screen keyboard), so all of them are tagged.
-    ManagedApp {
-        id: eden
-        unit: "eden.service"
-        windowClass: "eden"
-        appId: 0x7E000003
-        mprisName: "org.mpris.MediaPlayer2.eden"
-        allWindows: true
-        alwaysResume: true
-        onPlayingChanged: if (playing) root.onlyOnePlaying(eden)
-        onExited: {
-            if (root.shownApp === eden)
-                root.shownApp = null
-        }
-    }
-
-    // The music visualizer (apps/visualizer), shown in place of the shell. It plays nothing
-    // itself: what it shows is what the others play.
-    ManagedApp {
-        id: visualizer
-        unit: "visualizer.service"
-        windowClass: "visualizer"
-        appId: 0x7E000005
-        onExited: {
-            if (root.shownApp === visualizer)
-                root.shownApp = null
-        }
-    }
-
-    // The music player (apps/music), shown in place of the shell. Everything it plays is sound:
-    // it plays on when it is left, and what it shows is only a cover (audioOnly).
-    ManagedApp {
-        id: music
-        unit: "music.service"
-        windowClass: "music"
-        appId: 0x7E000006
-        mprisName: "org.mpris.MediaPlayer2.music"
-        audioOnly: true
-        onPlayingChanged: if (playing) root.onlyOnePlaying(music)
-        onExited: {
-            if (root.shownApp === music)
+        settings: appSettings
+        shownApp: root.shownApp
+        onAppExited: app => {
+            if (root.shownApp === app)
                 root.shownApp = null
         }
     }
@@ -503,46 +470,17 @@ Window {
         id: controllerClient
     }
 
-    // Back at the top level of a managed app: it asks for the shell, like Home. YouTube goes
-    // back to where it was opened from.
+    // Back at the top level of a managed app: it asks for the shell, like Home. An app with
+    // returnToOrigin goes back to where it was opened from.
     ShellService {
         onLeaveAppRequested: {
-            if (root.shownApp === youtube)
-                root.leaveYouTube()
+            if (root.shownApp && root.shownApp.returnToOrigin)
+                root.leaveAppToOrigin()
             else
                 root.leaveApp()
         }
         // Home on a Joy-Con does what Home on the remote does.
         onControllerHomePressed: baseLayer.homePressed()
-    }
-
-    // An app that is loaded, not shown and not playing closes after the time set in
-    // Settings (Apps), counted from when it was left or stopped playing. Also one found
-    // running when the shell started.
-    Timer {
-        interval: Math.max(1, appSettings.closeAfter.youtube) * 1000
-        running: appSettings.closeAfter.youtube > 0 && youtube.running && root.shownApp !== youtube && !youtube.playing
-        onTriggered: youtube.quit()
-    }
-
-    Timer {
-        interval: Math.max(1, appSettings.closeAfter.jellyfin) * 1000
-        running: appSettings.closeAfter.jellyfin > 0 && jellyfin.running && root.shownApp !== jellyfin && !jellyfin.playing
-        onTriggered: jellyfin.quit()
-    }
-
-    // The music player left paused: it saved its queue and comes back to it.
-    Timer {
-        interval: Math.max(1, appSettings.closeAfter.music) * 1000
-        running: appSettings.closeAfter.music > 0 && music.running && root.shownApp !== music && !music.playing
-        onTriggered: music.quit()
-    }
-
-    // The visualizer keeps nothing worth keeping: a minute after it is left, it closes.
-    Timer {
-        interval: 60 * 1000
-        running: visualizer.running && root.shownApp !== visualizer
-        onTriggered: visualizer.quit()
     }
 
     PowerActions {
@@ -590,7 +528,7 @@ Window {
         // LB/RB: previous/next place, directly (only on the home screen, not over dialogs).
         onShoulderPressed: direction => {
             if (root.page !== "home" || menuDialog.visible || gameDialog.visible || steamGoneDialog.visible
-                    || runningGameDialog.visible)
+                    || runningGameDialog.visible || tileMenu.visible || parkedDialog.visible)
                 return
             topBar.step(direction)
             home.currentPlace.forceActiveFocus()
@@ -687,13 +625,11 @@ Window {
             KeyNavigation.down: home.currentPlace
             onSettingsActivated: root.openSettings("shell")
 
-            // root.barApp while it isn't shown. YouTube playing on in the background (music,
-            // say), playing or paused (the web app ends it after a while paused), or the music
-            // player: OK plays and pauses it. A YouTube video that leaving paused: OK opens
-            // YouTube to continue it.
-            nowPlayingSource: root.barApp === music ? "music" : "youtube"
+            // root.barApp while it isn't shown. Background playback (music, podcasts): OK
+            // toggles pause. A video paused by leaving: OK opens the app to continue it.
+            nowPlayingIcon: root.barApp !== null ? root.barApp.icon : ""
             nowPlayingTitle: root.barApp === null ? ""
-                           : root.barApp.title.length > 0 ? root.barApp.title : qsTr("YouTube")
+                           : root.barApp.title.length > 0 ? root.barApp.title : root.barApp.name
             nowPlayingArtist: root.barApp !== null ? root.barApp.artist : ""
             nowPlayingPaused: root.barApp === null || !root.barApp.playing
             onNowPlayingActivated: {
@@ -702,7 +638,7 @@ Window {
                 if (root.barApp.background)
                     root.barApp.togglePlay()
                 else
-                    root.openYouTube()
+                    root.openApp(root.barApp)
             }
         }
 
@@ -720,16 +656,10 @@ Window {
 
             KeyNavigation.up: topBar
             KeyNavigation.priority: KeyNavigation.AfterItem
-            runningApps: [youtube.running ? "youtube" : "", jellyfin.running ? "jellyfin" : "",
-                          eden.running ? "ringfit" : "", visualizer.running ? "visualizer" : "",
-                          music.running ? "music" : ""]
-            onAppOpened: appId => root.openTile(appId)
-            onMenuRequested: (appId, name) => {
-                tileMenu.appId = appId
-                tileMenu.title = name
-                tileMenu.loaded = runningApps.includes(appId)
-                tileMenu.open()
-            }
+            items: root.homeItems
+            runningSteamAppId: baseLayer.gameRunning ? String(baseLayer.game) : ""
+            onItemOpened: item => root.openHomeItem(item)
+            onMenuRequested: item => root.openHomeMenu(item)
         }
 
         GamesPlace {
@@ -823,6 +753,7 @@ Window {
         viewer: viewerSettings
         youtube: youtubeSettings
         apps: appSettings
+        appRegistry: appRegistry
         immich: immich
         controllers: controllerClient
         places: albumPlaces
@@ -839,7 +770,7 @@ Window {
         property ManagedApp app: null
 
         anchors.fill: parent
-        message: app === music ? qsTr("Music is playing.") : qsTr("YouTube is playing.")
+        message: app ? qsTr("%1 is playing.").arg(app.name) : ""
         choices: [qsTr("Pause it and play"), qsTr("Keep it playing"), qsTr("Cancel")]
 
         onChosen: index => {
@@ -851,23 +782,27 @@ Window {
         onClosed: root.showPage(root.page)
     }
 
-    // OK held on a tile of the Home place.
+    // OK held on an app tile of the Home place.
     ChoiceDialog {
         id: tileMenu
 
-        property string appId
+        property ManagedApp app: null
         // The app is loaded: there is something to close.
-        property bool loaded: false
+        readonly property bool loaded: app !== null && app.running
 
         anchors.fill: parent
         choices: loaded ? [qsTr("Open"), qsTr("Close"), qsTr("Force close"), qsTr("Cancel")]
                         : [qsTr("Open"), qsTr("Cancel")]
 
         onChosen: index => {
+            if (!app)
+                return
             if (index === 0)
-                root.openTile(appId)
-            else if (loaded && index <= 2)
-                root.closeTile(appId, index === 2)
+                root.openApp(app)
+            else if (loaded && index === 1)
+                app.quit()
+            else if (loaded && index === 2)
+                app.kill()
         }
         onClosed: root.showPage(root.page)
     }
@@ -875,13 +810,15 @@ Window {
     ChoiceDialog {
         id: parkedDialog
 
+        property ManagedApp app: null
+
         anchors.fill: parent
-        message: qsTr("Ring Fit Adventure is still open.")
+        message: app ? qsTr("%1 is still open.").arg(app.name) : ""
         choices: [qsTr("Close it and play"), qsTr("Keep it open and play"), qsTr("Cancel")]
 
         onChosen: index => {
-            if (index === 0)
-                eden.quit()
+            if (index === 0 && app)
+                app.quit()
             if (index <= 1)
                 root.launchPendingGame()
         }

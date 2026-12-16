@@ -6,18 +6,14 @@ qt_add_qml_module(tvshell_apps
     URI TvShell.Apps
     QML_FILES
         HomePlace.qml
-        AppLogo.qml
         AppTile.qml
     SOURCES
+        AppRegistry.cpp
+        AppRegistry.h
         AppSettings.cpp
         AppSettings.h
         ManagedApp.cpp
         ManagedApp.h
-    RESOURCES
-        logos/jellyfin.svg
-        logos/music.svg
-        logos/visualizer.jpg
-        logos/youtube.svg
     DEPENDENCIES
         TARGET tvshell_common
         TARGET tvshell_switch

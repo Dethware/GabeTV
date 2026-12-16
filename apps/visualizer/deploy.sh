@@ -37,7 +37,8 @@ fetch presets-cream-of-the-crop "$PRESETS_COMMIT" cream-of-the-crop
 fetch presets-milkdrop-texture-pack "$TEXTURES_COMMIT" textures
 
 ssh "$TARGET" "mkdir -p '$FOLDER/presets' '$FOLDER/textures'"
-rsync -a --delete --exclude presets --exclude textures "$HERE/build/visualizer/" "$TARGET:$FOLDER/"
+rsync -a --delete --exclude presets --exclude textures --exclude /app.json --exclude '/icon.*' "$HERE/build/visualizer/" "$TARGET:$FOLDER/"
+rsync -a "$HERE/app.json" "$HERE/icon.jpg" "$TARGET:$FOLDER/"
 rsync -a --delete --exclude .git "$HERE/build/packs/cream-of-the-crop/" "$TARGET:$FOLDER/presets/cream-of-the-crop/"
 rsync -a --delete --exclude .git "$HERE/build/packs/textures/textures/" "$TARGET:$FOLDER/textures/"
 ssh "$TARGET" "

@@ -6,14 +6,18 @@
 #include <QSet>
 #include <QString>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 #include <xcb/xcb.h>
 
+class SwitchGame;
+
 // A program the shell starts itself and shows by handing it the screen (Jellyfin Desktop,
-// Eden, a web app such as YouTube).
+// Eden, a web app such as YouTube, the visualizer, the music player).
 //
+// Each installed app is described by an app.json manifest discovered by AppRegistry.
 // The program runs as its own systemd user service, so it survives a restart of the shell;
 // this class starts and stops that service, and picks a running one up again when the shell
 // starts. Once the program's window exists it is tagged with the app's gamescope ID
@@ -26,6 +30,27 @@ class ManagedApp : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
+
+    // Manifest identity and presentation.
+    Q_PROPERTY(QString id READ id WRITE setId NOTIFY manifestChanged)
+    Q_PROPERTY(QString name READ name WRITE setName NOTIFY manifestChanged)
+    Q_PROPERTY(QUrl icon READ icon WRITE setIcon NOTIFY iconChanged)
+    // True when the icon fills the tile's square (cover art / screenshot); false for a logo
+    // centered on the lighter square.
+    Q_PROPERTY(bool coverIcon READ coverIcon WRITE setCoverIcon NOTIFY manifestChanged)
+    // Leaving via the app's own LeaveApp returns to where it was opened from (shell page,
+    // Steam or a game).
+    Q_PROPERTY(bool returnToOrigin READ returnToOrigin WRITE setReturnToOrigin NOTIFY manifestChanged)
+    // May show in the shell's top bar when not on screen.
+    Q_PROPERTY(bool nowPlayingBar READ nowPlayingBar WRITE setNowPlayingBar NOTIFY manifestChanged)
+    // Counts as foreground watching while on screen and any other app is playing (visualizer).
+    Q_PROPERTY(bool watchesPlayback READ watchesPlayback WRITE setWatchesPlayback NOTIFY manifestChanged)
+    // Ask before starting a Steam game while this app is running (parked Switch game).
+    Q_PROPERTY(bool confirmBeforeGame READ confirmBeforeGame WRITE setConfirmBeforeGame NOTIFY manifestChanged)
+    // Default idle close timeout in seconds (-1 = never, 0 = stays loaded by default).
+    Q_PROPERTY(int defaultCloseAfter READ defaultCloseAfter WRITE setDefaultCloseAfter NOTIFY manifestChanged)
+    Q_PROPERTY(bool closeAfterConfigurable READ closeAfterConfigurable WRITE setCloseAfterConfigurable NOTIFY manifestChanged)
+    Q_PROPERTY(QString closeAfterLabel READ closeAfterLabel WRITE setCloseAfterLabel NOTIFY manifestChanged)
 
     // The systemd user unit, e.g. "jellyfin-desktop.service".
     Q_PROPERTY(QString unit READ unit WRITE setUnit NOTIFY unitChanged)
@@ -41,10 +66,15 @@ class ManagedApp : public QObject
     // they are audioOnly.
     Q_PROPERTY(QString mediaKindName READ mediaKindName WRITE setMediaKindName NOTIFY mediaKindNameChanged)
     // Everything it plays is sound (the music player): it is always background and coverOnly.
-    Q_PROPERTY(bool audioOnly MEMBER m_audioOnly NOTIFY mediaKindChanged)
+    Q_PROPERTY(bool audioOnly READ audioOnly WRITE setAudioOnly NOTIFY mediaKindChanged)
     Q_PROPERTY(bool allWindows READ allWindows WRITE setAllWindows NOTIFY allWindowsChanged)
     // resume() continues it whatever paused it (a parked game: only the shell pauses it).
-    Q_PROPERTY(bool alwaysResume MEMBER m_alwaysResume NOTIFY alwaysResumeChanged)
+    Q_PROPERTY(bool alwaysResume READ alwaysResume WRITE setAlwaysResume NOTIFY alwaysResumeChanged)
+
+    // Whether the shell currently shows this app on screen.
+    Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged)
+    // Effective idle close timeout in seconds (<= 0 disables auto-close).
+    Q_PROPERTY(int closeAfter READ closeAfter WRITE setCloseAfter NOTIFY closeAfterChanged)
 
     // The service is active (or starting).
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
@@ -66,6 +96,30 @@ class ManagedApp : public QObject
 public:
     explicit ManagedApp(QObject *parent = nullptr);
 
+    QString id() const { return m_id; }
+    void setId(const QString &id);
+    QString name() const;
+    void setName(const QString &name);
+    QUrl icon() const;
+    void setIcon(const QUrl &icon);
+    void setSwitchGame(const QString &file);
+    bool coverIcon() const { return m_coverIcon; }
+    void setCoverIcon(bool cover);
+    bool returnToOrigin() const { return m_returnToOrigin; }
+    void setReturnToOrigin(bool value);
+    bool nowPlayingBar() const { return m_nowPlayingBar; }
+    void setNowPlayingBar(bool value);
+    bool watchesPlayback() const { return m_watchesPlayback; }
+    void setWatchesPlayback(bool value);
+    bool confirmBeforeGame() const { return m_confirmBeforeGame; }
+    void setConfirmBeforeGame(bool value);
+    int defaultCloseAfter() const { return m_defaultCloseAfter; }
+    void setDefaultCloseAfter(int seconds);
+    bool closeAfterConfigurable() const { return m_closeAfterConfigurable; }
+    void setCloseAfterConfigurable(bool configurable);
+    QString closeAfterLabel() const { return m_closeAfterLabel; }
+    void setCloseAfterLabel(const QString &label);
+
     QString unit() const { return m_unit; }
     void setUnit(const QString &unit);
     QString windowClass() const { return m_windowClass; }
@@ -76,8 +130,17 @@ public:
     void setMprisName(const QString &name);
     QString mediaKindName() const { return m_mediaKindName; }
     void setMediaKindName(const QString &name);
+    bool audioOnly() const { return m_audioOnly; }
+    void setAudioOnly(bool audioOnly);
     bool allWindows() const { return m_allWindows; }
     void setAllWindows(bool all);
+    bool alwaysResume() const { return m_alwaysResume; }
+    void setAlwaysResume(bool alwaysResume);
+
+    bool shown() const { return m_shown; }
+    void setShown(bool shown);
+    int closeAfter() const { return m_closeAfter; }
+    void setCloseAfter(int seconds);
 
     bool running() const { return m_running; }
     bool ready() const { return m_window != 0; }
@@ -104,6 +167,8 @@ public:
     Q_INVOKABLE void togglePlay();
 
 signals:
+    void manifestChanged();
+    void iconChanged();
     void unitChanged();
     void windowClassChanged();
     void appIdChanged();
@@ -111,6 +176,8 @@ signals:
     void mediaKindNameChanged();
     void allWindowsChanged();
     void alwaysResumeChanged();
+    void shownChanged();
+    void closeAfterChanged();
     void runningChanged();
     void readyChanged();
     void playingChanged();
@@ -135,6 +202,7 @@ private:
     void watchUnit();
     void readUnitState();
     void setRunning(bool running);
+    void updateCloseTimer();
     // X11: look for the program's main window and tag it; a known window is checked for still
     // being there. Polled while the service runs.
     void checkWindow();
@@ -153,16 +221,33 @@ private:
     void play();
     void setMetadata(const QVariant &metadata);
     void setPausedByUs(bool paused);
-    // The web app's media kind (session bus): follow Music and CoverOnly.
+    // The web app's media kind (session bus): follow Background and CoverOnly.
     void watchMediaKind();
     void readMediaKind(const QVariantMap &properties);
     void setMediaKind(bool background, bool coverOnly);
+
+    QString m_id;
+    QString m_name;
+    QUrl m_icon;
+    SwitchGame *m_switchGame = nullptr;
+    bool m_coverIcon = false;
+    bool m_returnToOrigin = false;
+    bool m_nowPlayingBar = false;
+    bool m_watchesPlayback = false;
+    bool m_confirmBeforeGame = false;
+    int m_defaultCloseAfter = -1;
+    bool m_closeAfterConfigurable = false;
+    QString m_closeAfterLabel;
 
     QString m_unit;
     QString m_windowClass;
     QString m_mprisName;
     QString m_mediaKindName;
     quint32 m_appId = 0;
+
+    bool m_shown = false;
+    int m_closeAfter = -1;
+    QTimer m_closeTimer;
 
     bool m_running = false;
     bool m_playing = false;
@@ -186,6 +271,7 @@ private:
     QDBusObjectPath m_unitPath;
     xcb_connection_t *m_connection = nullptr;
     xcb_window_t m_root = 0;
+    xcb_atom_t m_steamGameAtom = XCB_ATOM_NONE;
     xcb_window_t m_window = 0;
     // The full bus name of the program's MPRIS service, once seen.
     QString m_player;

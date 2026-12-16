@@ -1,20 +1,21 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShell.Apps
 import TvShell.Common
-import TvShell.Switch
 
-// The first place: apps, at stable positions: YouTube, Jellyfin, Ring Fit Adventure (in Eden,
-// with the icon from its game file), the music visualizer and the music player.
+// The first place: configured items (apps and Steam games) at stable positions.
 FocusScope {
     id: place
 
-    // The appIds of the apps that are loaded right now: their tiles get a mark.
-    property list<string> runningApps
+    // Resolved Home entries: { entryId, kind ("app" | "steam"), id, app (ManagedApp), name, cover }.
+    property var items: []
+    // The Steam game running (frozen behind the shell), "" for none.
+    property string runningSteamAppId
 
-    signal appOpened(string appId)
-    // OK held on a tile: its menu (close, force close).
-    signal menuRequested(string appId, string name)
+    signal itemOpened(var item)
+    // OK held on a tile: its menu (close, force close for apps; return/end for a running game).
+    signal menuRequested(var item)
 
     FitGrid {
         id: grid
@@ -25,39 +26,16 @@ FocusScope {
         designWidth: 320
         designHeight: 480
         highlightMoveDuration: 120
-
-        model: ListModel {
-            ListElement {
-                appId: "youtube"
-                name: "YouTube"
-                logo: "youtube"
-            }
-            ListElement {
-                appId: "jellyfin"
-                name: "Jellyfin"
-                logo: "jellyfin"
-            }
-            ListElement {
-                appId: "ringfit"
-                name: "Ring Fit Adventure"
-                logo: ""
-            }
-            ListElement {
-                appId: "visualizer"
-                name: "Visualizer"
-                logo: ""
-            }
-            ListElement {
-                appId: "music"
-                name: "Music"
-                logo: "music"
-            }
-        }
+        model: place.items
 
         delegate: AppTile {
-            icon: appId === "ringfit" ? ringFit.icon
-                : appId === "visualizer" ? Qt.resolvedUrl("logos/visualizer.jpg") : ""
-            running: place.runningApps.includes(appId)
+            required property var modelData
+            readonly property ManagedApp app: modelData.app
+
+            name: app ? app.name : modelData.name
+            icon: app ? app.icon : modelData.cover
+            iconStyle: app ? (app.coverIcon ? "cover" : "logo") : "portrait"
+            running: app ? app.running : (place.runningSteamAppId.length > 0 && place.runningSteamAppId === modelData.id)
         }
 
         // OK opens the tile when it is let go; held for a moment it brings up the tile's
@@ -86,7 +64,8 @@ FocusScope {
             okDown = false
             if (hold.running) {
                 hold.stop()
-                place.appOpened((grid.currentItem as AppTile).appId)
+                if (grid.currentIndex >= 0 && grid.currentIndex < place.items.length)
+                    place.itemOpened(place.items[grid.currentIndex])
             }
         }
         onActiveFocusChanged: {
@@ -101,17 +80,17 @@ FocusScope {
 
             interval: 600
             onTriggered: {
-                const tile = grid.currentItem as AppTile
-                if (tile)
-                    place.menuRequested(tile.appId, tile.name)
+                if (grid.currentIndex >= 0 && grid.currentIndex < place.items.length)
+                    place.menuRequested(place.items[grid.currentIndex])
             }
         }
     }
 
-    // The game eden.service starts.
-    SwitchGame {
-        id: ringFit
-
-        file: "ringfit/ROM.xci"
+    Text {
+        anchors.centerIn: parent
+        visible: grid.count === 0
+        color: "#90a4ae"
+        font.pixelSize: 32
+        text: qsTr("No apps installed")
     }
 }

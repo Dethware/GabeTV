@@ -73,6 +73,8 @@ On the Steam Machine:
 ```
 ~/apps/music/
     music               the program
+    app.json            manifest for the TV shell
+    icon.svg            our amber 7" record icon with a play mark on its label
     lib/                libmpv and what it needs that SteamOS lacks (as Jellyfin's)
 ~/.config/music/
     navidrome.conf      the server and the TV's user: its password, so it stays there

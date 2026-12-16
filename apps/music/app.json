@@ -1,0 +1,14 @@
+{
+    "id": "music",
+    "name": "Music",
+    "icon": "icon.svg",
+    "iconStyle": "logo",
+    "unit": "music.service",
+    "windowClass": "music",
+    "mprisName": "org.mpris.MediaPlayer2.music",
+    "audioOnly": true,
+    "nowPlayingBar": true,
+    "closeAfter": 1800,
+    "closeAfterConfigurable": true,
+    "closeAfterLabel": "Music, left paused"
+}

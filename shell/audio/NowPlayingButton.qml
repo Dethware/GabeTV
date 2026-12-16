@@ -1,14 +1,12 @@
 import QtQuick
-import TvShell.Apps
 
-// What's playing in the background, in the top bar: the source's icon, a state mark (three
+// What's playing in the background, in the top bar: the app's icon, a state mark (three
 // bars: playing, two: paused) and the title. Focus: white fill, like the other bar buttons.
 // OK toggles pause.
 Rectangle {
     id: button
 
-    // Where it plays from, as AppLogo names it: "youtube" or "music".
-    property string source
+    property url icon
     property string title
     property string artist
     property bool paused
@@ -31,11 +29,15 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 20
 
-        AppLogo {
+        Image {
             anchors.verticalCenter: parent.verticalCenter
-            width: button.source === "youtube" ? 52 : 44
-            height: width
-            app: button.source
+            visible: button.icon.toString() !== ""
+            width: 48
+            height: 48
+            source: button.icon
+            sourceSize: Qt.size(width, height)
+            fillMode: Image.PreserveAspectFit
+            smooth: true
         }
 
         // Playing: three bars of different heights. Paused: two equal ones.

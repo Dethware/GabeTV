@@ -1,0 +1,14 @@
+{
+    "id": "youtube",
+    "name": "YouTube",
+    "icon": "icon.svg",
+    "iconStyle": "logo",
+    "unit": "webapp@youtube.service",
+    "windowClass": "webapp-youtube",
+    "mprisName": "org.mpris.MediaPlayer2.chromium.instance",
+    "mediaKindName": "local.webapp.youtube",
+    "returnToOrigin": true,
+    "nowPlayingBar": true,
+    "closeAfter": 0,
+    "closeAfterConfigurable": true
+}

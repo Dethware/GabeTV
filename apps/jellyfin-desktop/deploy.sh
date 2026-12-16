@@ -10,7 +10,8 @@ TARGET=${TARGET:-deck@gabecube}
 FOLDER=${FOLDER:-apps/jellyfin-desktop}
 
 ssh "$TARGET" "mkdir -p '$FOLDER'"
-rsync -a --delete "$HERE/build/jellyfin-desktop/" "$TARGET:$FOLDER/"
+rsync -a --delete --exclude /app.json --exclude '/icon.*' "$HERE/build/jellyfin-desktop/" "$TARGET:$FOLDER/"
+rsync -a "$HERE/app.json" "$HERE/icon.svg" "$TARGET:$FOLDER/"
 ssh "$TARGET" "
     missing=\$(ldd '$FOLDER/jellyfin-desktop' | grep 'not found' | sort -u)
     if [ -n \"\$missing\" ]; then

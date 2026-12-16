@@ -1,5 +1,7 @@
 #include "ManagedApp.h"
 
+#include "SwitchGame.h"
+
 #include <csignal>
 #include <QDBusConnection>
 #include <QDBusArgument>
@@ -86,15 +88,139 @@ ManagedApp::ManagedApp(QObject *parent)
     if (auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>(); x11 && x11->connection()) {
         m_connection = x11->connection();
         m_root = xcb_setup_roots_iterator(xcb_get_setup(m_connection)).data->root;
+        const char name[] = "STEAM_GAME";
+        auto atom = reply(xcb_intern_atom_reply(
+            m_connection, xcb_intern_atom(m_connection, 0, sizeof(name) - 1, name), nullptr));
+        if (atom)
+            m_steamGameAtom = atom->atom;
     }
     m_resumePending.setSingleShot(true);
     m_resumePending.setInterval(ResumePendingMs);
+    m_closeTimer.setSingleShot(true);
+    connect(&m_closeTimer, &QTimer::timeout, this, [this] {
+        qCInfo(lcManagedApp) << "closing" << m_unit << "after" << m_closeAfter << "s idle";
+        quit();
+    });
     m_windowPoll.setInterval(WindowPollMs);
     connect(&m_windowPoll, &QTimer::timeout, this, &ManagedApp::checkWindow);
 
     QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
                                           QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameOwnerChanged"),
                                           this, SLOT(nameOwnerChanged(QString, QString, QString)));
+}
+
+void ManagedApp::setId(const QString &id)
+{
+    if (m_id == id)
+        return;
+    m_id = id;
+    emit manifestChanged();
+}
+
+QString ManagedApp::name() const
+{
+    if (m_switchGame && !m_switchGame->name().isEmpty())
+        return m_switchGame->name();
+    return m_name;
+}
+
+void ManagedApp::setName(const QString &name)
+{
+    if (m_name == name)
+        return;
+    m_name = name;
+    emit manifestChanged();
+}
+
+QUrl ManagedApp::icon() const
+{
+    if (m_switchGame && !m_switchGame->icon().isEmpty())
+        return m_switchGame->icon();
+    return m_icon;
+}
+
+void ManagedApp::setIcon(const QUrl &icon)
+{
+    if (m_icon == icon)
+        return;
+    m_icon = icon;
+    emit iconChanged();
+}
+
+void ManagedApp::setSwitchGame(const QString &file)
+{
+    if (!m_switchGame) {
+        m_switchGame = new SwitchGame(this);
+        connect(m_switchGame, &SwitchGame::infoChanged, this, [this] {
+            emit iconChanged();
+            emit manifestChanged();
+        });
+    }
+    m_switchGame->setFile(file);
+}
+
+void ManagedApp::setCoverIcon(bool cover)
+{
+    if (m_coverIcon == cover)
+        return;
+    m_coverIcon = cover;
+    emit manifestChanged();
+}
+
+void ManagedApp::setReturnToOrigin(bool value)
+{
+    if (m_returnToOrigin == value)
+        return;
+    m_returnToOrigin = value;
+    emit manifestChanged();
+}
+
+void ManagedApp::setNowPlayingBar(bool value)
+{
+    if (m_nowPlayingBar == value)
+        return;
+    m_nowPlayingBar = value;
+    emit manifestChanged();
+}
+
+void ManagedApp::setWatchesPlayback(bool value)
+{
+    if (m_watchesPlayback == value)
+        return;
+    m_watchesPlayback = value;
+    emit manifestChanged();
+}
+
+void ManagedApp::setConfirmBeforeGame(bool value)
+{
+    if (m_confirmBeforeGame == value)
+        return;
+    m_confirmBeforeGame = value;
+    emit manifestChanged();
+}
+
+void ManagedApp::setDefaultCloseAfter(int seconds)
+{
+    if (m_defaultCloseAfter == seconds)
+        return;
+    m_defaultCloseAfter = seconds;
+    emit manifestChanged();
+}
+
+void ManagedApp::setCloseAfterConfigurable(bool configurable)
+{
+    if (m_closeAfterConfigurable == configurable)
+        return;
+    m_closeAfterConfigurable = configurable;
+    emit manifestChanged();
+}
+
+void ManagedApp::setCloseAfterLabel(const QString &label)
+{
+    if (m_closeAfterLabel == label)
+        return;
+    m_closeAfterLabel = label;
+    emit manifestChanged();
 }
 
 void ManagedApp::setUnit(const QString &unit)
@@ -138,6 +264,60 @@ void ManagedApp::setMediaKindName(const QString &name)
     m_mediaKindName = name;
     emit mediaKindNameChanged();
     watchMediaKind();
+}
+
+void ManagedApp::setAudioOnly(bool audioOnly)
+{
+    if (m_audioOnly == audioOnly)
+        return;
+    m_audioOnly = audioOnly;
+    emit mediaKindChanged();
+}
+
+void ManagedApp::setAllWindows(bool all)
+{
+    if (m_allWindows == all)
+        return;
+    m_allWindows = all;
+    emit allWindowsChanged();
+}
+
+void ManagedApp::setAlwaysResume(bool alwaysResume)
+{
+    if (m_alwaysResume == alwaysResume)
+        return;
+    m_alwaysResume = alwaysResume;
+    emit alwaysResumeChanged();
+}
+
+void ManagedApp::setShown(bool shown)
+{
+    if (m_shown == shown)
+        return;
+    m_shown = shown;
+    updateCloseTimer();
+    emit shownChanged();
+}
+
+void ManagedApp::setCloseAfter(int seconds)
+{
+    if (m_closeAfter == seconds)
+        return;
+    m_closeAfter = seconds;
+    updateCloseTimer();
+    emit closeAfterChanged();
+}
+
+void ManagedApp::updateCloseTimer()
+{
+    const bool want = m_closeAfter > 0 && m_running && !m_shown && !m_playing;
+    if (!want) {
+        m_closeTimer.stop();
+        return;
+    }
+    const int ms = m_closeAfter * 1000;
+    if (!m_closeTimer.isActive() || m_closeTimer.interval() != ms)
+        m_closeTimer.start(ms);
 }
 
 void ManagedApp::start()
@@ -204,14 +384,6 @@ void ManagedApp::setPausedByUs(bool paused)
         return;
     m_pausedByUs = paused;
     emit pausedWhileAwayChanged();
-}
-
-void ManagedApp::setAllWindows(bool all)
-{
-    if (m_allWindows == all)
-        return;
-    m_allWindows = all;
-    emit allWindowsChanged();
 }
 
 // The other half of pause(): a program that was paused when it was left carries on.
@@ -315,6 +487,7 @@ void ManagedApp::setRunning(bool running)
         setPlayer(QString());
         setMediaKind(false, false);
     }
+    updateCloseTimer();
     emit runningChanged();
     if (!running && !m_stopping)
         emit exited();
@@ -395,14 +568,11 @@ xcb_window_t ManagedApp::findWindow() const
 
 void ManagedApp::tag(xcb_window_t window)
 {
+    if (m_steamGameAtom == XCB_ATOM_NONE)
+        return;
     const quint32 id = m_appId;
-    const char name[] = "STEAM_GAME";
-    auto atom = reply(xcb_intern_atom_reply(
-        m_connection, xcb_intern_atom(m_connection, 0, sizeof(name) - 1, name), nullptr));
-    if (atom) {
-        xcb_change_property(m_connection, XCB_PROP_MODE_REPLACE, window, atom->atom, XCB_ATOM_CARDINAL, 32, 1, &id);
-        xcb_flush(m_connection);
-    }
+    xcb_change_property(m_connection, XCB_PROP_MODE_REPLACE, window, m_steamGameAtom, XCB_ATOM_CARDINAL, 32, 1, &id);
+    xcb_flush(m_connection);
 }
 
 void ManagedApp::setWindow(xcb_window_t window)
@@ -411,7 +581,8 @@ void ManagedApp::setWindow(xcb_window_t window)
         return;
     m_window = window;
     if (window) {
-        tag(window);
+        if (!m_allWindows || !m_tagged.contains(window))
+            tag(window);
         qCInfo(lcManagedApp) << m_unit << "window" << Qt::hex << window << Qt::dec << "tagged with app ID" << m_appId;
     } else {
         qCInfo(lcManagedApp) << m_unit << "window gone";
@@ -598,6 +769,7 @@ void ManagedApp::setPlaying(bool playing)
     m_playing = playing;
     if (playing)
         setPausedByUs(false);
+    updateCloseTimer();
     qCInfo(lcManagedApp) << m_unit << (playing ? "is playing" : "is not playing");
     emit playingChanged();
 }

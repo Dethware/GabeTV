@@ -35,6 +35,10 @@ public:
     Q_INVOKABLE void launch(const QString &appId) const;
     // An installed game's name, empty if it isn't one.
     Q_INVOKABLE QString name(const QString &appId) const;
+    // An installed game's cover art URL, empty if not found.
+    Q_INVOKABLE QUrl cover(const QString &appId) const;
+    // True if the game is installed.
+    Q_INVOKABLE bool hasGame(const QString &appId) const;
 
 signals:
     void countChanged();

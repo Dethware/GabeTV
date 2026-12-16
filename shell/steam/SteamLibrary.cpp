@@ -163,3 +163,21 @@ QString SteamLibrary::name(const QString &appId) const
     }
     return {};
 }
+
+QUrl SteamLibrary::cover(const QString &appId) const
+{
+    for (const Game &game : m_games) {
+        if (game.appId == appId)
+            return game.cover;
+    }
+    return {};
+}
+
+bool SteamLibrary::hasGame(const QString &appId) const
+{
+    for (const Game &game : m_games) {
+        if (game.appId == appId)
+            return true;
+    }
+    return false;
+}

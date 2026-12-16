@@ -1,0 +1,11 @@
+{
+    "id": "jellyfin",
+    "name": "Jellyfin",
+    "icon": "icon.svg",
+    "iconStyle": "logo",
+    "unit": "jellyfin-desktop.service",
+    "windowClass": "jellyfin-desktop",
+    "mprisName": "org.mpris.MediaPlayer2.JellyfinDesktop",
+    "closeAfter": 600,
+    "closeAfterConfigurable": true
+}

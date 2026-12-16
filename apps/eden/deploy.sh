@@ -13,7 +13,8 @@ FOLDER=${FOLDER:-apps/eden}
 # With user/ next to the program Eden keeps everything in there, not in ~/.config and
 # ~/.local/share.
 ssh "$TARGET" "mkdir -p '$FOLDER/user'"
-rsync -a --delete --exclude /user "$HERE/build/eden/" "$TARGET:$FOLDER/"
+rsync -a --delete --exclude /user --exclude /app.json --exclude '/icon.*' "$HERE/build/eden/" "$TARGET:$FOLDER/"
+rsync -a "$HERE/app.json" "$TARGET:$FOLDER/"
 ssh "$TARGET" "
     missing=\$(ldd '$FOLDER/eden' | grep 'not found' | sort -u)
     if [ -n \"\$missing\" ]; then

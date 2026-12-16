@@ -43,14 +43,13 @@ own too when it uses the module's C++ types.
 | `weather/` | `TvShell.Weather` | The forecast from MET Norway (yr.no), the weather place and its graph, the weather now; yr's icons (`icons/`, MIT) |
 | `steam/` | `TvShell.Steam` | Steam's installed games and the games place |
 | `switch/` | `TvShell.Switch` | A Switch game's name and icon, read from its file by the shell itself (`format/`, also built into the `switch-gameinfo` tool) |
-| `apps/` | `TvShell.Apps` | Programs the shell starts and shows (`ManagedApp`), how long they stay loaded (`AppSettings`), the Home place, app tiles and logos |
+| `apps/` | `TvShell.Apps` | Programs the shell starts and shows (`ManagedApp`), manifest discovery and Home config (`AppRegistry`), how long they stay loaded (`AppSettings`), the Home place and tiles |
 | `youtube/` | `TvShell.YouTube` | YouTube's settings, for the web app that is YouTube (`../apps/webapp`) |
 | `controllers/` | `TvShell.Controllers` | The controller service's client, the Controllers settings, the motion test |
 | `assistant/` | `TvShell.Assistant` | The remote's Assistant button and voice |
 | `../shared/input/` | `TvShared.Input` | Controller input as keys (`GamepadInput`), shared with the web app (`../shared/DEVELOPMENT.md`) |
 
-Dependencies point one way: topics may use `common/` (and `audio/` uses `apps/` for the
-logos, `photos/` uses `weather/` for the screensaver); `common/` knows none of them. Where `common/` needs something of a topic, the topic
+Dependencies point one way: topics may use `common/` (and `photos/` uses `weather/` for the screensaver, `apps/` uses `switch/` for Switch game icons); `common/` knows none of them. Where `common/` needs something of a topic, the topic
 hands it over at start: the network layer adds the Immich API key through a rule the photos
 module gives it (`NetworkAccessManager::addRequestRule`, set up in `main.cpp`). The build
 puts all modules under `build/qml/TvShell/…` for the tools; at run time they come from the
@@ -344,7 +343,7 @@ counts as Kampala. Elsewhere, or without the list, Immich's `city, country`. A p
 so a spot halfway between two places doesn't flip between them with GPS noise.
 Immich's own names are too coarse; see the log, "Place names".
 
-### Managed apps (`apps/ManagedApp.*`, `apps/AppSettings.*`, `Main.qml`)
+### Managed apps (`apps/AppRegistry.*`, `apps/ManagedApp.*`, `apps/AppSettings.*`, `Main.qml`)
 
 A managed app is a separate program the shell starts and shows itself, without Steam:
 YouTube (a web app, `../apps/webapp`), Jellyfin Desktop (`../apps/jellyfin-desktop`), Eden
@@ -352,6 +351,20 @@ with a Switch game (`../apps/eden`), the music visualizer (`../apps/visualizer`)
 music player (`../apps/music`). Each runs as its own user service (`webapp@youtube.service`,
 `jellyfin-desktop.service`, `eden.service`, `visualizer.service`, `music.service`, installed
 with the program), so restarting the shell doesn't end it and the shell picks a running one up again.
+
+`AppRegistry` discovers installed apps automatically from `app.json` manifests under `~/apps/`
+(`~/apps/*/app.json` and `~/apps/*/sites/*/app.json`, overridable via `TVSHELL_APPS_DIR`),
+assigns deterministic gamescope app IDs starting at `0x7E000002`, and owns each app's
+`ManagedApp` instance. Each app ships its own icon file alongside its manifest (`icon`,
+with `iconStyle` `"logo"` for a mark centered on the tile's square or `"cover"` for a
+full-bleed square picture; SVGs are normalized onto a common optical canvas so the shell
+draws every logo at the same size with no per-app scaling), or names a `switchGame` file for
+`SwitchGame` to supply the name and icon.
+
+The Home place's ordered tile list is read from `~/.config/tvshell/tvshell.conf` (`[home]
+items`, comma-separated namespaced entries such as `app:youtube`, `steam:<appId>`; when
+omitted, all discovered apps appear in a default order). Remote shortcut keys (`youtube`,
+`netflix`) map to app IDs in `[keys]` (defaulting to `youtube` and `jellyfin`).
 
 `ManagedApp` does three things for one such program:
 
@@ -396,34 +409,35 @@ is there. The rules that span the apps:
   (`AppSettings.webAppSuspendAfter`, written to `~/.config/tvshell/apps/webapp.conf`; half
   an hour). The web app counts it itself
   (`../apps/webapp/DEVELOPMENT.md`, Suspending).
-- **Closing a left app:** an app that is running, not shown and not playing is closed after
-  the time in Settings, Apps (`AppSettings.closeAfter`, in `tvshell.conf` `[apps]`:
-  YouTube 0, kept; Jellyfin ten minutes; the music player half an hour, after which it comes
-  back to the queue it saved), counted from when it was left or stopped playing,
-  also for one found running at start. Eden has no such timer: a parked game stays. The
-  visualizer closes a minute after it is left: it has nothing to keep.
+- **Closing a left app:** `ManagedApp` runs an idle close timer whenever the app is running,
+  not shown and not playing, using its manifest's `closeAfter` (or the user's choice in
+  Settings, Apps, stored in `tvshell.conf` `[apps] <id>/closeAfter` when
+  `closeAfterConfigurable` is true): YouTube 0 (kept), Jellyfin ten minutes, the music
+  player half an hour, the visualizer a minute; Eden omits `closeAfter` so a parked game
+  stays.
 - **Idle:** time counts while the app is on screen (`frontAppOnScreen`); its `playing`
   (unless `coverOnly`) is foreground activity like the shell's own videos, and any app
-  playing `background` is `audioPlaying` (`IdleController`, Idle). The visualizer plays
-  nothing itself: on screen while any app plays, it counts as watched. Keys go to the app's
+  playing `background` is `audioPlaying` (`IdleController`, Idle). An app marked
+  `watchesPlayback` (the visualizer) plays nothing itself and counts as watched while on
+  screen and any app plays. Keys go to the app's
   window, so the shell sees input there only through gamescope's input counter. Screen off
   over an app pauses it unless it is `background`; `aboutToSleep` pauses every app.
-- **The top bar** (`NowPlayingButton`) shows `Main.barApp` while it isn't shown: whichever
-  of YouTube and the music player plays; otherwise YouTube while what it has plays on in
-  the background or was paused by leaving; otherwise the music player while it has a track.
-  OK plays and pauses one that plays on (`togglePlay()`: MPRIS `PlayPause`), and opens
-  YouTube to continue a video leaving paused. The web app ends a background session after
+- **The top bar** (`NowPlayingButton`) shows `Main.barApp` while it isn't shown, chosen
+  across apps with `nowPlayingBar`: whichever eligible app plays; otherwise a mixed app
+  (such as YouTube) while what it has plays on in the background or was paused by leaving;
+  otherwise an `audioOnly` app while it has a track.
+  OK plays and pauses one that plays on (`togglePlay()`: MPRIS `PlayPause`), and opens the
+  app to continue a video leaving paused. The web app ends a background session after
   ten minutes paused, which takes it off the bar; the music player stays on it until it
   closes.
 - A Steam game started from the shell (`Main.launchGame()`) asks with a `ChoiceDialog` while
-  YouTube or the music player plays in the background.
+  an app with `confirmBeforeGame` is running or while an app plays in the background.
 
-YouTube is opened from its tile or the remote's YouTube key (`openYouTube()`), which
-remembers where it came from: a page of the shell, or Steam if Steam had the screen.
-YouTube's own way back (Back on its account picker, its Exit: both `LeaveApp`) returns
-there (`leaveYouTube()`); Home always goes to the shell. Its settings in Settings (what
-keeps playing when it is left, what SponsorBlock skips) are `youtube/YouTubeSettings`,
-written to `~/.config/tvshell/apps/youtube.conf`, which the web app reads.
+An app marked `returnToOrigin` (YouTube) remembers where it was opened from (a shell page,
+Steam or a running game) and returns there on `LeaveApp`; Home always goes to the shell.
+YouTube's settings in Settings (what keeps playing when it is left, what SponsorBlock skips)
+are `youtube/YouTubeSettings`, written to `~/.config/tvshell/apps/youtube.conf`, which the
+web app reads.
 
 The other direction, a program asking for the shell, goes through `ShellService`
 (`session/ShellService.*`): the shell owns `local.tvshell` on the session bus, and its
@@ -643,10 +657,10 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
           tv/toolchains/steamos-3.10:dev timeout 8 /out/tvshell
 
 - A screenshot of what gamescope shows: `gamescopectl screenshot /tmp/x.png` on gabecube.
-- Logging categories: `tvshell.baselayer`, `tv.gamepad`, `tvshell.idle`, `tvshell.tv`,
+- **Logging categories:** `tvshell.baselayer`, `tv.gamepad`, `tvshell.idle`, `tvshell.tv`,
   `tvshell.power`, `tvshell.assistant`, `tvshell.audio`, `tvshell.immich`,
   `tvshell.mediaproxy`, `tvshell.steam`, `tvshell.steamlog`, `tvshell.volume`,
-  `tvshell.app`, `tvshell.service`.
+  `tvshell.apps`, `tvshell.app`, `tvshell.service`.
 
 ## Next
 
@@ -655,13 +669,10 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   tile menus differ too (Close and Force close on Home, a dialog in Games).
 - Settings rows that work like a combo box
   ([#3](https://github.com/Dethware/GabeTV/issues/3)).
-- Installed apps, defined outside the shell: an app is installed when it has a manifest
-  (its name and other details) and an icon file, and the shell reads those in place of
-  naming each app in its code and carrying its logo. The manifest would also say how
-  to start, pause, continue and close the app and which settings it has for the shell's
-  Settings to show. Not designed yet on purpose: what it needs to say gets clearer with
-  every app added (Jellyfin, Eden, YouTube, a library of Switch games). Until then the
-  logos stay in the shell.
+- App-specific settings outside the shell (either declarative in manifests or per-app
+  settings screens, replacing `shell/youtube/`).
+- Reordering, adding and removing entries on Home from the TV interface (beyond editing
+  `[home] items` in `tvshell.conf`), with an All Apps / Switch games view to pick from.
 - The core and the modules talk through a few general contracts, not by name. Today the
   topic modules depend on `common` at most, but `Main.qml` creates every module's objects
   and holds every rule that spans them (what counts as watching for idle, pausing

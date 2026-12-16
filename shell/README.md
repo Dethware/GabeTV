@@ -220,7 +220,9 @@ They are saved in `~/.config/tvshell/tvshell.conf`, except YouTube's (below):
 | | `showInfo` | date and place on or off |
 | `[viewer]` | `transition`, `background` | as above, for the photo viewer |
 | `[photos]` | `rememberPlaceFor` | seconds an album keeps the photo you were at, 0 = not, -1 = always |
-| `[apps]` | `youtube/closeAfter`, `jellyfin/closeAfter` | seconds an app left with nothing playing stays loaded, 0 = until closed |
+| `[apps]` | `<app>/closeAfter` | seconds an app left with nothing playing stays loaded, 0 = until closed |
+| `[home]` | `items` | comma-separated entries shown on Home in order, e.g. `app:youtube, app:jellyfin, steam:620` |
+| `[keys]` | `youtube`, `netflix` | which app each remote shortcut key opens (default `youtube`, `jellyfin`) |
 
 The web app suspend time is `suspendAfter` (seconds, 0 = never) in
 `~/.config/tvshell/apps/webapp.conf`, which every web app reads. YouTube's own are in

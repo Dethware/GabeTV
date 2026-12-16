@@ -17,7 +17,8 @@ fi
 [ -x "$HERE/build/music/music" ] || { echo "build it first: ./build.sh" >&2; exit 1; }
 
 ssh "$TARGET" "mkdir -p '$FOLDER'"
-rsync -a --delete "$HERE/build/music/" "$TARGET:$FOLDER/"
+rsync -a --delete --exclude /app.json --exclude '/icon.*' "$HERE/build/music/" "$TARGET:$FOLDER/"
+rsync -a "$HERE/app.json" "$HERE/icon.svg" "$TARGET:$FOLDER/"
 ssh "$TARGET" "
     # The program's own search path (lib/) also finds what libmpv needs: only it is checked.
     missing=\$(ldd '$FOLDER/music' | grep 'not found' | sort -u)
