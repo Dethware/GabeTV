@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 Item {
     id: tile
@@ -17,10 +18,10 @@ Item {
 
         anchors.fill: parent
         anchors.margins: 16
-        radius: 8
-        color: "#1d252c"
-        border.color: "white"
-        border.width: tile.GridView.isCurrentItem && tile.GridView.view.activeFocus ? 6 : 0
+        radius: Theme.radius
+        color: Theme.surface
+        border.color: Theme.focus
+        border.width: tile.GridView.isCurrentItem && tile.GridView.view.activeFocus ? Theme.focusFrame : 0
 
         Image {
             id: coverImage

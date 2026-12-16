@@ -12,6 +12,7 @@ import QtQuick
 import QtQuick.Controls
 import TvShared.App
 import TvShared.Input
+import TvShared.Ui
 
 Window {
     id: root

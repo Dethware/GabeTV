@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 // A round button with a drawn icon (PlayerIcon), in the player bar. Focus: white fill.
 Rectangle {

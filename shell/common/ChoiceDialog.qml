@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 // A question with a few answers, over everything. OK picks the highlighted answer (chosen),
 // Back closes it without one. Either way it closes (closed).
@@ -41,7 +42,7 @@ FocusScope {
         width: 900
         height: content.implicitHeight + 96
         radius: 16
-        color: "#1d252c"
+        color: Theme.surface
 
         Column {
             id: content
@@ -90,8 +91,8 @@ FocusScope {
 
                     width: ListView.view.width
                     height: 80
-                    radius: 8
-                    color: current ? "white" : "#2a343d"
+                    radius: Theme.radius
+                    color: current ? Theme.focus : "#2a343d"
 
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: modelData
@@ -100,7 +101,7 @@ FocusScope {
                         anchors.left: parent.left
                         anchors.leftMargin: 32
                         anchors.verticalCenter: parent.verticalCenter
-                        color: choice.current ? "#101418" : "white"
+                        color: choice.current ? Theme.textOnFocus : Theme.text
                         font.pixelSize: 32
                         text: choice.modelData
                     }

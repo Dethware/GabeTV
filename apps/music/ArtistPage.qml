@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
+import TvShared.Ui
 
 // An artist: their name, and their albums as a grid of covers, oldest first. OK opens an
 // album, OK held its menu.

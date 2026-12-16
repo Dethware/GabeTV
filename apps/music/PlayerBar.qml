@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Ui
 import "Format.js" as Format
 
 // The player bar along the bottom of every page (DEVELOPMENT.md, The pages): what plays and

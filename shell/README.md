@@ -166,7 +166,8 @@ removes them, and the buttons reach the machine again.
 In the shell: Settings in the top bar, Start on the controller, or Settings in the menu
 (hold Power), which opens it over anything on screen, an app or a game too. Closing it
 (Back, or Start again) goes back to where you were. Power (when the
-screensaver, screen off and sleep start), Controllers (below), Screensaver (albums, time per photo, transition,
+screensaver, screen off and sleep start), Display (interface scale, applied when you leave
+Settings and picked up by the shell's own apps), Controllers (below), Screensaver (albums, time per photo, transition,
 background, date and place), Photos (transition and background in the viewer, and how
 long an album goes back to the photo you were at: not, an hour, a day, a week, a month or
 always; a week at first), Apps
@@ -213,6 +214,7 @@ They are saved in `~/.config/tvshell/tvshell.conf`, except YouTube's (below):
 | Group | Key | Meaning |
 |---|---|---|
 | `[idle]` | `screensaverAfter`, `screenOffAfter`, `suspendAfter` | seconds, 0 = never |
+| `[display]` | `scale`, `<app>Scale` | interface scale multiplier (default `1.0`, e.g. `1.2` for 120 %); optional per-app override such as `musicScale` or `youtubeScale` |
 | `[screensaver]` | `albums` | album IDs |
 | | `interval` | seconds per photo |
 | | `transition` | `slide`, `fade` or `none` |

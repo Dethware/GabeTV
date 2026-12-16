@@ -27,9 +27,6 @@ qt_add_executable(music
     main.cpp
 )
 
-# The colours and sizes, one object for every file.
-set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-
 qt_add_qml_module(music
     URI Music
     QML_FILES
@@ -39,7 +36,6 @@ qt_add_qml_module(music
         CoverArt.qml
         CoverTile.qml
         Format.js
-        HoldOk.qml
         LibraryPage.qml
         Main.qml
         NowPlayingPage.qml
@@ -49,7 +45,6 @@ qt_add_qml_module(music
         RoundButton.qml
         Shelf.qml
         TabButton.qml
-        Theme.qml
     SOURCES
         navidrome/AlbumView.cpp
         navidrome/AlbumView.h
@@ -72,6 +67,7 @@ qt_add_qml_module(music
         QtCore
         TARGET tvshared_app
         TARGET tvshared_input
+        TARGET tvshared_ui
 )
 
 # The generated type registration includes the headers by name.
@@ -93,4 +89,6 @@ target_link_libraries(music
         tvshared_appplugin
         tvshared_input
         tvshared_inputplugin
+        tvshared_ui
+        tvshared_uiplugin
 )

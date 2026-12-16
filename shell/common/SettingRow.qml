@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 // One line in the settings: label on the left, value (with ‹ › when focused) on the right.
 // `current` marks the selected line (e.g. the open category), `focused` the one with focus.
@@ -13,8 +14,8 @@ Rectangle {
     property bool adjustable: true
 
     height: 88
-    radius: 8
-    color: focused ? "white" : current ? "#2a343d" : "#1d252c"
+    radius: Theme.radius
+    color: focused ? Theme.focus : current ? "#2a343d" : Theme.surface
 
     Accessible.role: Accessible.ListItem
     Accessible.name: value.length > 0 ? label + ": " + value : label
@@ -23,7 +24,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.leftMargin: 32
         anchors.verticalCenter: parent.verticalCenter
-        color: row.focused ? "#101418" : "white"
+        color: row.focused ? Theme.textOnFocus : Theme.text
         font.pixelSize: 32
         text: row.label
     }
@@ -33,7 +34,7 @@ Rectangle {
         anchors.rightMargin: 32
         anchors.verticalCenter: parent.verticalCenter
         visible: row.value.length > 0
-        color: row.focused ? "#101418" : "#b0bec5"
+        color: row.focused ? Theme.textOnFocus : "#b0bec5"
         font.pixelSize: 32
         text: row.focused && row.adjustable ? "‹  " + row.value + "  ›" : row.value
     }

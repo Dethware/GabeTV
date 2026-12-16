@@ -7,6 +7,8 @@ qt_add_qml_module(tvshell_session
     SOURCES
         BaseLayer.cpp
         BaseLayer.h
+        DisplaySettings.cpp
+        DisplaySettings.h
         ShellService.cpp
         ShellService.h
         SteamLog.cpp

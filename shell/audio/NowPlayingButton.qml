@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 // What's playing in the background, in the top bar: the app's icon, a state mark (three
 // bars: playing, two: paused) and the title. Focus: white fill, like the other bar buttons.
@@ -11,12 +12,12 @@ Rectangle {
     property string artist
     property bool paused
 
-    readonly property color ink: activeFocus ? "#101418" : "#cfd8dc"
+    readonly property color ink: activeFocus ? Theme.textOnFocus : "#cfd8dc"
 
     width: row.implicitWidth + 64
     height: 72
-    radius: 8
-    color: activeFocus ? "white" : "#1d252c"
+    radius: Theme.radius
+    color: activeFocus ? Theme.focus : Theme.surface
 
     Accessible.role: Accessible.Button
     Accessible.name: (paused ? qsTr("Paused: %1") : qsTr("Playing: %1")).arg(title)

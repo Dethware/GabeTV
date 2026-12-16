@@ -1,7 +1,7 @@
 import QtQuick
 
-// OK let go: clicked(); held for a moment: held(), and its release does nothing (the shell's
-// tiles work the same way). A view hands its key events over:
+// OK let go: clicked(); held for a moment: held(), and its release does nothing. A view
+// hands its key events over:
 //
 //     Keys.onPressed: event => holdOk.press(event)
 //     Keys.onReleased: event => holdOk.release(event)

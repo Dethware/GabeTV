@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
+import TvShared.Ui
 
 // A tile on Home, in the same 2:3 frame as the game covers:
 // - "logo": a transparent mark centered on a lighter square, with the name under it.
@@ -29,10 +30,10 @@ Item {
 
         anchors.fill: parent
         anchors.margins: 16
-        radius: 8
-        color: "#1d252c"
-        border.color: "white"
-        border.width: tile.GridView.isCurrentItem && tile.GridView.view.activeFocus ? 6 : 0
+        radius: Theme.radius
+        color: Theme.surface
+        border.color: Theme.focus
+        border.width: tile.GridView.isCurrentItem && tile.GridView.view.activeFocus ? Theme.focusFrame : 0
 
         // Portrait cover (Steam game on Home).
         Image {
@@ -164,8 +165,8 @@ Item {
             width: 20
             height: 20
             radius: 10
-            color: "#4fc3f7"
-            border.color: "#1d252c"
+            color: Theme.accent
+            border.color: Theme.surface
             border.width: 3
             visible: !tile.isPortrait && tile.running
         }

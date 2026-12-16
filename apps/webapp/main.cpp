@@ -2,6 +2,7 @@
 
 #include "MediaKind.h"
 #include "QuitOnTermination.h"
+#include "ScaleToScreen.h"
 #include "Site.h"
 #include "SiteSettings.h"
 
@@ -11,8 +12,6 @@
 #include <QtQml/QQmlExtensionPlugin>
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
 
-#include <xcb/xcb.h>
-
 Q_IMPORT_QML_PLUGIN(TvShared_AppPlugin)
 Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)
 
@@ -21,32 +20,6 @@ namespace {
 // Sizes are for a screen 1440 pixels high, as in the shell (shell/main.cpp): the page sees
 // the same CSS size it saw when it was the shell's page.
 constexpr int DesignHeight = 1440;
-
-int outputHeight()
-{
-    int screenNumber = 0;
-    xcb_connection_t *connection = xcb_connect(nullptr, &screenNumber);
-    int height = 0;
-    if (!xcb_connection_has_error(connection)) {
-        xcb_screen_iterator_t screens = xcb_setup_roots_iterator(xcb_get_setup(connection));
-        for (int i = 0; i < screenNumber && screens.rem > 0; ++i)
-            xcb_screen_next(&screens);
-        if (screens.rem > 0)
-            height = screens.data->height_in_pixels;
-    }
-    xcb_disconnect(connection);
-    return height;
-}
-
-void scaleToOutput()
-{
-    const int height = outputHeight();
-    if (height <= 0 || qEnvironmentVariableIsSet("QT_SCALE_FACTOR"))
-        return;
-    const double factor = double(height) / DesignHeight;
-    if (qAbs(factor - 1.0) > 0.01)
-        qputenv("QT_SCALE_FACTOR", QByteArray::number(factor, 'f', 4));
-}
 
 } // namespace
 
@@ -59,12 +32,10 @@ int main(int argc, char *argv[])
     const QString folder = QString::fromLocal8Bit(argv[argc - 1]);
     const QString name = QDir(folder).dirName();
 
-    // Inside Gaming Mode only X11 windows can be put on screen.
-    if (qEnvironmentVariableIsSet("GAMESCOPE_WAYLAND_DISPLAY") && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "xcb");
+    useX11InGamescope();
     // The window's WM_CLASS, how the shell finds it: both parts webapp-<name>.
     qputenv("RESOURCE_NAME", ("webapp-" + name).toLocal8Bit());
-    scaleToOutput();
+    scaleToScreen(DesignHeight, name);
 
     QtWebEngineQuick::initialize();
     QGuiApplication app(argc, argv);

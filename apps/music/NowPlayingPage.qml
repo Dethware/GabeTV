@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
+import TvShared.Ui
 import "Format.js" as Format
 
 // What plays: the cover and the track at the left; at the right two tabs, Up next (the queue)

@@ -13,8 +13,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Pinned to what SteamOS 3.10.1 ships (see toolchains/steamos-3.10).
 find_package(Qt6 6.12 REQUIRED COMPONENTS DBus Gui Quick WebEngineQuick)
 find_package(SDL3 3.4 REQUIRED CONFIG)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb)
 
 qt_standard_project_setup(REQUIRES 6.12)
 
@@ -55,7 +53,6 @@ target_link_libraries(webapp
         Qt6::Gui
         Qt6::Quick
         Qt6::WebEngineQuick
-        PkgConfig::XCB
         tvshared_app
         tvshared_appplugin
         tvshared_input

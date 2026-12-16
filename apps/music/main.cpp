@@ -19,16 +19,15 @@
 
 Q_IMPORT_QML_PLUGIN(TvShared_AppPlugin)
 Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)
+Q_IMPORT_QML_PLUGIN(TvShared_UiPlugin)
 
 int main(int argc, char *argv[])
 {
-    // Inside Gaming Mode only X11 windows can be put on screen.
-    if (qEnvironmentVariableIsSet("GAMESCOPE_WAYLAND_DISPLAY") && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "xcb");
+    useX11InGamescope();
     // The window's WM_CLASS, how the shell finds it.
     qputenv("RESOURCE_NAME", "music");
     // Sizes in QML are for a screen 1080 pixels high: 2.0 on the TV's 4K.
-    const int screenHeight = scaleToScreen(1080);
+    const int screenHeight = scaleToScreen(1080, QStringLiteral("music"));
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("music"));

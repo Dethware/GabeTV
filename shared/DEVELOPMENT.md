@@ -1,27 +1,32 @@
 # shared: development
 
 Code used by more than one program of this project: the shell (`../shell`) and the
-programs it shows that are our own (`../apps/webapp`, `../apps/visualizer`). Programs built from someone else's
-source (Jellyfin, Eden) don't use it. Each folder is one QML module, built as a static
-library and linked into each program that uses it, laid out like the shell's topics
-(`../shell/DEVELOPMENT.md`, Layout). Nothing here knows about any one program.
+programs it shows that are our own (`../apps/webapp`, `../apps/visualizer`, `../apps/music`).
+Programs built from someone else's source (Jellyfin, Eden) don't use it. Each folder is one
+QML module, built as a static library and linked into each program that uses it, laid out
+like the shell's topics (`../shell/DEVELOPMENT.md`, Layout). Nothing here knows about any
+one program.
 
 | Folder | Module | What |
 |---|---|---|
-| `app/` | `TvShared.App` | A program's side of being shown by the shell. `OnScreen`: whether gamescope shows the program's window (its `STEAM_GAME` against `GAMESCOPE_FOCUSED_APP`, as the shell's `BaseLayer` does). `ShellClient`: takes Back from the window and asks the shell to take the screen back (`LeaveApp` on the session bus). `quitOnTermination` (C++): SIGTERM from systemd as a normal quit; without it a program that reads the controller never ends, because SDL catches SIGTERM itself. `scaleToScreen` (C++): Qt's scale factor from the screen's height and the height the program's sizes are written for, before the application exists (the music player; the shell and the web app still have copies of their own) |
-| `input/` | `TvShared.Input` | `GamepadInput`: Steam's virtual pad (SDL3) as key events for a window, so the remote, a keyboard and the controller arrive the same way (`../shell/DEVELOPMENT.md`, "Controller and keys"); LB/RB, Y and X, which the remote doesn't have, are signals instead (`shoulderPressed`, `yPressed`, `xPressed`). `FreshKeys`: from the moment a program is shown, nothing until a key is freshly pressed |
+| `app/` | `TvShared.App` | A program's side of being shown by the shell. `OnScreen`: whether gamescope shows the program's window (its `STEAM_GAME` against `GAMESCOPE_FOCUSED_APP`, as the shell's `BaseLayer` does). `ShellClient`: takes Back from the window and asks the shell to take the screen back (`LeaveApp` on the session bus). `useX11InGamescope()` (C++): forces the `xcb` platform inside Gaming Mode. `quitOnTermination()` (C++): SIGTERM/SIGINT from systemd as a normal quit; without it a program that reads the controller never ends, because SDL catches SIGTERM itself. `screenHeight()` and `scaleToScreen(designHeight, appId)` (C++): Qt's scale factor from the X screen's height, the design height, and the user's configured scale multiplier in `~/.config/tvshell/tvshell.conf` (`[display] scale`, or `<appId>Scale`), before the application exists |
+| `input/` | `TvShared.Input` | `GamepadInput`: Steam's virtual pad (SDL3) as key events for a window, so the remote, a keyboard and the controller arrive the same way (`../shell/DEVELOPMENT.md`, "Controller and keys"); LB/RB, Y and X, which the remote doesn't have, are signals instead (`shoulderPressed`, `yPressed`, `xPressed`). `FreshKeys`: from the moment a program is shown, nothing until a key is freshly pressed. `HoldOk` (QML): short press (`clicked`) vs hold (`held`, 600 ms) on OK |
+| `ui/` | `TvShared.Ui` | `Theme` (QML singleton): the shared TV colour palette, focus frame, corner radius and page margin used by the shell and its own programs |
 
 A program on screen that isn't the shell reads the controller itself: the shell reads it
-only while it is on screen, because the same virtual pad feeds games. So the web app has
-its own `GamepadInput`, enabled while gamescope shows its window. `FreshKeys` is for a
-program that is handed the screen while a key is still held (the OK or YouTube key that
-opened it): that key's repeats and release would otherwise act in it.
+only while it is on screen, because the same virtual pad feeds games. So the web app, music
+player and visualizer each have their own `GamepadInput`, enabled while gamescope shows
+their window. `FreshKeys` is for a program that is handed the screen while a key is still
+held (the OK or YouTube key that opened it): that key's repeats and release would otherwise
+act in it.
 
 ## Building
 
 A program adds the folder with `add_subdirectory(<path to shared> shared)`, links the
-modules it uses (`tvshared_input` and its plugin, `tvshared_inputplugin`; `tvshared_app` and
-`tvshared_appplugin`) and imports the plugins in its `main.cpp`
-(`Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)`, `Q_IMPORT_QML_PLUGIN(TvShared_AppPlugin)`). Its `build.sh`
-mounts the whole repository read-only and points CMake at its own folder in it, so
-`../shared` is there in the container. Logging categories: `tv.gamepad`, `tv.screen`, `tv.shell`.
+modules it uses (`tvshared_app` / `tvshared_appplugin`, `tvshared_input` /
+`tvshared_inputplugin`, `tvshared_ui` / `tvshared_uiplugin`) and imports the QML plugins it
+uses in its `main.cpp` (`Q_IMPORT_QML_PLUGIN(TvShared_AppPlugin)`,
+`Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)`, `Q_IMPORT_QML_PLUGIN(TvShared_UiPlugin)`). Its
+`build.sh` mounts the whole repository read-only and points CMake at its own folder in it, so
+`../shared` is there in the container. Logging categories: `tv.gamepad`, `tv.screen`,
+`tv.shell`.

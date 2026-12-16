@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 // A cover with its title and a line under it, in a grid or a row: an album, an artist, a
 // playlist. Every jwz mixtape has the same cover, so the title is always there to tell them

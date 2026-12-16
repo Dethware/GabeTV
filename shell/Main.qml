@@ -9,6 +9,7 @@ import TvShell.Power
 import TvShell.Session
 import TvShell.Steam
 import TvShared.Input
+import TvShared.Ui
 import TvShell.Weather
 import TvShell.YouTube
 
@@ -17,7 +18,7 @@ Window {
 
     visible: true
     visibility: Window.FullScreen
-    color: "#101418"
+    color: Theme.background
     title: qsTr("tvshell")
 
     // "home", "settings", "photos" (an album's or memory's grid) or "viewer".
@@ -191,11 +192,16 @@ Window {
     }
 
     function showPage(name) {
+        const leavingSettings = page === "settings" && name !== "settings"
         page = name
         // Settings left some other way (Home): nothing to go back to.
         if (name !== "settings") {
             settingsOver = "shell"
             settingsApp = null
+        }
+        if (leavingSettings && displaySettings.restartNeeded) {
+            displaySettings.applyIfNeeded()
+            return
         }
         if (name === "settings")
             settingsPage.forceActiveFocus()
@@ -347,6 +353,8 @@ Window {
         const front = settingsOver
         const app = settingsApp
         showPage(settingsReturnPage)
+        if (displaySettings.restartNeeded)
+            return
         if (front === "app" && app !== null)
             openApp(app)
         else
@@ -749,6 +757,7 @@ Window {
         anchors.fill: parent
         visible: root.page === "settings"
         idle: idle
+        display: displaySettings
         screensaver: screensaverSettings
         viewer: viewerSettings
         youtube: youtubeSettings
@@ -877,6 +886,10 @@ Window {
                 runningGame.end()
         }
         onClosed: root.showPage(root.page)
+    }
+
+    DisplaySettings {
+        id: displaySettings
     }
 
     ScreensaverSettings {

@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 import TvShell.Common
 import TvShell.Photos
 
@@ -76,7 +77,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#101418"
+        color: Theme.background
     }
 
     Text {

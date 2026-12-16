@@ -33,6 +33,7 @@ qt_add_qml_module(tvshell_photos
         ViewerSettings.cpp
         ViewerSettings.h
     DEPENDENCIES
+        TARGET tvshared_ui
         TARGET tvshell_common
         TARGET tvshell_weather
 )
@@ -46,6 +47,7 @@ target_link_libraries(tvshell_photos
         Qt6::Qml
         Qt6::Quick
         Qt6::Multimedia
+        tvshared_ui
         tvshell_common
         tvshell_weather
 )

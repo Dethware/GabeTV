@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 import TvShell.Audio
 import TvShell.Common
 import TvShell.Weather
@@ -121,8 +122,8 @@ FocusScope {
         anchors.verticalCenter: parent.verticalCenter
         width: 72
         height: 72
-        radius: 8
-        color: activeFocus ? "white" : "transparent"
+        radius: Theme.radius
+        color: activeFocus ? Theme.focus : "transparent"
 
         Accessible.role: Accessible.Button
         Accessible.name: qsTr("Settings")
@@ -131,7 +132,7 @@ FocusScope {
             anchors.centerIn: parent
             width: 44
             height: 44
-            color: settingsButton.activeFocus ? "#101418" : "#90a4ae"
+            color: settingsButton.activeFocus ? Theme.textOnFocus : Theme.muted
         }
 
         KeyNavigation.left: nowPlaying.visible ? nowPlaying

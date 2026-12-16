@@ -14,6 +14,8 @@ qt_add_qml_module(tvshell_common
     SOURCES
         NetworkAccess.cpp
         NetworkAccess.h
+    DEPENDENCIES
+        TARGET tvshared_ui
 )
 
 # The generated type registration includes the headers by name.
@@ -24,4 +26,5 @@ target_link_libraries(tvshell_common
         Qt6::Network
         Qt6::Qml
         Qt6::Quick
+        tvshared_ui
 )

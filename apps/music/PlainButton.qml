@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 // A button on a page: Play, Shuffle. Focus: white fill.
 Rectangle {

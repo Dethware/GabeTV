@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
+import TvShared.Ui
 import "Format.js" as Format
 
 // An album or a playlist (one of albumId, playlistId): at the left the cover, the artist (OK

@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
+import TvShared.Ui
 
 // A row of albums on Home, with its title: Left and Right move along it, OK opens an album,
 // OK held its menu. It keeps its place while focus is in another row.

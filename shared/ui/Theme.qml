@@ -2,8 +2,8 @@ pragma Singleton
 
 import QtQuick
 
-// The player's colours and sizes, the shell's own: the same dark background, tiles, blue and
-// greys (../../shell, BarButton, AppTile).
+// Shared colours and sizes for the shell and its own programs: dark background, tile
+// surfaces, focus white, muted greys and accent blue.
 QtObject {
     readonly property color background: "#101418"
     // Tiles, the bar, buttons at rest.

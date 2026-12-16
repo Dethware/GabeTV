@@ -13,6 +13,7 @@ qt_add_qml_module(tvshell_steam
         RunningGame.cpp
         RunningGame.h
     DEPENDENCIES
+        TARGET tvshared_ui
         TARGET tvshell_common
 )
 
@@ -23,5 +24,6 @@ target_link_libraries(tvshell_steam
     PUBLIC
         Qt6::Qml
         Qt6::Quick
+        tvshared_ui
         tvshell_common
 )

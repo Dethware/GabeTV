@@ -7,6 +7,7 @@
 
 #include "PresetCheck.h"
 #include "QuitOnTermination.h"
+#include "ScaleToScreen.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -23,9 +24,7 @@ Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)
 
 int main(int argc, char *argv[])
 {
-    // Inside Gaming Mode only X11 windows can be put on screen.
-    if (qEnvironmentVariableIsSet("GAMESCOPE_WAYLAND_DISPLAY") && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "xcb");
+    useX11InGamescope();
     // The window's WM_CLASS, how the shell finds it.
     qputenv("RESOURCE_NAME", "visualizer");
 

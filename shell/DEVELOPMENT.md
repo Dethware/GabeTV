@@ -12,13 +12,15 @@ user systemd unit. Only X11 windows can be put on screen in that session; `main.
 the `xcb` platform. It uses SteamOS's own Qt (relying on Qt's ABI compatibility) and is
 built in a toolchain image with the same package versions (`../toolchains/steamos-3.10`).
 
-Sizes in QML are for a screen 1440 pixels high. `main.cpp` reads the X screen's height
-(gamescope's output resolution) before the application object exists and sets
-`QT_SCALE_FACTOR` to height / 1440, so everything scales as a whole (1.5 at 4K, 0.75 at
-1080p); an explicit `QT_SCALE_FACTOR` wins. The factor can't change in a running program, so
-when the screen's size changes the shell exits with code 75 and systemd starts it again
-(`Restart=on-failure`). Images from the network aren't scaled by Qt: photo layers and tiles
-ask for `sourceSize` times `Screen.devicePixelRatio`.
+Sizes in QML are for a screen 1440 pixels high. `main.cpp` calls `scaleToScreen`
+(`../shared/app/ScaleToScreen.*`) before the application object exists, which sets
+`QT_SCALE_FACTOR` to `(height / 1440)` multiplied by the user's configured scale in
+`~/.config/tvshell/tvshell.conf` (`[display] scale`, or `[display] shellScale`, default 1.0;
+1.5 at 4K with default scale); an explicit `QT_SCALE_FACTOR` wins. The factor can't change
+in a running program, so when the screen's size or the configured scale changes
+(`session/DisplaySettings.*`, Settings → Display) the shell exits with code 75 and systemd
+starts it again (`Restart=on-failure`). Images from the network aren't scaled by Qt: photo
+layers and tiles ask for `sourceSize` times `Screen.devicePixelRatio`.
 
 `Main.qml` holds the pages (`page`: `home`, `settings`, `photos`, `viewer`) and wires the
 C++ objects together; each page and place is its own QML file. The apps it shows in its
@@ -36,7 +38,7 @@ own too when it uses the module's C++ types.
 |---|---|---|
 | (top) | `TvShell` | `main.cpp`, `Main.qml`, `TopBar.qml`, `SettingsPage.qml`, `MenuDialog.qml`: what puts the topics together |
 | `common/` | `TvShell.Common` | The network layer, and controls used across topics (`ChoiceDialog`, `FitGrid`, `BarButton`, `SettingRow`, `ClockText`, `CogIcon`) |
-| `session/` | `TvShell.Session` | Taking the screen, global keys, the session bus service, Steam's log |
+| `session/` | `TvShell.Session` | Taking the screen, global keys, the session bus service, Steam's log, display scale settings (`DisplaySettings`) |
 | `power/` | `TvShell.Power` | Idle (screensaver → screen off → sleep), the remote's connection for sleep, power off and restart |
 | `audio/` | `TvShell.Audio` | The system volume and its display, what plays in the background |
 | `photos/` | `TvShell.Photos` | Immich, the photos place, the viewer, the screensaver, place names |
@@ -47,7 +49,9 @@ own too when it uses the module's C++ types.
 | `youtube/` | `TvShell.YouTube` | YouTube's settings, for the web app that is YouTube (`../apps/webapp`) |
 | `controllers/` | `TvShell.Controllers` | The controller service's client, the Controllers settings, the motion test |
 | `assistant/` | `TvShell.Assistant` | The remote's Assistant button and voice |
-| `../shared/input/` | `TvShared.Input` | Controller input as keys (`GamepadInput`), shared with the web app (`../shared/DEVELOPMENT.md`) |
+| `../shared/app/` | `TvShared.App` | `useX11InGamescope`, `scaleToScreen`, `screenHeight`, `quitOnTermination` (`../shared/DEVELOPMENT.md`) |
+| `../shared/input/` | `TvShared.Input` | Controller input as keys (`GamepadInput`) and `HoldOk`, shared with the apps (`../shared/DEVELOPMENT.md`) |
+| `../shared/ui/` | `TvShared.Ui` | Shared `Theme` colours and sizes (`../shared/DEVELOPMENT.md`) |
 
 Dependencies point one way: topics may use `common/` (and `photos/` uses `weather/` for the screensaver, `apps/` uses `switch/` for Switch game icons); `common/` knows none of them. Where `common/` needs something of a topic, the topic
 hands it over at start: the network layer adds the Immich API key through a rule the photos

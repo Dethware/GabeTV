@@ -1,9 +1,11 @@
 import QtQuick
+import TvShared.Ui
 import TvShell.Apps
 import TvShell.Common
 import TvShell.Controllers
 import TvShell.Photos
 import TvShell.Power
+import TvShell.Session
 import TvShell.YouTube
 
 // Settings, laid out like Steam's: categories on the left, options on the right.
@@ -14,6 +16,7 @@ FocusScope {
     id: page
 
     required property IdleController idle
+    required property DisplaySettings display
     required property ScreensaverSettings screensaver
     required property ViewerSettings viewer
     required property AlbumPlaces places
@@ -27,6 +30,8 @@ FocusScope {
 
     // Seconds; 0 = never.
     readonly property var idleDurations: [0, 60, 120, 300, 600, 900, 1800, 2700, 3600, 7200, 14400]
+    // Interface scale multiplier in percent (100 = default for the screen's resolution).
+    readonly property var scalePercents: [75, 85, 90, 100, 110, 120, 135, 150]
     readonly property var photoDurations: [5, 10, 15, 30, 60, 120]
     // How long an app stays loaded once left; 0 = until it is closed.
     readonly property var closeDurations: [0, 600, 1800, 3600]
@@ -122,7 +127,7 @@ FocusScope {
     }
 
     // The category that shows ControllersPane instead of options.
-    readonly property int controllersCategory: 1
+    readonly property int controllersCategory: 2
     readonly property bool showingControllers: categories.currentIndex === controllersCategory
     // What Right and OK go into from the categories.
     readonly property Item detail: showingControllers ? controllersPane : options
@@ -139,6 +144,15 @@ FocusScope {
             { label: qsTr("Sleep after"),
               value: () => formatDuration(idle.suspendAfter),
               change: d => idle.suspendAfter = stepIn(idleDurations, idle.suspendAfter, d) },
+        ],
+        // Display
+        [
+            { label: qsTr("Interface scale"),
+              value: () => {
+                  const pct = Math.round(display.scale * 100)
+                  return display.restartNeeded ? qsTr("%1 % (applies on close)").arg(pct) : qsTr("%1 %").arg(pct)
+              },
+              change: d => display.scale = stepIn(scalePercents, Math.round(display.scale * 100), d) / 100.0 },
         ],
         // Controllers: ControllersPane
         [],
@@ -207,7 +221,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#101418"
+        color: Theme.background
     }
 
     Text {
@@ -230,7 +244,7 @@ FocusScope {
         width: 400
         spacing: 8
         focus: true
-        model: [qsTr("Power"), qsTr("Controllers"), qsTr("Screensaver"), qsTr("Photos"), qsTr("Apps"), qsTr("YouTube")]
+        model: [qsTr("Power"), qsTr("Display"), qsTr("Controllers"), qsTr("Screensaver"), qsTr("Photos"), qsTr("Apps"), qsTr("YouTube")]
 
         delegate: SettingRow {
             required property string modelData

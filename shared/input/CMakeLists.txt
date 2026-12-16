@@ -1,9 +1,12 @@
-# TvShared.Input: the controller as keys, and keys that arrive fresh. See ../DEVELOPMENT.md.
+# TvShared.Input: the controller as keys, keys that arrive fresh, and the hold-OK gesture.
+# See ../DEVELOPMENT.md.
 
 qt_add_library(tvshared_input STATIC)
 
 qt_add_qml_module(tvshared_input
     URI TvShared.Input
+    QML_FILES
+        HoldOk.qml
     SOURCES
         GamepadInput.cpp
         GamepadInput.h

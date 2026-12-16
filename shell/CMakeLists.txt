@@ -75,6 +75,7 @@ qt_add_qml_module(tvshell
         TARGET tvshell_common
         TARGET tvshell_session
         TARGET tvshared_input
+        TARGET tvshared_ui
         TARGET tvshell_power
         TARGET tvshell_audio
         TARGET tvshell_photos
@@ -91,10 +92,13 @@ target_link_libraries(tvshell
     PRIVATE
         Qt6::Gui
         Qt6::Quick
-        PkgConfig::XCB
-        # main.cpp sets up the network layer with the photos' rule.
+        tvshared_app
+        tvshared_ui
+        tvshared_uiplugin
+        # main.cpp sets up the network layer with the photos' rule and uses DisplaySettings.
         tvshell_common
         tvshell_photos
+        tvshell_session
         tvshell_commonplugin
         tvshell_sessionplugin
         tvshared_inputplugin

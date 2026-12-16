@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Ui
 
 // A cover: the picture from Navidrome, or where there is none (most of the jwz mixtapes) a
 // tile in a colour of its own with the title on it, so two of them can be told apart.

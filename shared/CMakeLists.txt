@@ -1,6 +1,6 @@
-# Code shared by the shell and the programs it shows (apps/webapp, apps/visualizer). Each
-# folder is one QML module, built as a static library, like the shell's topics
-# (shell/DEVELOPMENT.md, Layout). A program takes it in with
+# Code shared by the shell and the programs it shows (apps/webapp, apps/visualizer,
+# apps/music). Each folder is one QML module, built as a static library, like the shell's
+# topics (shell/DEVELOPMENT.md, Layout). A program takes it in with
 #
 #     add_subdirectory(<path to this folder> shared)
 #
@@ -8,3 +8,4 @@
 
 add_subdirectory(app)
 add_subdirectory(input)
+add_subdirectory(ui)

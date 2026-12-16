@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
 import Visualizer
 
 // Every preset, 16 at a time, each running live (DEVELOPMENT.md, "The browser"). The d-pad
@@ -244,11 +245,15 @@ FocusScope {
     }
 
     // OK pressed and let go: open; held: the panel.
-    Timer {
-        id: hold
+    HoldOk {
+        id: holdOk
 
-        interval: 600
-        onTriggered: browser.panelRequested()
+        onClicked: {
+            browser.poke()
+            if (browser.current.length > 0)
+                browser.openRequested(browser.current)
+        }
+        onHeld: browser.panelRequested()
     }
 
     Keys.onLeftPressed: step(-1)
@@ -256,23 +261,7 @@ FocusScope {
     Keys.onUpPressed: step(-columns)
     Keys.onDownPressed: step(columns)
     Keys.onMenuPressed: panelRequested()
-    Keys.onPressed: event => {
-        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
-            return
-        event.accepted = true
-        if (!event.isAutoRepeat) {
-            hold.restart()
-            poke()
-        }
-    }
-    Keys.onReleased: event => {
-        if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
-            return
-        event.accepted = true
-        if (event.isAutoRepeat || !hold.running)
-            return
-        hold.stop()
-        if (current.length > 0)
-            openRequested(current)
-    }
+    Keys.onPressed: event => holdOk.press(event)
+    Keys.onReleased: event => holdOk.release(event)
+    onActiveFocusChanged: if (!activeFocus) holdOk.cancel()
 }

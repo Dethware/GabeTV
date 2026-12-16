@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import TvShared.Ui
 
 // The player's icons, drawn: "play", "pause", "previous", "next", "queue", "lyrics". Square;
 // size it by width.

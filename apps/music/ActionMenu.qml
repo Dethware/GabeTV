@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
+import TvShared.Ui
 
 // What can be done with one thing (an album, a track, a queue entry), over everything else,
 // which it blocks: open() with a title and a list of { text, action }. Up and Down choose, OK

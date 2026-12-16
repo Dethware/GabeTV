@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
+import TvShared.Ui
 import "Format.js" as Format
 
 // The library: tabs for Home, Albums, Compilations, Artists and Playlists, and under them

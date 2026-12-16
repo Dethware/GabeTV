@@ -50,8 +50,7 @@ mostly unneeded.
 | `AlbumPage.qml` | An album's or a playlist's tracks, its artist, Play, Shuffle |
 | `ArtistPage.qml` | An artist's albums |
 | `NowPlayingPage.qml` | What plays; Up next (moving entries) and the lyrics |
-| `ActionMenu.qml`, `HoldOk.qml` | The menu for one thing; OK held apart from OK let go |
-| `Theme.qml` | Colours and sizes, the shell's own |
+| `ActionMenu.qml` | The menu for one thing |
 | `CoverArt.qml`, `CoverTile.qml`, `TabButton.qml`, `PlainButton.qml`, `RoundButton.qml`, `PlayerIcon.qml`, `Format.js` | A cover (or a titled tile where there is none), a cover with its title, buttons, drawn icons; times and counts as text |
 | `navidrome/NavidromeConfig.*` | Where Navidrome is and as whom: `~/.config/music/navidrome.conf` |
 | `navidrome/NavidromeClient.*` | Signed requests to the Subsonic API, and cover and stream URLs |
@@ -65,8 +64,9 @@ mostly unneeded.
 | `Dockerfile`, `build.sh`, `deploy.sh` | The build image (the toolchain plus mpv), building, copying to the Steam Machine |
 | `test/try.sh`, `test/drive.sh` | Trying it without the TV (below) |
 
-From `../../shared`: `TvShared.App` (`OnScreen`, `ShellClient`, `quitOnTermination`) and
-`TvShared.Input` (`GamepadInput`, `FreshKeys`).
+From `../../shared`: `TvShared.App` (`OnScreen`, `ShellClient`, `useX11InGamescope`,
+`scaleToScreen`, `quitOnTermination`), `TvShared.Input` (`GamepadInput`, `FreshKeys`,
+`HoldOk`) and `TvShared.Ui` (`Theme`).
 
 On the Steam Machine:
 

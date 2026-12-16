@@ -27,7 +27,11 @@ void quitOnTermination(QCoreApplication &app)
     if (quitFd < 0)
         return;
     auto *notifier = new QSocketNotifier(quitFd, QSocketNotifier::Read, &app);
-    QObject::connect(notifier, &QSocketNotifier::activated, &app, &QCoreApplication::quit);
+    QObject::connect(notifier, &QSocketNotifier::activated, &app, [&app] {
+        quint64 value = 0;
+        [[maybe_unused]] auto drained = ::read(quitFd, &value, sizeof(value));
+        app.quit();
+    });
 
     struct sigaction action = {};
     action.sa_handler = requestQuit;

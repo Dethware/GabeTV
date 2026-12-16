@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
+import TvShared.Ui
 import TvShell.Apps
 import TvShell.Common
 
@@ -38,48 +40,18 @@ FocusScope {
             running: app ? app.running : (place.runningSteamAppId.length > 0 && place.runningSteamAppId === modelData.id)
         }
 
-        // OK opens the tile when it is let go; held for a moment it brings up the tile's
-        // menu instead.
-        property bool okDown: false
+        Keys.onPressed: event => holdOk.press(event)
+        Keys.onReleased: event => holdOk.release(event)
+        onActiveFocusChanged: if (!activeFocus) holdOk.cancel()
 
-        function isOk(event) {
-            return event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-        }
+        HoldOk {
+            id: holdOk
 
-        Keys.onPressed: event => {
-            if (!isOk(event))
-                return
-            event.accepted = true
-            if (event.isAutoRepeat || okDown)
-                return
-            okDown = true
-            hold.restart()
-        }
-        Keys.onReleased: event => {
-            if (!isOk(event))
-                return
-            event.accepted = true
-            if (event.isAutoRepeat || !okDown)
-                return
-            okDown = false
-            if (hold.running) {
-                hold.stop()
+            onClicked: {
                 if (grid.currentIndex >= 0 && grid.currentIndex < place.items.length)
                     place.itemOpened(place.items[grid.currentIndex])
             }
-        }
-        onActiveFocusChanged: {
-            if (!activeFocus) {
-                okDown = false
-                hold.stop()
-            }
-        }
-
-        Timer {
-            id: hold
-
-            interval: 600
-            onTriggered: {
+            onHeld: {
                 if (grid.currentIndex >= 0 && grid.currentIndex < place.items.length)
                     place.menuRequested(place.items[grid.currentIndex])
             }
@@ -89,7 +61,7 @@ FocusScope {
     Text {
         anchors.centerIn: parent
         visible: grid.count === 0
-        color: "#90a4ae"
+        color: Theme.muted
         font.pixelSize: 32
         text: qsTr("No apps installed")
     }

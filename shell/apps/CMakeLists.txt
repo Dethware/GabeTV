@@ -15,6 +15,8 @@ qt_add_qml_module(tvshell_apps
         ManagedApp.cpp
         ManagedApp.h
     DEPENDENCIES
+        TARGET tvshared_input
+        TARGET tvshared_ui
         TARGET tvshell_common
         TARGET tvshell_switch
 )
@@ -29,6 +31,8 @@ target_link_libraries(tvshell_apps
         Qt6::Qml
         Qt6::Quick
         PkgConfig::XCB
+        tvshared_input
+        tvshared_ui
         tvshell_common
         tvshell_switch
 )
