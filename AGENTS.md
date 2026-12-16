@@ -15,7 +15,7 @@ log is a reference with the reasons why things were done, and such details help.
 
 ## Where things are written down
 
-The split between the kinds of document is in the global `~/.claude/CLAUDE.md`.
+The split between the kinds of document is in the global `AGENTS.md`.
 
 - For users: `README.md` at the top, and one in each part (`shell/`, `controllers/`, `tvlink/`, `apps/eden/`, `apps/jellyfin-desktop/`, `apps/webapp/`, `apps/music/`, `toolchains/`, `system/steam-ui-watchdog/`, `system/wake-log/`, `system/sound-log/`).
 - For developers: `DEVELOPMENT.md` at the top for what spans the parts (how they fit, constraints, decisions, hardware, apps, plans, open questions, ideas), and one in `shell/`, `controllers/`, `tvlink/`, `apps/eden/`, `apps/webapp/`, `apps/music/` and `shared/` for how each works inside.
