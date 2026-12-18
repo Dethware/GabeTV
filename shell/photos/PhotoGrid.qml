@@ -24,8 +24,6 @@ FocusScope {
     property string placeKey
     // The photo to start at, until it has arrived ("" = none).
     property string pendingId
-    // A key is moving the selection: a change of it now is the viewer's, not the model's.
-    property bool moving: false
 
     signal photoOpened(int index)
     signal closed()
@@ -70,7 +68,6 @@ FocusScope {
 
     onAssetsChanged: sync()
     onLoadingChanged: sync()
-    onCurrentIndexChanged: if (moving) rememberAt(currentIndex)
 
     Keys.onBackPressed: closed()
     Keys.onEscapePressed: closed()
@@ -122,12 +119,7 @@ FocusScope {
             current: GridView.isCurrentItem && grid.activeFocus
         }
 
-        // Before the grid moves on the key.
-        Keys.onPressed: event => {
-            page.moving = true
-            Qt.callLater(() => page.moving = false)
-            event.accepted = false
-        }
+        onNavigated: index => page.rememberAt(index)
         Keys.onReturnPressed: page.photoOpened(currentIndex)
         Keys.onEnterPressed: page.photoOpened(currentIndex)
     }

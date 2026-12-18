@@ -77,6 +77,7 @@ FocusScope {
             width: Math.min(implicitWidth, side.width + 64)
             text: page.list ? page.list.artist || "" : ""
             KeyNavigation.down: playButton
+            KeyNavigation.right: trackList.count > 0 ? trackList : null
             onActivated: page.actions.openArtist(page.list.artistId)
         }
 
@@ -112,7 +113,7 @@ FocusScope {
 
                 text: qsTr("Shuffle")
                 KeyNavigation.up: artistButton.visible ? artistButton : null
-                KeyNavigation.right: trackList
+                KeyNavigation.right: trackList.count > 0 ? trackList : null
                 onActivated: page.play(0, true)
             }
         }
@@ -136,7 +137,8 @@ FocusScope {
         preferredHighlightEnd: height * 2 / 3
         highlightRangeMode: ListView.ApplyRange
 
-        Keys.onLeftPressed: playButton.forceActiveFocus()
+        KeyNavigation.left: shuffleButton
+        KeyNavigation.priority: KeyNavigation.AfterItem
         Keys.onPressed: event => okHold.press(event)
         Keys.onReleased: event => okHold.release(event)
         onActiveFocusChanged: if (!activeFocus) okHold.cancel()

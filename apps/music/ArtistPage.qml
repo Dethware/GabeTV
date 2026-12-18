@@ -41,7 +41,7 @@ FocusScope {
         text: page.artist ? page.artist.name : ""
     }
 
-    GridView {
+    WrapGrid {
         id: grid
 
         readonly property int columns: 5

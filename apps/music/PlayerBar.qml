@@ -8,12 +8,13 @@ import "Format.js" as Format
 // the controls, the only ones in the player. Two rows for the keys:
 //
 // - Where it is: the time so far, a line, the length. With the keys, Left and Right seek,
-//   ten seconds a press, faster while held; the line shows its knob and nothing moves.
+//   ten seconds a press, faster while held, and OK toggles play/pause; the line shows its
+//   knob and nothing moves.
 // - The buttons: what plays (OK opens Now playing), previous, play/pause, next, lyrics and
 //   the queue (Now playing on Lyrics, on Up next).
 //
 // Up from the buttons goes to the line, Up from the line back to the page (leaveUp()); Down
-// from the buttons wraps around to the top of the page (leaveDown()).
+// from the buttons wraps around to the top of the page (leaveDown()) on a fresh press.
 FocusScope {
     id: bar
 
@@ -59,6 +60,8 @@ FocusScope {
 
         Keys.onLeftPressed: event => step(-1, event)
         Keys.onRightPressed: event => step(1, event)
+        Keys.onReturnPressed: event => { if (!event.isAutoRepeat) bar.player.togglePlay() }
+        Keys.onEnterPressed: event => { if (!event.isAutoRepeat) bar.player.togglePlay() }
         Keys.onUpPressed: bar.leaveUp()
         Keys.onDownPressed: buttons.forceActiveFocus()
 
@@ -136,7 +139,11 @@ FocusScope {
         anchors.bottom: parent.bottom
 
         Keys.onUpPressed: seekRow.forceActiveFocus()
-        Keys.onDownPressed: bar.leaveDown()
+        // Down past the bottom edge wraps to the top of the page, only on a fresh press.
+        Keys.onDownPressed: event => {
+            if (!event.isAutoRepeat)
+                bar.leaveDown()
+        }
 
         // What plays: the cover and the track. OK opens Now playing.
         Rectangle {

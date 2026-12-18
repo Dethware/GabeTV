@@ -161,6 +161,8 @@ FocusScope {
         preferredHighlightBegin: height / 3
         preferredHighlightEnd: height * 2 / 3
         highlightRangeMode: ListView.ApplyRange
+        KeyNavigation.up: queueTabButton
+        KeyNavigation.priority: KeyNavigation.AfterItem
         // While moving, Up and Down are the entry's (below).
         keyNavigationEnabled: page.moving < 0
 
@@ -308,6 +310,8 @@ FocusScope {
         preferredHighlightBegin: height / 2 - 40
         preferredHighlightEnd: height / 2 + 40
         highlightRangeMode: ListView.ApplyRange
+        KeyNavigation.up: lyricsTabButton
+        KeyNavigation.priority: KeyNavigation.AfterItem
 
         Binding on currentIndex {
             when: !lyricsView.activeFocus

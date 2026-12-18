@@ -289,13 +289,10 @@ today; album contents a month bucket at a time
 (`/timeline/buckets`, `/timeline/bucket`). Each asset map carries `id`, `ratio`, `isImage`,
 `date` (local, from `fileCreatedAt` + `localOffsetHours`) and `place`.
 
-`AlbumGroups` shows the albums by year: it turns the sorted list into rows for a `ListView`,
-a heading row per year and under it rows of as many albums as fit (the `FitGrid` rule for
-columns and card size). The selection is a row and a column, not a list index. Left and
-Right set `intendedColumn`; Up and Down go to the next row of albums and take that column,
-or the row's last one if it is shorter, so passing through a short row doesn't lose the
-column. Left and Right past a row's end continue in the neighbouring row of albums (first
-or last album), headings skipped. The selected album is found again by its ID when the rows are rebuilt (each time
+`AlbumGroups` shows the albums by year on top of `SectionGrid` (`../shared/DEVELOPMENT.md`,
+`TvShared.Ui`): a heading per year and under it rows of as many albums as fit (the `FitGrid`
+rule for columns and card size), keeping the intended column across shorter rows and across
+headings and finding the selected album again by its ID when the rows are rebuilt (each time
 Photos is opened, or when the width changes).
 
 `AlbumPlaces` keeps the photo each album and memory was last at (`album:<id>`,
@@ -629,9 +626,10 @@ notes: the log, "Voice protocol details".
   at 0 % and 100 %). Nothing handles Mute, so the shell grabs it globally and toggles the
   output's mute itself. In the screensaver the volume keys pass without ending it
   (`IdleController`).
-- **Card grids** (`common/FitGrid.qml`): as many columns as fit at the design card size, then
-  the cards grow so rows end flush with the right margin. Used by Home, Games and the photo
-  grid; the albums use the same rule in `AlbumGroups`.
+- **Card grids** (`common/FitGrid.qml`, built on `WrapGrid` from `../shared/DEVELOPMENT.md`):
+  as many columns as fit at the design card size, then the cards grow so rows end flush with
+  the right margin. Used by Home, Games and the photo grid; the albums use the same rule in
+  `AlbumGroups`.
 
 ## Build, deploy, debug
 

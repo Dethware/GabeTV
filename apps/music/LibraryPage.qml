@@ -182,6 +182,7 @@ FocusScope {
         // Up from the first row: the current tab. Said here, because KeyNavigation.down on the
         // tabs otherwise makes the last tab that set it Up's target.
         KeyNavigation.up: tabs.itemAt(page.currentTab)
+        KeyNavigation.priority: KeyNavigation.AfterItem
         model: rows
         highlightMoveDuration: 200
         preferredHighlightBegin: 0
@@ -203,7 +204,7 @@ FocusScope {
     }
 
     // The other tabs: a grid of covers.
-    GridView {
+    WrapGrid {
         id: grid
 
         readonly property int columns: 5
@@ -221,7 +222,6 @@ FocusScope {
         cellWidth: Math.floor(width / columns)
         cellHeight: cellWidth + 90
         model: page.albumTab ? albums : page.currentTab === 3 ? page.library.artists : page.library.playlists
-        keyNavigationWraps: false
         highlightMoveDuration: 150
         preferredHighlightBegin: 0
         preferredHighlightEnd: height - cellHeight

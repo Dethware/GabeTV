@@ -4,9 +4,10 @@
 // The keys between the page and the bar: Up or Down that the page has no use for (Up at its
 // top, Down past its last row) goes into the bar; Up from the bar's top row comes back to
 // where the page had it, and Down from its buttons wraps around to the page's top
-// (the page's enterTop(), or where the page had it). Back: closes the menu; from the bar, back to the page; on a page,
-// whatever the page does with it first (the library: up to its tabs), then the page before,
-// then the shell.
+// (the page's enterTop(), or where the page had it). Wrapping over the screen edge (Up at the
+// top, Down from the bar) happens only on a fresh press, so holding a direction stops there.
+// Back: closes the menu; from the bar, back to the page; on a page, whatever the page does
+// with it first (the library: up to its tabs), then the page before, then the shell.
 import QtCore
 import QtQuick
 import QtQuick.Controls
@@ -141,7 +142,11 @@ Window {
         anchors.bottom: bar.top
         focus: true
 
-        Keys.onUpPressed: bar.enter()
+        // Up past the top edge wraps to the player bar, only on a fresh press.
+        Keys.onUpPressed: event => {
+            if (!event.isAutoRepeat)
+                bar.enter()
+        }
         Keys.onDownPressed: bar.enter()
 
         StackView {
