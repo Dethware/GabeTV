@@ -1,8 +1,10 @@
 #include "NetworkAccess.h"
 
+#include <QCoreApplication>
 #include <QNetworkDiskCache>
 #include <QNetworkRequest>
 #include <QStandardPaths>
+#include <QThread>
 
 namespace {
 
@@ -21,14 +23,16 @@ void NetworkAccessManager::addRequestRule(RequestRule rule)
     rules().append(std::move(rule));
 }
 
-NetworkAccessManager::NetworkAccessManager(QObject *parent)
+NetworkAccessManager::NetworkAccessManager(QObject *parent, bool diskCache)
     : QNetworkAccessManager(parent)
 {
-    auto *cache = new QNetworkDiskCache(this);
-    cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
-                             + QStringLiteral("/tvshell/network"));
-    cache->setMaximumCacheSize(CacheBytes);
-    setCache(cache);
+    if (diskCache) {
+        auto *cache = new QNetworkDiskCache(this);
+        cache->setCacheDirectory(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+                                 + QStringLiteral("/tvshell/network"));
+        cache->setMaximumCacheSize(CacheBytes);
+        setCache(cache);
+    }
 }
 
 QNetworkReply *NetworkAccessManager::createRequest(Operation op, const QNetworkRequest &request, QIODevice *data)
@@ -41,5 +45,8 @@ QNetworkReply *NetworkAccessManager::createRequest(Operation op, const QNetworkR
 
 QNetworkAccessManager *NetworkAccessManagerFactory::create(QObject *parent)
 {
-    return new NetworkAccessManager(parent);
+    // Only the QML image-loading worker thread owns the disk cache directory.
+    const bool isWorker = QCoreApplication::instance() && QThread::currentThread() != QCoreApplication::instance()->thread();
+    const bool diskCache = isWorker && !m_cacheAttached.exchange(true);
+    return new NetworkAccessManager(parent, diskCache);
 }

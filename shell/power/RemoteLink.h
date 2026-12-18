@@ -1,11 +1,12 @@
 #pragma once
 
 #include <QDBusMessage>
+#include <QMap>
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
 // Whether the remote is connected right now, followed through bluez on the system bus
-// (no root). The remote is the paired device that offers the Android TV Voice service
+// (no root). A remote is a paired device that offers the Android TV Voice service
 // (ab5e0001-…, in its Device1.UUIDs).
 //
 // What the idle chain needs it for: whether the remote is one that must let go (`mustLetGo`),
@@ -16,8 +17,8 @@
 // (../docs/gabecube-findings.md, "Two ways of going to sleep"). The Google TV Remote
 // (18D1:9451) wakes the machine while connected, and only with a press ("A second remote").
 //
-// Changes arrive as bluez's PropertiesChanged on the device, so a connection is seen as it
-// happens; a device paired later (InterfacesAdded) is picked up too.
+// Changes arrive as bluez's PropertiesChanged on each paired remote, so a connection is seen
+// as it happens; a device paired later (InterfacesAdded) is picked up too.
 class RemoteLink : public QObject
 {
     Q_OBJECT
@@ -32,7 +33,7 @@ class RemoteLink : public QObject
 public:
     explicit RemoteLink(QObject *parent = nullptr);
 
-    bool paired() const { return !m_devicePath.isEmpty(); }
+    bool paired() const { return !m_remotes.isEmpty(); }
     bool connected() const { return m_connected; }
     bool mustLetGo() const { return m_mustLetGo; }
 
@@ -52,11 +53,21 @@ private slots:
     void interfacesRemoved(const QDBusMessage &message);
 
 private:
-    // Looks through bluez's objects for the remote and reads whether it is connected.
-    void find();
-    void setConnected(bool connected);
+    struct Remote
+    {
+        QString name;
+        bool connected = false;
+        bool mustLetGo = false;
+    };
 
-    QString m_devicePath;
+    // Looks through bluez's objects for paired remotes and reads whether they are connected.
+    void find();
+    void updateState();
+
+    QMap<QString, Remote> m_remotes;
+    bool m_finding = false;
+    bool m_findAgain = false;
+    bool m_paired = false;
     bool m_connected = false;
     bool m_mustLetGo = false;
 };

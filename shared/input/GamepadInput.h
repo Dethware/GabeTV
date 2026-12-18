@@ -73,6 +73,8 @@ private:
     void poll();
     void press(int key);
     void release(int key);
+    void releaseAll();
+    void updateStickKey();
     void sendKey(int key, bool pressed, bool autoRepeat = false);
     void openPad(SDL_JoystickID id);
     void closePad(SDL_JoystickID id);
@@ -87,6 +89,10 @@ private:
     QSet<SDL_JoystickID> m_otherPads;
     QTimer m_pollTimer;
 
+    // Keys currently pressed (buttons and sticks), so disable / pad removal releases them all.
+    QSet<int> m_pressedKeys;
+    // Per-pad button keys currently held, so closing one pad only releases its own buttons.
+    QHash<SDL_JoystickID, QSet<int>> m_padKeys;
     // Held direction (stick or d-pad) and its auto-repeat.
     int m_heldKey = 0;
     QTimer m_repeatTimer;

@@ -39,7 +39,7 @@ FocusScope {
 
     // The photo at `index` (here or in the viewer) is the one to go back to.
     function rememberAt(index) {
-        if (index >= 0 && index < assets.length)
+        if (placeKey !== "" && index >= 0 && index < assets.length)
             places.remember(placeKey, assets[index].id)
     }
 

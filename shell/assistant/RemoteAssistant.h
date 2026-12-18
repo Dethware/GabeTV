@@ -52,6 +52,8 @@ private slots:
 
 private:
     void subscribe();
+    void startNotifications(const QString &device, const QString &name, const QString &command,
+                            const QString &control, const QString &audio);
     void unsubscribe();
     void handleControl(const QByteArray &value);
     void handleAudio(const QByteArray &value);
@@ -62,6 +64,7 @@ private:
     QString m_devicePath;
     QString m_controlPath;
     QString m_audioPath;
+    bool m_subscribing = false;
     bool m_listening = false;
     qreal m_level = 0;
     QTimer m_retry;

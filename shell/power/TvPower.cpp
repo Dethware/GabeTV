@@ -4,7 +4,6 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QDBusVariant>
 #include <QDir>
 #include <QFile>
 #include <QLoggingCategory>
@@ -97,13 +96,10 @@ void TvPower::startWake(const char *why)
     m_sinceFirstWake.invalidate();
     m_sinceWaitStart.start();
     const bool resumedJustNow = m_sinceResume.isValid() && m_sinceResume.elapsed() < LinkWaitMaxMs;
-    if (resumedJustNow || !linkReady()) {
-        qCInfo(lcTv) << why << "- once the link is there";
-        m_linkTimer.start();
-    } else {
-        qCInfo(lcTv) << why;
-        sendWake();
-    }
+    qCInfo(lcTv) << why << (resumedJustNow ? "- once the link is there" : "");
+    m_linkTimer.start();
+    if (!resumedJustNow)
+        checkLink();
 }
 
 void TvPower::stopWake()
@@ -114,17 +110,39 @@ void TvPower::stopWake()
 
 void TvPower::checkLink()
 {
-    const bool settled = !m_sinceResume.isValid() || m_sinceResume.elapsed() >= ResumeSettleMs;
-    const bool ready = linkReady();
-    if (settled && ready) {
-        qCInfo(lcTv) << "the link is there after" << m_sinceWaitStart.elapsed() << "ms";
-    } else if (m_sinceWaitStart.elapsed() >= LinkWaitMaxMs) {
+    if (m_sinceWaitStart.elapsed() >= LinkWaitMaxMs) {
         qCWarning(lcTv) << "no link after" << LinkWaitMaxMs << "ms: waking the TV anyway";
-    } else {
+        m_linkTimer.stop();
+        sendWake();
         return;
     }
-    m_linkTimer.stop();
-    sendWake();
+    const bool settled = !m_sinceResume.isValid() || m_sinceResume.elapsed() >= ResumeSettleMs;
+    if (!settled || m_checkingLink || !hdmiConnected())
+        return;
+    m_checkingLink = true;
+    QDBusMessage message = QDBusMessage::createMethodCall(Service, Device,
+                                                          QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                          QStringLiteral("GetAll"));
+    message.setArguments({Interface});
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
+        const QDBusPendingReply<QVariantMap> reply = *finished;
+        finished->deleteLater();
+        m_checkingLink = false;
+        const bool settled = !m_sinceResume.isValid() || m_sinceResume.elapsed() >= ResumeSettleMs;
+        if (!m_linkTimer.isActive() || !settled || !reply.isValid())
+            return;
+        const QVariantMap properties = reply.value();
+        const QVariant physical = properties.value(QStringLiteral("PhysicalAddress"));
+        const QVariant logical = properties.value(QStringLiteral("LogicalAddresses"));
+        const bool ready = physical.isValid() && physical.toUInt() != NoPhysicalAddress
+                           && !logical.toByteArray().isEmpty();
+        if (!ready)
+            return;
+        qCInfo(lcTv) << "the link is there after" << m_sinceWaitStart.elapsed() << "ms";
+        m_linkTimer.stop();
+        sendWake();
+    });
 }
 
 // Wake: Image View On and Active Source, so the TV also switches to this input.
@@ -184,32 +202,15 @@ void TvPower::checkPower()
     });
 }
 
-// The machine's side of the HDMI link: an HDMI output connected, and cecd with a physical
-// and a logical address on it.
-bool TvPower::linkReady() const
+bool TvPower::hdmiConnected() const
 {
-    bool connected = false;
     const QDir drm(QStringLiteral("/sys/class/drm"));
     for (const QString &connector : drm.entryList({QStringLiteral("card*-HDMI-*")}, QDir::Dirs | QDir::System)) {
         QFile status(drm.filePath(connector + QStringLiteral("/status")));
         if (status.open(QIODevice::ReadOnly) && status.readAll().trimmed() == "connected")
-            connected = true;
+            return true;
     }
-    if (!connected)
-        return false;
-
-    const auto property = [](const QString &name) {
-        QDBusMessage message = QDBusMessage::createMethodCall(Service, Device,
-                                                              QStringLiteral("org.freedesktop.DBus.Properties"),
-                                                              QStringLiteral("Get"));
-        message.setArguments({Interface, name});
-        const QDBusMessage reply = QDBusConnection::sessionBus().call(message, QDBus::Block, 200);
-        return reply.type() == QDBusMessage::ReplyMessage ? reply.arguments().value(0).value<QDBusVariant>().variant()
-                                                          : QVariant();
-    };
-    const QVariant physical = property(QStringLiteral("PhysicalAddress"));
-    const QVariant logical = property(QStringLiteral("LogicalAddresses"));
-    return physical.isValid() && physical.toUInt() != NoPhysicalAddress && !logical.toByteArray().isEmpty();
+    return false;
 }
 
 void TvPower::call(const QString &method, const QVariantList &arguments)

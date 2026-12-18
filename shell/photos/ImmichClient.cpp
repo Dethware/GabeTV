@@ -138,7 +138,8 @@ ImmichClient::ImmichClient(QObject *parent)
         qCInfo(lcImmich) << "not configured (~/.config/tvshell/immich.conf)";
 }
 
-void ImmichClient::get(const QString &path, const QList<std::pair<QString, QString>> &query, JsonHandler handler)
+void ImmichClient::get(const QString &path, const QList<std::pair<QString, QString>> &query, JsonHandler handler,
+                       std::function<void()> onError)
 {
     QUrl url = m_config.url;
     url.setPath(url.path() + QStringLiteral("/api") + path);
@@ -149,13 +150,15 @@ void ImmichClient::get(const QString &path, const QList<std::pair<QString, QStri
     QNetworkRequest request(url);
     request.setRawHeader("Accept", "application/json");
     QNetworkReply *reply = m_network->get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, path, handler] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, path, handler, onError] {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             qCWarning(lcImmich) << "GET" << path << "failed:" << status << reply->errorString();
             setError(status == 401 || status == 403 ? tr("Immich rejected the API key (%1).").arg(status)
                                                     : tr("Can't reach Immich: %1").arg(reply->errorString()));
+            if (onError)
+                onError();
             return;
         }
         handler(reply->readAll());
@@ -266,14 +269,22 @@ void ImmichClient::loadAlbum(const QString &albumId)
     m_albumAssets.clear();
     m_albumLoading = true;
     emit albumAssetsChanged();
-    get(QStringLiteral("/timeline/buckets"), {{QStringLiteral("albumId"), albumId}}, [this, albumId](const QByteArray &json) {
-        if (albumId != m_albumId)
-            return;
-        QStringList buckets;
-        for (const QJsonValue &value : QJsonDocument::fromJson(json).array())
-            buckets.append(value.toObject().value(QStringLiteral("timeBucket")).toString());
-        loadAlbumBuckets(albumId, buckets);
-    });
+    get(
+        QStringLiteral("/timeline/buckets"), {{QStringLiteral("albumId"), albumId}},
+        [this, albumId](const QByteArray &json) {
+            if (albumId != m_albumId)
+                return;
+            QStringList buckets;
+            for (const QJsonValue &value : QJsonDocument::fromJson(json).array())
+                buckets.append(value.toObject().value(QStringLiteral("timeBucket")).toString());
+            loadAlbumBuckets(albumId, buckets);
+        },
+        [this, albumId] {
+            if (albumId != m_albumId || !m_albumLoading)
+                return;
+            m_albumLoading = false;
+            emit albumAssetsChanged();
+        });
 }
 
 // One month bucket at a time, in order; the grid fills as they arrive.
@@ -288,7 +299,8 @@ void ImmichClient::loadAlbumBuckets(const QString &albumId, QStringList buckets)
         return;
     }
     const QString bucket = buckets.takeFirst();
-    get(QStringLiteral("/timeline/bucket"),
+    get(
+        QStringLiteral("/timeline/bucket"),
         {{QStringLiteral("albumId"), albumId}, {QStringLiteral("timeBucket"), bucket}, {QStringLiteral("withCoordinates"), QStringLiteral("true")}},
         [this, albumId, buckets](const QByteArray &json) {
             if (albumId != m_albumId)
@@ -296,6 +308,12 @@ void ImmichClient::loadAlbumBuckets(const QString &albumId, QStringList buckets)
             m_albumAssets.append(bucketAssets(QJsonDocument::fromJson(json).object(), m_places));
             emit albumAssetsChanged();
             loadAlbumBuckets(albumId, buckets);
+        },
+        [this, albumId] {
+            if (albumId != m_albumId || !m_albumLoading)
+                return;
+            m_albumLoading = false;
+            emit albumAssetsChanged();
         });
 }
 
@@ -312,14 +330,16 @@ void ImmichClient::loadScreensaver(const QStringList &albumIds)
     }
     for (const QString &albumId : albumIds) {
         ++m_screensaverPending;
-        get(QStringLiteral("/timeline/buckets"), {{QStringLiteral("albumId"), albumId}},
+        get(
+            QStringLiteral("/timeline/buckets"), {{QStringLiteral("albumId"), albumId}},
             [this, albumId, generation](const QByteArray &json) {
                 if (generation != m_screensaverGeneration)
                     return;
                 for (const QJsonValue &value : QJsonDocument::fromJson(json).array()) {
                     const QString bucket = value.toObject().value(QStringLiteral("timeBucket")).toString();
                     ++m_screensaverPending;
-                    get(QStringLiteral("/timeline/bucket"),
+                    get(
+                        QStringLiteral("/timeline/bucket"),
                         {{QStringLiteral("albumId"), albumId}, {QStringLiteral("timeBucket"), bucket}, {QStringLiteral("withCoordinates"), QStringLiteral("true")}},
                         [this, generation](const QByteArray &json) {
                             if (generation != m_screensaverGeneration)
@@ -333,10 +353,12 @@ void ImmichClient::loadScreensaver(const QStringList &albumIds)
                                 m_screensaverCollected.append(a);
                             }
                             screensaverRequestDone(generation);
-                        });
+                        },
+                        [this, generation] { screensaverRequestDone(generation); });
                 }
                 screensaverRequestDone(generation);
-            });
+            },
+            [this, generation] { screensaverRequestDone(generation); });
     }
     emit screensaverChanged();
 }

@@ -5,7 +5,8 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
-#include <QDBusReply>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDir>
 #include <QFile>
 #include <QLoggingCategory>
@@ -55,9 +56,13 @@ void PowerActions::restart()
     callLogind(QStringLiteral("Reboot"));
 }
 
-int PowerActions::turnOffControllers()
+void PowerActions::turnOffControllers()
 {
-    return turnOffSteamControllers() + turnOffBluetoothControllers();
+    if (m_turningOff)
+        return;
+    m_turningOff = true;
+    m_steamCount = turnOffSteamControllers();
+    turnOffBluetoothControllers();
 }
 
 int PowerActions::turnOffSteamControllers()
@@ -89,31 +94,40 @@ int PowerActions::turnOffSteamControllers()
     return count;
 }
 
-int PowerActions::turnOffBluetoothControllers()
+void PowerActions::turnOffBluetoothControllers()
 {
     auto call = QDBusMessage::createMethodCall(QStringLiteral("org.bluez"), QStringLiteral("/"),
                                                QStringLiteral("org.freedesktop.DBus.ObjectManager"),
                                                QStringLiteral("GetManagedObjects"));
-    const QDBusReply<ObjectMap> reply = QDBusConnection::systemBus().call(call);
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, &PowerActions::onBluetoothObjects);
+}
+
+void PowerActions::onBluetoothObjects(QDBusPendingCallWatcher *finished)
+{
+    const QDBusPendingReply<ObjectMap> reply = *finished;
+    finished->deleteLater();
+    m_turningOff = false;
+
+    int count = 0;
     if (!reply.isValid()) {
         qCWarning(lcPower) << "bluez:" << reply.error().message();
-        return 0;
+    } else {
+        const ObjectMap objects = reply.value();
+        for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
+            const QVariantMap device = it.value().value(QStringLiteral("org.bluez.Device1"));
+            if (device.isEmpty() || !device.value(QStringLiteral("Connected")).toBool())
+                continue;
+            // bluez's icon for gamepads; the remote is "input-keyboard".
+            if (device.value(QStringLiteral("Icon")).toString() != QLatin1String("input-gaming"))
+                continue;
+            qCInfo(lcPower) << "disconnecting" << device.value(QStringLiteral("Name")).toString();
+            QDBusConnection::systemBus().asyncCall(QDBusMessage::createMethodCall(
+                QStringLiteral("org.bluez"), it.key().path(), QStringLiteral("org.bluez.Device1"),
+                QStringLiteral("Disconnect")));
+            ++count;
+        }
+        qCInfo(lcPower) << count << "Bluetooth controllers told to switch off";
     }
-    int count = 0;
-    const ObjectMap objects = reply.value();
-    for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
-        const QVariantMap device = it.value().value(QStringLiteral("org.bluez.Device1"));
-        if (device.isEmpty() || !device.value(QStringLiteral("Connected")).toBool())
-            continue;
-        // bluez's icon for gamepads; the remote is "input-keyboard".
-        if (device.value(QStringLiteral("Icon")).toString() != QLatin1String("input-gaming"))
-            continue;
-        qCInfo(lcPower) << "disconnecting" << device.value(QStringLiteral("Name")).toString();
-        QDBusConnection::systemBus().asyncCall(QDBusMessage::createMethodCall(
-            QStringLiteral("org.bluez"), it.key().path(), QStringLiteral("org.bluez.Device1"),
-            QStringLiteral("Disconnect")));
-        ++count;
-    }
-    qCInfo(lcPower) << count << "Bluetooth controllers told to switch off";
-    return count;
+    emit controllersTurnedOff(m_steamCount + count);
 }

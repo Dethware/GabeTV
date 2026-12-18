@@ -4,7 +4,9 @@
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
-#include <QDBusReply>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QHash>
 #include <QLoggingCategory>
 
 #include <cmath>
@@ -65,62 +67,106 @@ RemoteAssistant::RemoteAssistant(QObject *parent)
 
 void RemoteAssistant::subscribe()
 {
-    if (connected())
+    if (connected() || m_subscribing)
         return;
+    m_subscribing = true;
     auto call = QDBusMessage::createMethodCall(Bluez, QStringLiteral("/"), QStringLiteral("org.freedesktop.DBus.ObjectManager"),
                                                QStringLiteral("GetManagedObjects"));
-    const QDBusReply<ObjectMap> reply = QDBusConnection::systemBus().call(call);
-    if (!reply.isValid())
-        return;
-    const ObjectMap objects = reply.value();
-
-    QString command;
-    QString control;
-    QString audio;
-    for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
-        const QVariantMap characteristic = it.value().value(Characteristic);
-        if (characteristic.isEmpty())
-            continue;
-        const QString uuid = characteristic.value(QStringLiteral("UUID")).toString();
-        if (uuid == VoiceControlUuid)
-            control = it.key().path();
-        else if (uuid == VoiceAudioUuid)
-            audio = it.key().path();
-        else if (uuid == VoiceCommandUuid)
-            command = it.key().path();
-    }
-    if (command.isEmpty() || control.isEmpty() || audio.isEmpty())
-        return;
-    // .../dev_XX_XX_XX_XX_XX_XX/serviceNNNN/charNNNN → the device.
-    const QString device = control.section(u'/', 0, -3);
-    const QVariantMap deviceProperties = objects.value(QDBusObjectPath(device)).value(QStringLiteral("org.bluez.Device1"));
-    if (!deviceProperties.value(QStringLiteral("Connected")).toBool())
-        return;
-
-    // An empty path in connect() doesn't match all objects: watch each one explicitly.
-    for (const QString &path : {device, control, audio}) {
-        QDBusConnection::systemBus().connect(Bluez, path, Properties, QStringLiteral("PropertiesChanged"), this,
-                                             SLOT(propertiesChanged(QDBusMessage)));
-    }
-    for (const QString &path : {control, audio}) {
-        const QDBusMessage result = QDBusConnection::systemBus().call(
-            QDBusMessage::createMethodCall(Bluez, path, Characteristic, QStringLiteral("StartNotify")));
-        if (result.type() == QDBusMessage::ErrorMessage) {
-            qCWarning(lcAssistant) << "StartNotify on" << path << "failed:" << result.errorMessage();
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
+        const QDBusPendingReply<ObjectMap> reply = *finished;
+        finished->deleteLater();
+        if (connected() || !reply.isValid()) {
+            m_subscribing = false;
             return;
         }
-    }
-    m_devicePath = device;
-    m_controlPath = control;
-    m_audioPath = audio;
-    qCInfo(lcAssistant) << "listening to the voice service of"
-                        << deviceProperties.value(QStringLiteral("Name")).toString();
+        const ObjectMap objects = reply.value();
 
-    // Ask for hold-to-talk: press → AUDIO_START + audio, release → AUDIO_STOP, no host replies.
-    auto write = QDBusMessage::createMethodCall(Bluez, command, Characteristic, QStringLiteral("WriteValue"));
-    write << GetCapsHoldToTalk << QVariantMap{{QStringLiteral("type"), QStringLiteral("command")}};
-    QDBusConnection::systemBus().asyncCall(write);
-    emit connectedChanged();
+        struct VoicePaths
+        {
+            QString command;
+            QString control;
+            QString audio;
+        };
+        QHash<QString, VoicePaths> byDevice;
+        for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
+            const QVariantMap characteristic = it.value().value(Characteristic);
+            if (characteristic.isEmpty())
+                continue;
+            const QString path = it.key().path();
+            // .../dev_XX_XX_XX_XX_XX_XX/serviceNNNN/charNNNN → the device.
+            const QString device = path.section(u'/', 0, -3);
+            const QString uuid = characteristic.value(QStringLiteral("UUID")).toString();
+            if (uuid == VoiceControlUuid)
+                byDevice[device].control = path;
+            else if (uuid == VoiceAudioUuid)
+                byDevice[device].audio = path;
+            else if (uuid == VoiceCommandUuid)
+                byDevice[device].command = path;
+        }
+        for (auto it = byDevice.cbegin(); it != byDevice.cend(); ++it) {
+            const VoicePaths &paths = it.value();
+            if (paths.command.isEmpty() || paths.control.isEmpty() || paths.audio.isEmpty())
+                continue;
+            const QVariantMap deviceProperties =
+                objects.value(QDBusObjectPath(it.key())).value(QStringLiteral("org.bluez.Device1"));
+            if (!deviceProperties.value(QStringLiteral("Connected")).toBool())
+                continue;
+            startNotifications(it.key(), deviceProperties.value(QStringLiteral("Name")).toString(),
+                               paths.command, paths.control, paths.audio);
+            return;
+        }
+        m_subscribing = false;
+    });
+}
+
+void RemoteAssistant::startNotifications(const QString &device, const QString &name, const QString &command,
+                                         const QString &control, const QString &audio)
+{
+    auto startControl = QDBusMessage::createMethodCall(Bluez, control, Characteristic, QStringLiteral("StartNotify"));
+    auto *controlWatcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(startControl), this);
+    connect(controlWatcher, &QDBusPendingCallWatcher::finished, this,
+            [this, device, name, command, control, audio](QDBusPendingCallWatcher *finished) {
+                finished->deleteLater();
+                if (finished->isError()) {
+                    qCWarning(lcAssistant) << "StartNotify on" << control << "failed:" << finished->error().message();
+                    m_subscribing = false;
+                    return;
+                }
+                auto startAudio =
+                    QDBusMessage::createMethodCall(Bluez, audio, Characteristic, QStringLiteral("StartNotify"));
+                auto *audioWatcher =
+                    new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(startAudio), this);
+                connect(audioWatcher, &QDBusPendingCallWatcher::finished, this,
+                        [this, device, name, command, control, audio](QDBusPendingCallWatcher *audioFinished) {
+                            audioFinished->deleteLater();
+                            m_subscribing = false;
+                            if (audioFinished->isError()) {
+                                qCWarning(lcAssistant)
+                                    << "StartNotify on" << audio << "failed:" << audioFinished->error().message();
+                                QDBusConnection::systemBus().asyncCall(QDBusMessage::createMethodCall(
+                                    Bluez, control, Characteristic, QStringLiteral("StopNotify")));
+                                return;
+                            }
+                            // An empty path in connect() doesn't match all objects: watch each one explicitly.
+                            for (const QString &path : {device, control, audio}) {
+                                QDBusConnection::systemBus().connect(Bluez, path, Properties,
+                                                                     QStringLiteral("PropertiesChanged"), this,
+                                                                     SLOT(propertiesChanged(QDBusMessage)));
+                            }
+                            m_devicePath = device;
+                            m_controlPath = control;
+                            m_audioPath = audio;
+                            qCInfo(lcAssistant) << "listening to the voice service of" << name;
+
+                            // Ask for hold-to-talk: press → AUDIO_START + audio, release → AUDIO_STOP, no host replies.
+                            auto write =
+                                QDBusMessage::createMethodCall(Bluez, command, Characteristic, QStringLiteral("WriteValue"));
+                            write << GetCapsHoldToTalk << QVariantMap{{QStringLiteral("type"), QStringLiteral("command")}};
+                            QDBusConnection::systemBus().asyncCall(write);
+                            emit connectedChanged();
+                        });
+            });
 }
 
 void RemoteAssistant::unsubscribe()

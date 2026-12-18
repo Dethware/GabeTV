@@ -86,6 +86,8 @@ void SystemVolume::stop()
     if (!m_loop)
         return;
     pa_threaded_mainloop_stop(m_loop);
+    pa_context_set_state_callback(m_context, nullptr, nullptr);
+    pa_context_set_subscribe_callback(m_context, nullptr, nullptr);
     pa_context_disconnect(m_context);
     pa_context_unref(m_context);
     pa_threaded_mainloop_free(m_loop);

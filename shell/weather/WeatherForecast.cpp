@@ -138,10 +138,22 @@ void WeatherForecast::fetch()
         reply->deleteLater();
         m_fetching = false;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QDateTime expires = httpDate(reply->rawHeader("Expires"));
+        const QByteArray expiresHeader = reply->rawHeader("Expires");
+        const QDateTime expires = httpDate(expiresHeader);
 
         if (status == 304) {
             m_retryMinutes = 0;
+            const QByteArray lastModified = reply->rawHeader("Last-Modified");
+            if (!lastModified.isEmpty())
+                m_lastModified = lastModified;
+            if (!expiresHeader.isEmpty()) {
+                QDir().mkpath(QFileInfo(cachePath()).path());
+                QSaveFile headerFile(cachePath() + QStringLiteral(".headers"));
+                if (headerFile.open(QIODevice::WriteOnly)) {
+                    headerFile.write(m_lastModified + '\n' + expiresHeader + '\n');
+                    headerFile.commit();
+                }
+            }
             scheduleAfter(expires);
             return;
         }
@@ -172,7 +184,7 @@ void WeatherForecast::fetch()
         QSaveFile headerFile(cachePath() + QStringLiteral(".headers"));
         if (bodyFile.open(QIODevice::WriteOnly) && headerFile.open(QIODevice::WriteOnly)) {
             bodyFile.write(body);
-            headerFile.write(m_lastModified + '\n' + reply->rawHeader("Expires") + '\n');
+            headerFile.write(m_lastModified + '\n' + expiresHeader + '\n');
             bodyFile.commit();
             headerFile.commit();
         }

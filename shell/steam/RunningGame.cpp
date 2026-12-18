@@ -140,8 +140,10 @@ QList<int> RunningGame::processes() const
         struct stat info;
         if (::stat(QByteArray("/proc/" + entry.toLatin1()).constData(), &info) != 0 || info.st_uid != uid)
             continue;
-        // After the name in parentheses: state, ppid, … (proc(5)).
-        const QList<QByteArray> stat = readProc(pid, "stat").split(')').value(1).split(' ');
+        // After the name in parentheses (which may itself contain ')'): state, ppid, … (proc(5)).
+        const QByteArray rawStat = readProc(pid, "stat");
+        const qsizetype close = rawStat.lastIndexOf(')');
+        const QList<QByteArray> stat = close >= 0 ? rawStat.mid(close + 1).split(' ') : QList<QByteArray>{};
         parents.insert(pid, stat.value(2).toInt());
         if (readProc(pid, "cmdline").split('\0').contains(launchArg)) {
             matched.insert(pid);

@@ -50,12 +50,13 @@ private:
     void sendWake();
     void checkLink();
     void checkPower();
-    bool linkReady() const;
+    bool hdmiConnected() const;
     void call(const QString &method, const QVariantList &arguments);
 
     bool m_on = true;
     int m_wakes = 0;
     int m_standbyAnswers = 0;
+    bool m_checkingLink = false;
     bool m_asking = false;
     QElapsedTimer m_sinceResume;
     QElapsedTimer m_sinceWaitStart;

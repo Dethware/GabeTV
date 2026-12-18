@@ -4,8 +4,10 @@
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
-#include <QDBusReply>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QLoggingCategory>
+#include <QSet>
 #include <QTimer>
 
 Q_LOGGING_CATEGORY(lcRemoteLink, "tvshell.remote")
@@ -53,64 +55,92 @@ RemoteLink::RemoteLink(QObject *parent)
 
 void RemoteLink::find()
 {
+    if (m_finding) {
+        m_findAgain = true;
+        return;
+    }
+    m_finding = true;
     auto call = QDBusMessage::createMethodCall(Bluez, QStringLiteral("/"), ObjectManager, QStringLiteral("GetManagedObjects"));
-    const QDBusReply<ObjectMap> reply = QDBusConnection::systemBus().call(call);
-    if (!reply.isValid()) {
-        qCWarning(lcRemoteLink) << "bluez:" << reply.error().message();
-        return;
-    }
-    const ObjectMap objects = reply.value();
-    for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
-        const QVariantMap device = it.value().value(Device);
-        if (device.isEmpty() || !isRemote(device))
-            continue;
-        const QString path = it.key().path();
-        if (path != m_devicePath) {
-            if (!m_devicePath.isEmpty())
-                QDBusConnection::systemBus().disconnect(Bluez, m_devicePath, Properties, QStringLiteral("PropertiesChanged"),
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
+        const QDBusPendingReply<ObjectMap> reply = *finished;
+        finished->deleteLater();
+        m_finding = false;
+        if (!reply.isValid()) {
+            qCWarning(lcRemoteLink) << "bluez:" << reply.error().message();
+        } else {
+            const ObjectMap objects = reply.value();
+            QSet<QString> seen;
+            for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
+                const QVariantMap device = it.value().value(Device);
+                if (device.isEmpty() || !isRemote(device))
+                    continue;
+                const QString path = it.key().path();
+                seen.insert(path);
+                Remote remote{
+                    device.value(QStringLiteral("Name")).toString(),
+                    device.value(QStringLiteral("Connected")).toBool(),
+                    isChromecastRemote(device),
+                };
+                if (!m_remotes.contains(path)) {
+                    // An empty path in connect() doesn't match all objects: watch each device itself.
+                    QDBusConnection::systemBus().connect(Bluez, path, Properties, QStringLiteral("PropertiesChanged"),
+                                                         this, SLOT(propertiesChanged(QDBusMessage)));
+                    qCInfo(lcRemoteLink) << "remote" << remote.name << "at" << path
+                                         << (remote.mustLetGo ? "(must let go before sleep)" : "");
+                }
+                m_remotes.insert(path, remote);
+            }
+            for (auto it = m_remotes.begin(); it != m_remotes.end();) {
+                if (seen.contains(it.key())) {
+                    ++it;
+                    continue;
+                }
+                QDBusConnection::systemBus().disconnect(Bluez, it.key(), Properties, QStringLiteral("PropertiesChanged"),
                                                         this, SLOT(propertiesChanged(QDBusMessage)));
-            m_devicePath = path;
-            m_mustLetGo = isChromecastRemote(device);
-            // An empty path in connect() doesn't match all objects: watch the device itself.
-            QDBusConnection::systemBus().connect(Bluez, path, Properties, QStringLiteral("PropertiesChanged"), this,
-                                                 SLOT(propertiesChanged(QDBusMessage)));
-            qCInfo(lcRemoteLink) << "the remote is" << device.value(QStringLiteral("Name")).toString() << "at" << path
-                                 << (m_mustLetGo ? "(must let go before sleep)" : "");
-            emit pairedChanged();
+                it = m_remotes.erase(it);
+            }
+            updateState();
         }
-        setConnected(device.value(QStringLiteral("Connected")).toBool());
-        return;
-    }
+        if (m_findAgain) {
+            m_findAgain = false;
+            find();
+        }
+    });
 }
 
 void RemoteLink::disconnectSoon()
 {
     // Long enough for the release of the key that picked it to arrive.
     QTimer::singleShot(500, this, [this] {
-        if (m_devicePath.isEmpty() || !m_connected)
-            return;
-        qCInfo(lcRemoteLink) << "disconnecting the remote, as asked";
-        QDBusConnection::systemBus().asyncCall(
-            QDBusMessage::createMethodCall(Bluez, m_devicePath, Device, QStringLiteral("Disconnect")));
+        for (auto it = m_remotes.cbegin(); it != m_remotes.cend(); ++it) {
+            if (!it.value().connected)
+                continue;
+            qCInfo(lcRemoteLink) << "disconnecting" << it.value().name << "as asked";
+            QDBusConnection::systemBus().asyncCall(
+                QDBusMessage::createMethodCall(Bluez, it.key(), Device, QStringLiteral("Disconnect")));
+        }
     });
 }
 
 void RemoteLink::propertiesChanged(const QDBusMessage &message)
 {
     const QList<QVariant> args = message.arguments();
-    if (args.size() < 2 || message.path() != m_devicePath || args.at(0).toString() != Device)
+    if (args.size() < 2 || args.at(0).toString() != Device)
+        return;
+    auto it = m_remotes.find(message.path());
+    if (it == m_remotes.end())
         return;
     const QVariantMap changed = qdbus_cast<QVariantMap>(args.at(1));
-    if (changed.contains(QStringLiteral("Connected")))
-        setConnected(changed.value(QStringLiteral("Connected")).toBool());
+    if (changed.contains(QStringLiteral("Connected"))) {
+        it->connected = changed.value(QStringLiteral("Connected")).toBool();
+        updateState();
+    }
 }
 
 void RemoteLink::interfacesAdded(const QDBusMessage &message)
 {
-    // While no remote is known: a device appearing, or a device's services appearing as it
-    // connects (which a newly paired remote does).
-    if (!m_devicePath.isEmpty())
-        return;
+    // A device appearing, or a device's services appearing as it connects (newly paired remote).
     const QList<QVariant> args = message.arguments();
     if (args.size() < 2)
         return;
@@ -122,24 +152,44 @@ void RemoteLink::interfacesAdded(const QDBusMessage &message)
 void RemoteLink::interfacesRemoved(const QDBusMessage &message)
 {
     const QList<QVariant> args = message.arguments();
-    if (args.size() < 2 || qdbus_cast<QDBusObjectPath>(args.at(0)).path() != m_devicePath)
+    if (args.size() < 2)
         return;
-    if (!qdbus_cast<QStringList>(args.at(1)).contains(Device))
+    const QString path = qdbus_cast<QDBusObjectPath>(args.at(0)).path();
+    if (!m_remotes.contains(path) || !qdbus_cast<QStringList>(args.at(1)).contains(Device))
         return;
-    qCInfo(lcRemoteLink) << "the remote was removed";
-    QDBusConnection::systemBus().disconnect(Bluez, m_devicePath, Properties, QStringLiteral("PropertiesChanged"), this,
+    qCInfo(lcRemoteLink) << "remote removed:" << m_remotes.value(path).name;
+    QDBusConnection::systemBus().disconnect(Bluez, path, Properties, QStringLiteral("PropertiesChanged"), this,
                                             SLOT(propertiesChanged(QDBusMessage)));
-    m_devicePath.clear();
-    m_mustLetGo = false;
-    setConnected(false);
-    emit pairedChanged();
+    m_remotes.remove(path);
+    updateState();
 }
 
-void RemoteLink::setConnected(bool connected)
+void RemoteLink::updateState()
 {
-    if (m_connected == connected)
-        return;
+    const bool paired = !m_remotes.isEmpty();
+    bool connected = false;
+    bool connectedMustLetGo = false;
+    bool anyMustLetGo = false;
+    for (const Remote &remote : std::as_const(m_remotes)) {
+        anyMustLetGo = anyMustLetGo || remote.mustLetGo;
+        if (remote.connected) {
+            connected = true;
+            connectedMustLetGo = connectedMustLetGo || remote.mustLetGo;
+        }
+    }
+    // When a remote is connected, its own wake rules govern sleep; when none is connected,
+    // keep mustLetGo true if any paired remote can wake on movement.
+    const bool mustLetGo = connected ? connectedMustLetGo : anyMustLetGo;
+
+    const bool pairedOrRuleChanged = (paired != m_paired || mustLetGo != m_mustLetGo);
+    const bool connectionChanged = (connected != m_connected);
+    m_paired = paired;
+    m_mustLetGo = mustLetGo;
     m_connected = connected;
-    qCInfo(lcRemoteLink) << (connected ? "remote connected" : "remote let go");
-    emit connectedChanged();
+    if (pairedOrRuleChanged)
+        emit pairedChanged();
+    if (connectionChanged) {
+        qCInfo(lcRemoteLink) << (connected ? "remote connected" : "remote let go");
+        emit connectedChanged();
+    }
 }

@@ -932,6 +932,7 @@ Window {
             photoGrid.title = qsTr("Screensaver")
             photoGrid.assets = saver.assets
             photoGrid.loading = false
+            photoGrid.open("")
             photoGrid.currentIndex = index
             photoViewer.index = index
             root.page = "viewer"

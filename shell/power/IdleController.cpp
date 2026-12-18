@@ -4,7 +4,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
-#include <QDBusReply>
+#include <QDBusPendingReply>
 #include <QKeyEvent>
 #include <QLoggingCategory>
 #include <QProcess>
@@ -224,7 +224,12 @@ void IdleController::applyAudioPlaying(bool playing)
 
 IdleController::~IdleController()
 {
-    setScreenSleeping(false);
+    if (!m_screenSleeping)
+        return;
+    m_screenSleeping = false;
+    if (!qEnvironmentVariableIsEmpty("GAMESCOPE_WAYLAND_DISPLAY"))
+        QProcess::startDetached(QStringLiteral("gamescopectl"),
+                                {QStringLiteral("drm_sleep_external_screen"), QStringLiteral("0")});
 }
 
 void IdleController::setCounting(bool counting)
@@ -435,11 +440,19 @@ void IdleController::sendScreenSleeping()
     // both set in the session environment the unit reads.
     if (qEnvironmentVariableIsEmpty("GAMESCOPE_WAYLAND_DISPLAY"))
         return;
-    const int result = QProcess::execute(QStringLiteral("gamescopectl"),
-                                         {QStringLiteral("drm_sleep_external_screen"),
-                                          m_screenSleeping ? QStringLiteral("1") : QStringLiteral("0")});
-    if (result != 0)
-        qCWarning(lcIdle) << "gamescopectl drm_sleep_external_screen" << (m_screenSleeping ? 1 : 0) << "failed:" << result;
+    const bool sleeping = m_screenSleeping;
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [process, sleeping](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (exitStatus != QProcess::NormalExit || exitCode != 0)
+            qCWarning(lcIdle) << "gamescopectl drm_sleep_external_screen" << (sleeping ? 1 : 0) << "failed:" << exitCode;
+        process->deleteLater();
+    });
+    connect(process, &QProcess::errorOccurred, this, [process, sleeping](QProcess::ProcessError error) {
+        qCWarning(lcIdle) << "gamescopectl drm_sleep_external_screen" << (sleeping ? 1 : 0) << "error:" << error;
+        process->deleteLater();
+    });
+    process->start(QStringLiteral("gamescopectl"),
+                   {QStringLiteral("drm_sleep_external_screen"), sleeping ? QStringLiteral("1") : QStringLiteral("0")});
 }
 
 void IdleController::repeatScreenWake()
@@ -455,13 +468,17 @@ void IdleController::takeSuspendKey()
                                                QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("Inhibit"));
     call << QStringLiteral("handle-suspend-key") << QStringLiteral("tvshell")
          << QStringLiteral("The remote's Power turns the screen off and pauses what plays before sleeping") << QStringLiteral("block");
-    const QDBusReply<QDBusUnixFileDescriptor> reply = QDBusConnection::systemBus().call(call);
-    if (!reply.isValid()) {
-        qCWarning(lcIdle) << "could not take the suspend key from logind:" << reply.error().message();
-        return;
-    }
-    m_suspendKeyLock = reply.value();
-    qCInfo(lcIdle) << "took the suspend key from logind";
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
+        const QDBusPendingReply<QDBusUnixFileDescriptor> reply = *finished;
+        finished->deleteLater();
+        if (!reply.isValid()) {
+            qCWarning(lcIdle) << "could not take the suspend key from logind:" << reply.error().message();
+            return;
+        }
+        m_suspendKeyLock = reply.value();
+        qCInfo(lcIdle) << "took the suspend key from logind";
+    });
 }
 
 void IdleController::sleepIfDue()

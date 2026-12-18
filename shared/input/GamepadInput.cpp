@@ -6,7 +6,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 Q_LOGGING_CATEGORY(lcGamepad, "tv.gamepad")
 
@@ -112,8 +114,8 @@ void GamepadInput::setEnabled(bool enabled)
 {
     if (m_enabled == enabled)
         return;
-    if (!enabled && m_heldKey)
-        release(m_heldKey);
+    if (!enabled)
+        releaseAll();
     m_enabled = enabled;
     emit enabledChanged();
 }
@@ -123,8 +125,9 @@ void GamepadInput::setSticks(bool sticks)
     if (m_sticks == sticks)
         return;
     if (!sticks && m_stickKey) {
-        release(m_stickKey);
+        const int key = m_stickKey;
         m_stickKey = 0;
+        release(key);
     }
     m_sticks = sticks;
     qCDebug(lcGamepad) << "sticks" << (sticks ? "on" : "off");
@@ -137,8 +140,7 @@ void GamepadInput::setSteamPadsOnly(bool steamPadsOnly)
         return;
     m_steamPadsOnly = steamPadsOnly;
     qCInfo(lcGamepad) << (steamPadsOnly ? "reading Steam's pads only" : "reading the gamepads that aren't Steam's too");
-    if (m_heldKey)
-        release(m_heldKey);
+    releaseAll();
     for (SDL_JoystickID id : std::as_const(m_otherPads)) {
         if (steamPadsOnly)
             closePad(id);
@@ -162,6 +164,14 @@ void GamepadInput::openPad(SDL_JoystickID id)
 void GamepadInput::closePad(SDL_JoystickID id)
 {
     m_stickStates.remove(id);
+    updateStickKey();
+    const QSet<int> padKeys = m_padKeys.take(id);
+    for (int key : padKeys) {
+        const bool heldElsewhere = std::any_of(m_padKeys.cbegin(), m_padKeys.cend(),
+                                               [key](const QSet<int> &keys) { return keys.contains(key); });
+        if (!heldElsewhere && key != m_stickKey)
+            release(key);
+    }
     if (SDL_Gamepad *pad = SDL_GetGamepadFromID(id)) {
         qCInfo(lcGamepad) << "gamepad closed:" << SDL_GetGamepadName(pad);
         SDL_CloseGamepad(pad);
@@ -205,12 +215,22 @@ void GamepadInput::poll()
                 emit yPressed();
             else if (m_enabled && event.gbutton.button == SDL_GAMEPAD_BUTTON_WEST)
                 emit xPressed();
-            else if (const int key = keyForButton(event.gbutton.button))
-                press(key);
+            else if (const int key = keyForButton(event.gbutton.button)) {
+                if (m_enabled) {
+                    m_padKeys[event.gbutton.which].insert(key);
+                    press(key);
+                }
+            }
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
-            if (const int key = keyForButton(event.gbutton.button))
+            if (const int key = keyForButton(event.gbutton.button)) {
+                if (auto it = m_padKeys.find(event.gbutton.which); it != m_padKeys.end()) {
+                    it->remove(key);
+                    if (it->isEmpty())
+                        m_padKeys.erase(it);
+                }
                 release(key);
+            }
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             Sticks &moved = m_stickStates[event.gaxis.which];
@@ -229,31 +249,7 @@ void GamepadInput::poll()
             // The virtual pad reports some stick noise at rest; ignore that for idle tracking.
             if (std::abs(event.gaxis.value) >= StickActivity)
                 emit activity();
-            // Whichever stick is pushed further decides: of all controllers, then of that
-            // controller's two.
-            Sticks sticks;
-            for (const Sticks &candidate : std::as_const(m_stickStates)) {
-                if (candidate.furthest() > sticks.furthest())
-                    sticks = candidate;
-            }
-            const bool right = std::max(std::abs(sticks.rightX), std::abs(sticks.rightY))
-                               > std::max(std::abs(sticks.leftX), std::abs(sticks.leftY));
-            const int x = right ? sticks.rightX : sticks.leftX;
-            const int y = right ? sticks.rightY : sticks.leftY;
-            int key = 0;
-            const int threshold = m_stickKey ? StickRelease : StickPress;
-            if (std::abs(x) >= std::abs(y) && std::abs(x) >= threshold)
-                key = x < 0 ? Qt::Key_Left : Qt::Key_Right;
-            else if (std::abs(y) > std::abs(x) && std::abs(y) >= threshold)
-                key = y < 0 ? Qt::Key_Up : Qt::Key_Down;
-            if (key != m_stickKey) {
-                qCDebug(lcGamepad) << "stick key" << key;
-                if (m_stickKey)
-                    release(m_stickKey);
-                m_stickKey = key;
-                if (key)
-                    press(key);
-            }
+            updateStickKey();
             break;
         }
         default:
@@ -262,10 +258,43 @@ void GamepadInput::poll()
     }
 }
 
+void GamepadInput::updateStickKey()
+{
+    if (!m_sticks)
+        return;
+    // Whichever stick is pushed further decides: of all controllers, then of that
+    // controller's two.
+    Sticks sticks;
+    for (const Sticks &candidate : std::as_const(m_stickStates)) {
+        if (candidate.furthest() > sticks.furthest())
+            sticks = candidate;
+    }
+    const bool right = std::max(std::abs(sticks.rightX), std::abs(sticks.rightY))
+                       > std::max(std::abs(sticks.leftX), std::abs(sticks.leftY));
+    const int x = right ? sticks.rightX : sticks.leftX;
+    const int y = right ? sticks.rightY : sticks.leftY;
+    int key = 0;
+    const int threshold = m_stickKey ? StickRelease : StickPress;
+    if (std::abs(x) >= std::abs(y) && std::abs(x) >= threshold)
+        key = x < 0 ? Qt::Key_Left : Qt::Key_Right;
+    else if (std::abs(y) > std::abs(x) && std::abs(y) >= threshold)
+        key = y < 0 ? Qt::Key_Up : Qt::Key_Down;
+    if (key != m_stickKey) {
+        qCDebug(lcGamepad) << "stick key" << key;
+        const int previous = m_stickKey;
+        m_stickKey = key;
+        if (previous)
+            release(previous);
+        if (key)
+            press(key);
+    }
+}
+
 void GamepadInput::press(int key)
 {
     if (!m_enabled)
         return;
+    m_pressedKeys.insert(key);
     sendKey(key, true);
     if (isDirection(key)) {
         m_heldKey = key;
@@ -279,8 +308,21 @@ void GamepadInput::release(int key)
         m_heldKey = 0;
         m_repeatTimer.stop();
     }
-    if (m_enabled)
+    if (m_pressedKeys.remove(key) && m_enabled)
         sendKey(key, false);
+}
+
+void GamepadInput::releaseAll()
+{
+    m_heldKey = 0;
+    m_stickKey = 0;
+    m_repeatTimer.stop();
+    m_padKeys.clear();
+    const QSet<int> pressed = std::exchange(m_pressedKeys, {});
+    if (m_enabled) {
+        for (int key : pressed)
+            sendKey(key, false);
+    }
 }
 
 void GamepadInput::sendKey(int key, bool pressed, bool autoRepeat)

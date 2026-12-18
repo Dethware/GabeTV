@@ -693,8 +693,8 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   used instead of or next to this one. Each remote has its own quirks (the Chromecast
   remote: wakes the machine only if it let go of its connection first, and when merely
   moved), so each gets its own module that handles them, and the idle chain asks a common
-  interface: can the machine sleep now, did a remote wake it. Today `RemoteLink` follows
-  one Google remote and only says whether it is the Chromecast one (`mustLetGo`); the idle
+  interface: can the machine sleep now, did a remote wake it. Today `RemoteLink` watches
+  paired Google remotes and only says whether the active one is the Chromecast one (`mustLetGo`); the idle
   chain holds the quirk's rules. `RemoteAssistant` is the voice piece.
 - Hand the Assistant audio to speech recognition.
 - Photos: smarter framing for 4:3 and 3:4 on 16:9 (faces? crop/zoom), timeline and people,

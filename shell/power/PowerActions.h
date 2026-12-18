@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
+class QDBusPendingCallWatcher;
+
 // What the menu (MenuDialog) does for power: power off or restart the machine (logind, allowed
 // for the active session without root) and switch off controllers. Sleep goes through the idle chain
 // (IdleController::sleep), which waits for the remote to let go first.
@@ -24,10 +26,17 @@ public:
 
     Q_INVOKABLE void powerOff();
     Q_INVOKABLE void restart();
-    // Returns how many controllers were told to switch off.
-    Q_INVOKABLE int turnOffControllers();
+    // Switches off connected controllers; controllersTurnedOff() reports how many were told.
+    Q_INVOKABLE void turnOffControllers();
+
+signals:
+    void controllersTurnedOff(int count);
 
 private:
     int turnOffSteamControllers();
-    int turnOffBluetoothControllers();
+    void turnOffBluetoothControllers();
+    void onBluetoothObjects(QDBusPendingCallWatcher *finished);
+
+    bool m_turningOff = false;
+    int m_steamCount = 0;
 };

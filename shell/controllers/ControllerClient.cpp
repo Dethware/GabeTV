@@ -4,6 +4,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
@@ -25,6 +26,9 @@ ControllerClient::ControllerClient(QObject *parent)
                                           SLOT(onMotionCalibrated(QString,bool,double,double)));
     QDBusConnection::sessionBus().connect(Service, Path, Service, QStringLiteral("RingFlex"), this,
                                           SIGNAL(ringFlex(QString,int)));
+    auto *watcher =
+        new QDBusServiceWatcher(Service, QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &ControllerClient::refresh);
     refresh();
 }
 

@@ -69,7 +69,8 @@ signals:
 private:
     void screensaverRequestDone(int generation);
     using JsonHandler = std::function<void(const QByteArray &)>;
-    void get(const QString &path, const QList<std::pair<QString, QString>> &query, JsonHandler handler);
+    void get(const QString &path, const QList<std::pair<QString, QString>> &query, JsonHandler handler,
+             std::function<void()> onError = {});
     void setError(const QString &error);
     void loadAlbumBuckets(const QString &albumId, QStringList buckets);
 

@@ -69,22 +69,29 @@ FocusScope {
             close()
             remote.disconnectSoon()
             break
-        case "controllers": {
-            const count = actions.turnOffControllers()
-            if (count === 0)
-                message = qsTr("No controllers to switch off.")
-            else if (count === 1)
-                message = qsTr("Switched off 1 controller.")
-            else
-                message = qsTr("Switched off %1 controllers.").arg(count)
+        case "controllers":
+            actions.turnOffControllers()
             break
-        }
         default:
             dismiss()
         }
     }
 
     visible: false
+
+    Connections {
+        target: dialog.actions
+        function onControllersTurnedOff(count) {
+            if (!dialog.visible)
+                return
+            if (count === 0)
+                dialog.message = qsTr("No controllers to switch off.")
+            else if (count === 1)
+                dialog.message = qsTr("Switched off 1 controller.")
+            else
+                dialog.message = qsTr("Switched off %1 controllers.").arg(count)
+        }
+    }
 
     Timer {
         id: untouched
