@@ -6689,6 +6689,21 @@ working, the soundbar answers neither Give Device Power Status nor Give System A
 Status from the machine (timeouts at 19:18 with cec-ctl and at 20:20 through cecd; the
 Philips answered the second one in 50 ms), so a timeout there says nothing.
 
+## LG NS90TY soundbar: firmware check and radio module (2026-12-18)
+
+- **Radio module:** the user disconnected the soundbar's internal Bluetooth/Wi-Fi module, which
+  caused it to boot loop. Reconnected it; hardware workarounds are not wanted for now. If a
+  reliable software root turns up later, the plan is to disable the radios in software.
+- **Firmware check:** the user connected the soundbar to the internet briefly using a throwaway
+  LG account on a separate throwaway Wi-Fi network, then disconnected it again. The app reported
+  the "latest software version" (so it was either already current or updated automatically).
+- **Visibility from the machine:** the soundbar's firmware version can't be read over HDMI-CEC,
+  EDID/ELD, or the TV's webOS interface (`getExternalInputList`, `eim/getAllInputStatus`,
+  `audio/getStatus` report only OSD name `LG NS90TY`, vendor ID `57489`, CEC power state, and
+  `wowcastStatus: disconnected`). Back offline, `sound-log` saw it return cleanly on
+  `external_arc_sound_mode_sync` with the same four ELD formats (`LPCM/8`, `E-AC-3/8`, `AC-3/6`,
+  `MLP/8`). The TV's own firmware over mDNS (`enp5s0`) stayed `p20.43.21.98`.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites
