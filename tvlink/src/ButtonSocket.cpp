@@ -29,10 +29,18 @@ ButtonSocket::ButtonSocket(Ssap *ssap, QObject *parent)
             qCWarning(lcButtons) << "button connection ended;" << m_queued.size() << "presses not sent";
         m_queued.clear();
     });
+    connect(&m_socket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError) {
+        qCWarning(lcButtons) << "button connection error:" << m_socket.errorString();
+        m_opening = false;
+        m_queued.clear();
+    });
     // The socket's path belongs to the TV session: a new session needs a new one.
     connect(m_ssap, &Ssap::connectedChanged, this, [this](bool connected) {
-        if (!connected)
+        if (!connected) {
+            m_opening = false;
+            m_queued.clear();
             m_socket.abort();
+        }
     });
 
     m_pace.setSingleShot(true);

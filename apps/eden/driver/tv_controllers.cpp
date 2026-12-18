@@ -235,14 +235,15 @@ void TvControllers::OnControllers(const TvProtocol::Controllers& message) {
         }
         // A game that had the ring on still wants it after the service was away, and its
         // camera too.
-        if (changed && playing && seat.right != Nobody &&
-            controller.controller.right_polling_mode == Common::Input::PollingMode::Ring) {
-            WantRing(seat.right, true);
-        }
+        bool want_ring = false;
         TvProtocol::SetCamera camera;
         {
             std::scoped_lock lock{mutex};
+            want_ring = ring_wanted[player];
             camera = cameras[player];
+        }
+        if (changed && playing && seat.right != Nobody && want_ring) {
+            WantRing(seat.right, true);
         }
         if (changed && playing && seat.right != Nobody && camera.mode != 0) {
             SendCamera(seat.right, camera);
@@ -567,24 +568,25 @@ Common::Input::DriverResult TvControllers::SetPollingMode(EmulatedController& co
                                                           EmulatedDeviceIndex device_index,
                                                           Common::Input::PollingMode polling_mode) {
     const std::size_t player = Service::HID::NpadIdTypeToIndex(controller.npad_id_type);
-    Seat seat;
-    {
-        std::scoped_lock lock{mutex};
-        if (player >= Players) {
-            return Common::Input::DriverResult::NotSupported;
-        }
-        seat = seats[player];
+    if (player >= Players) {
+        return Common::Input::DriverResult::NotSupported;
     }
     if (device_index != EmulatedDeviceIndex::RightIndex) {
         controller.controller.left_polling_mode = polling_mode;
     }
+    u8 right = Nobody;
+    bool notify_ring = false;
+    const bool ring = polling_mode == Common::Input::PollingMode::Ring;
     if (device_index != EmulatedDeviceIndex::LeftIndex) {
-        const bool ring = polling_mode == Common::Input::PollingMode::Ring;
-        const bool was = controller.controller.right_polling_mode == Common::Input::PollingMode::Ring;
         controller.controller.right_polling_mode = polling_mode;
-        if (seat.right != Nobody && ring != was && (playing || !ring)) {
-            WantRing(seat.right, ring);
-        }
+        std::scoped_lock lock{mutex};
+        const bool was = ring_wanted[player];
+        ring_wanted[player] = ring;
+        right = seats[player].right;
+        notify_ring = right != Nobody && ring != was && (playing || !ring);
+    }
+    if (notify_ring) {
+        WantRing(right, ring);
     }
     return Common::Input::DriverResult::Success;
 }
@@ -654,19 +656,16 @@ void TvControllers::SetPlaying(bool playing_) {
     // A parked game doesn't need its ring read (the Joy-Con's battery); a game that
     // carries on gets it back.
     std::array<Seat, Players> now;
-    {
-        std::scoped_lock lock{mutex};
-        now = seats;
-    }
+    std::array<bool, Players> rings;
     std::array<TvProtocol::SetCamera, Players> camera;
     {
         std::scoped_lock lock{mutex};
+        now = seats;
+        rings = ring_wanted;
         camera = cameras;
     }
     for (std::size_t player = 0; player < Players; ++player) {
-        const EmulatedController& controller = *hid_core.GetEmulatedControllerByIndex(player);
-        if (now[player].right != Nobody &&
-            controller.controller.right_polling_mode == Common::Input::PollingMode::Ring) {
+        if (now[player].right != Nobody && rings[player]) {
             WantRing(now[player].right, playing_);
         }
         // So does its camera.
@@ -714,13 +713,14 @@ void TvControllers::Split(NpadIdType from, NpadIdType to, bool left_stays) {
     }
     std::scoped_lock lock{mutex};
     seats[target] = {};
-    seats[target].style = NpadStyleIndex::JoyconDual;
     if (left_stays) {
         seats[target].right = seats[source].right;
+        seats[target].style = NpadStyleIndex::JoyconRight;
         seats[source].right = Nobody;
         seats[source].style = NpadStyleIndex::JoyconLeft;
     } else {
         seats[target].left = seats[source].left;
+        seats[target].style = NpadStyleIndex::JoyconLeft;
         seats[source].left = Nobody;
         seats[source].style = NpadStyleIndex::JoyconRight;
     }

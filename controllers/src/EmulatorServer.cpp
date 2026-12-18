@@ -125,7 +125,7 @@ void EmulatorServer::accept()
 void EmulatorServer::read(int fd)
 {
     char buffer[ReceiveSize];
-    for (;;) {
+    while (m_clients.contains(fd)) {
         const ssize_t size = ::recv(fd, buffer, sizeof buffer, 0);
         if (size < 0 && (errno == EAGAIN || errno == EINTR))
             return;
@@ -277,9 +277,11 @@ void EmulatorServer::sendCamera(JoyCon *joyCon, const QByteArray &data)
     message.id = *id;
     std::memcpy(message.data, data.constData(), qMin<qsizetype>(data.size(), sizeof message.data));
     const QByteArray packet = bytes(message);
-    for (auto it = m_clients.cbegin(); it != m_clients.cend(); ++it) {
-        if (it->greeted && it->cameras.contains(joyCon))
-            send(it.key(), packet);
+    const QList<int> clients = m_clients.keys();
+    for (int fd : clients) {
+        const auto it = m_clients.constFind(fd);
+        if (it != m_clients.constEnd() && it->greeted && it->cameras.contains(joyCon))
+            send(fd, packet);
     }
 }
 

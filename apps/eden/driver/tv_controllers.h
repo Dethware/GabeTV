@@ -144,6 +144,8 @@ private:
     TvProtocol::Controllers described{};
     // The camera each player's processor runs, if any (mode 0: none).
     std::array<TvProtocol::SetCamera, Players> cameras{};
+    // Whether each player's right Joy-Con is currently in Ring polling mode.
+    std::array<bool, Players> ring_wanted{};
     // Players whose Joy-Cons the game wants apart: whether the left one stays.
     std::array<std::optional<bool>, Players> wanted_apart{};
     std::function<void(NpadIdType, bool)> splitter;

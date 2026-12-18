@@ -98,6 +98,7 @@ class FocusFightBreaker:
         x11.XOpenDisplay.restype = ctypes.c_void_p
         x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
         x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        x11.XFree.argtypes = [ctypes.c_void_p]
         x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
         x11.XMapWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         x11.XUnmapWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
@@ -109,6 +110,7 @@ class FocusFightBreaker:
         xtst.XRecordCreateContext.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_ulong), ctypes.c_int,
                                               ctypes.POINTER(ctypes.POINTER(RecordRange)), ctypes.c_int]
         xtst.XRecordEnableContext.argtypes = [ctypes.c_void_p, ctypes.c_ulong, RECORD_CALLBACK, ctypes.c_void_p]
+        xtst.XRecordFreeContext.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         xtst.XRecordFreeData.argtypes = [ctypes.POINTER(InterceptData)]
         self.callback = RECORD_CALLBACK(self.on_record)  # kept: ctypes must not free it
 
@@ -136,27 +138,37 @@ class FocusFightBreaker:
         control = self.x11.XOpenDisplay(self.display)
         data = self.x11.XOpenDisplay(self.display)
         # Unmapping and mapping happen on the recording thread; this is its connection.
-        self.action = self.x11.XOpenDisplay(self.display)
-        if not control or not data or not self.action:
-            for display in (control, data, self.action):
+        action = self.x11.XOpenDisplay(self.display)
+        self.action = action
+        context = 0
+        try:
+            if not control or not data or not action:
+                return "no display"
+            ranges = self.xtst.XRecordAllocRange()
+            if not ranges:
+                return "refused"
+            try:
+                ranges.contents.core_requests.first = ranges.contents.core_requests.last = self.SET_INPUT_FOCUS
+                clients = ctypes.c_ulong(self.ALL_CLIENTS)
+                context = self.xtst.XRecordCreateContext(control, 0, ctypes.byref(clients), 1, ctypes.byref(ranges), 1)
+                self.x11.XSync(control, 0)
+            finally:
+                self.x11.XFree(ranges)
+            if not context:
+                print("focus fights: X's RECORD extension refused; only ending hangs", file=sys.stderr, flush=True)
+                return "refused"
+            print(f"watching for focus fights: more than {self.changes} focus changes from one program "
+                  f"in {self.window:g} s", flush=True)
+            self.xtst.XRecordEnableContext(data, context, self.callback, None)
+            print("focus fights: X recording ended", file=sys.stderr, flush=True)
+            return "ended"
+        finally:
+            self.action = None
+            if context and control:
+                self.xtst.XRecordFreeContext(control, context)
+            for display in (action, data, control):
                 if display:
                     self.x11.XCloseDisplay(display)
-            self.action = None
-            return "no display"
-        ranges = self.xtst.XRecordAllocRange()
-        ranges.contents.core_requests.first = ranges.contents.core_requests.last = self.SET_INPUT_FOCUS
-        clients = ctypes.c_ulong(self.ALL_CLIENTS)
-        context = self.xtst.XRecordCreateContext(control, 0, ctypes.byref(clients), 1, ctypes.byref(ranges), 1)
-        self.x11.XSync(control, 0)
-        if not context:
-            print("focus fights: X's RECORD extension refused; only ending hangs", file=sys.stderr, flush=True)
-            return "refused"
-        print(f"watching for focus fights: more than {self.changes} focus changes from one program "
-              f"in {self.window:g} s", flush=True)
-        self.xtst.XRecordEnableContext(data, context, self.callback, None)
-        print("focus fights: X recording ended", file=sys.stderr, flush=True)
-        self.action = None
-        return "ended"
 
     def on_record(self, _closure, intercepted):
         try:
