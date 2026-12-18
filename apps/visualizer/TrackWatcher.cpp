@@ -52,6 +52,9 @@ TrackWatcher::TrackWatcher(QObject *parent)
     // Any sender: every player's changes, whichever comes and goes.
     bus.connect(QString(), MprisPath, Properties, QStringLiteral("PropertiesChanged"), this,
                 SLOT(propertiesChanged(QString, QVariantMap, QStringList, QDBusMessage)));
+    bus.connect(QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameOwnerChanged"), this,
+                SLOT(nameOwnerChanged(QString, QString, QString)));
 
     // What the players play now, so their first change after this counts and this doesn't.
     if (QDBusConnectionInterface *names = bus.interface()) {
@@ -64,7 +67,12 @@ TrackWatcher::TrackWatcher(QObject *parent)
 void TrackWatcher::readSong(const QString &player)
 {
     auto bus = QDBusConnection::sessionBus();
-    const QString sender = bus.interface()->serviceOwner(player).value();
+    QDBusConnectionInterface *names = bus.interface();
+    if (!names)
+        return;
+    const QString sender = names->serviceOwner(player).value();
+    if (sender.isEmpty())
+        return;
     auto call = QDBusMessage::createMethodCall(player, MprisPath, Properties, QStringLiteral("Get"));
     call << MprisPlayer << QStringLiteral("Metadata");
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
@@ -79,10 +87,16 @@ void TrackWatcher::readSong(const QString &player)
     });
 }
 
+void TrackWatcher::nameOwnerChanged(const QString &, const QString &oldOwner, const QString &newOwner)
+{
+    if (newOwner.isEmpty() && !oldOwner.isEmpty())
+        m_songs.remove(oldOwner);
+}
+
 void TrackWatcher::propertiesChanged(const QString &interface, const QVariantMap &changed, const QStringList &,
                                      const QDBusMessage &message)
 {
-    if (interface != MprisPlayer)
+    if (interface != MprisPlayer || message.service().isEmpty())
         return;
     const auto metadata = changed.constFind(QStringLiteral("Metadata"));
     if (metadata == changed.constEnd())

@@ -91,6 +91,7 @@ Player::Player(NavidromeClient *client, QObject *parent)
 
 Player::~Player()
 {
+    mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
     mpv_terminate_destroy(m_mpv);
 }
 
@@ -131,7 +132,9 @@ void Player::removeAt(int index)
 {
     if (index < 0 || index >= m_queue->count())
         return;
-    if (index == m_currentIndex && index + 1 < m_queue->count()) {
+    const bool wasCurrent = (index == m_currentIndex);
+    const bool hasNext = wasCurrent && index + 1 < m_queue->count();
+    if (hasNext) {
         // The next one takes over, playing or paused as this one was.
         int64_t next = index + 1;
         mpv_set_property(m_mpv, "playlist-pos", MPV_FORMAT_INT64, &next);
@@ -139,17 +142,23 @@ void Player::removeAt(int index)
     command({"playlist-remove", QByteArray::number(index)});
     m_queue->remove(index);
 
-    const auto entries = m_queue->items();
-    const auto current = std::find_if(entries.begin(), entries.end(),
-                                      [&](const QVariant &track) { return entryOf(track) == m_currentEntry; });
-    if (current != entries.end()) {
-        m_currentIndex = int(current - entries.begin());
-        emit currentIndexChanged();
-    } else {
-        // The last one was current and is gone: the one before it, stopped.
-        m_currentEntry = -1;
-        m_currentIndex = -1;
+    if (hasNext) {
+        setCurrentIndex(index);
+    } else if (wasCurrent) {
+        // The last one was current and is gone: the one before it (or none), stopped.
+        m_idle = true;
         setCurrentIndex(m_queue->count() - 1);
+    } else {
+        const auto entries = m_queue->items();
+        const auto current = std::find_if(entries.begin(), entries.end(),
+                                          [&](const QVariant &track) { return entryOf(track) == m_currentEntry; });
+        if (current != entries.end()) {
+            const int updated = int(current - entries.begin());
+            if (updated != m_currentIndex) {
+                m_currentIndex = updated;
+                emit currentIndexChanged();
+            }
+        }
     }
     saveQueueSoon();
 }

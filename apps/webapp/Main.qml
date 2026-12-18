@@ -141,7 +141,8 @@ Window {
     Timer {
         interval: 1000
         repeat: true
-        running: true
+        triggeredOnStart: true
+        running: root.pageVisible
         onTriggered: view.runJavaScript("globalThis.webapp ? webapp.media() : null", state => {
             root.playing = state ? state.playing === true : false
             root.kind = state && typeof state.kind === "string" ? state.kind : ""

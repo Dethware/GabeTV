@@ -43,7 +43,7 @@ public:
     bool running() const { return m_running; }
     void setRunning(bool running);
 
-    // From the renderer, while the main thread waits for it (synchronize).
+    // From the renderer thread (synchronize); queued onto the item's thread.
     void reportProblem(const QString &preset, const QString &message, bool shown);
 
 signals:

@@ -236,8 +236,13 @@ void VisualizerView::setRunning(bool running)
 
 void VisualizerView::reportProblem(const QString &preset, const QString &message, bool shown)
 {
-    if (shown)
-        emit presetFlawed(preset, message);
-    else
-        emit presetFailed(preset, message);
+    QMetaObject::invokeMethod(
+        this,
+        [this, preset, message, shown] {
+            if (shown)
+                emit presetFlawed(preset, message);
+            else
+                emit presetFailed(preset, message);
+        },
+        Qt::QueuedConnection);
 }

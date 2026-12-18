@@ -25,6 +25,7 @@ private slots:
     // The message says which player sent it.
     void propertiesChanged(const QString &interface, const QVariantMap &changed, const QStringList &invalidated,
                            const QDBusMessage &message);
+    void nameOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner);
 
 private:
     void readSong(const QString &player);
