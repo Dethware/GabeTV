@@ -62,6 +62,10 @@ constexpr int LightsCheckMs = 400;
 // Full reports come every 15 ms; the worst gaps measured on a weak link were 150 ms. This
 // long without one and the Joy-Con counts as quiet.
 constexpr int QuietMs = 1000;
+// A Joy-Con only charges on its stand (unlike a Pro Controller, which can be played on a
+// cable): confirm it stays charging briefly before disconnecting, so a stray report can't
+// drop a live controller.
+constexpr int ChargeDisconnectMs = 1000;
 // A gap between two reports longer than this counts as a late report. Before a switch-off
 // the longest gaps measured were 28, 44 and 45 ms (a report or two resent); on the way out
 // of reach 252 and 255 ms, with eight or nine reports over 40 ms.
@@ -159,6 +163,14 @@ JoyCon::JoyCon(const QString &node, Side side, const QString &address, QObject *
         if (late == 0)
             emit switchedOff();
     });
+    m_chargeTimer.setSingleShot(true);
+    m_chargeTimer.setInterval(ChargeDisconnectMs);
+    connect(&m_chargeTimer, &QTimer::timeout, this, [this] {
+        if (m_state.charging) {
+            qCInfo(lcJoyCon).noquote() << name() << m_address << "is charging, disconnecting";
+            emit startedCharging();
+        }
+    });
 }
 
 JoyCon::~JoyCon()
@@ -195,8 +207,11 @@ bool JoyCon::open()
     // A Joy-Con starts in the simple mode, which only reports button changes.
     send(SetInputMode, QByteArray(1, char(InputFull)), [this](const QByteArray &) {
         qCInfo(lcJoyCon).noquote() << name() << m_address << "ready, firmware" << m_firmware << "battery"
-                                   << m_state.battery << "of 4";
+                                   << m_state.battery << "of 4"
+                                   << (m_state.charging ? "(charging)" : "");
         m_ready = true;
+        if (m_side != Side::Both && m_state.charging)
+            m_chargeTimer.start();
         emit ready();
     });
     return true;
@@ -803,6 +818,7 @@ void JoyCon::readReports()
         m_replyTimer.stop();
         m_lightsTimer.stop();
         m_quietTimer.stop();
+        m_chargeTimer.stop();
         m_ringTimer.stop();
         m_cameraTimer.stop();
         emit lost();
@@ -841,7 +857,14 @@ void JoyCon::handleReport(const QByteArray &report)
 
     if (state != m_state) {
         const quint32 before = m_state.buttons;
+        const bool wasCharging = m_state.charging;
         m_state = state;
+        if (m_ready && m_side != Side::Both && state.charging != wasCharging) {
+            if (state.charging)
+                m_chargeTimer.start();
+            else
+                m_chargeTimer.stop();
+        }
         if (state.buttons != before)
             emit buttonsChanged(state.buttons & ~before, before & ~state.buttons);
         emit stateChanged();

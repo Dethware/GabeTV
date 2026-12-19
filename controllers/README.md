@@ -29,6 +29,8 @@ This is an early version:
 - When a Joy-Con is switched off, it can be woken again after about five seconds. One that
   is carried out of reach keeps its connection for up to 20 seconds and carries on when it
   is back.
+- Placing a Joy-Con on its charger stand disconnects it automatically (a Pro Controller
+  stays connected while charging).
 
 - A button on a paired Joy-Con or Pro Controller wakes the machine from sleep.
 - **Motion** (tilting and turning a controller) is offered to emulators the way they

@@ -188,6 +188,9 @@ signals:
     // being switched off looks like (it says nothing when it does). One that drifts out
     // of reach has late and missing reports first.
     void switchedOff();
+    // A Joy-Con (not a Pro Controller) stayed charging long enough to be on its charger
+    // stand rather than a stray bit: it can't be played there, so disconnect it.
+    void startedCharging();
 
 private:
     using Reply = std::function<void(const QByteArray &data)>;
@@ -314,6 +317,7 @@ private:
     int m_lightChecks = 0;
     QTimer m_lightsTimer;
     QTimer m_quietTimer;
+    QTimer m_chargeTimer;
     // Rumble, by motor: what the game set last, and what goes out with the next write,
     // which keeps each band at the strongest it was since the last write, so that a pulse
     // shorter than the time between writes is still felt.

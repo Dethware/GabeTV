@@ -82,7 +82,9 @@ the bus every three seconds.
   over 100 ms it also emits `switchedOff()`, on which `main.cpp` has `Bluetooth`
   disconnect it; bluez needs about 4 s for that. Otherwise the connection is left to
   Bluetooth. The log line gives the numbers and the battery level, which tells an empty
-  battery from a switch-off.
+  battery from a switch-off. A Joy-Con (not a Pro Controller) that stays charging for 1 s
+  emits `startedCharging()`, on which `main.cpp` also has `Bluetooth` disconnect it: here
+  Joy-Cons only charge on a dedicated stand and are never played while charging.
 - **`UnitManager`** holds the connected Joy-Cons that are in no unit (their lights flash)
   and forms units from them on the Switch's own gestures: SL+SR on one Joy-Con makes it a
   sideways controller, L on a left one together with R on a right one makes a pair. A Pro

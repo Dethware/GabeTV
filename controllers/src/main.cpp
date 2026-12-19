@@ -39,6 +39,10 @@ int main(int argc, char *argv[])
                          [&bluetooth, joyCon](bool wanted) { bluetooth.setSniffAllowed(joyCon->address(), !wanted); });
         if (joyCon->wantsActiveLink())
             bluetooth.setSniffAllowed(joyCon->address(), false);
+        // A Joy-Con only charges on its stand, never in play (a Pro Controller may be
+        // played while plugged in, so JoyCon only emits this for left and right Joy-Cons).
+        QObject::connect(joyCon, &JoyCon::startedCharging, &bluetooth,
+                         [&bluetooth, joyCon] { bluetooth.switchOff(joyCon->address()); });
     });
 
     qCInfo(lcMain) << "started";
