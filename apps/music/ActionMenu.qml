@@ -97,9 +97,12 @@ FocusScope {
                     Text {
                         anchors.left: parent.left
                         anchors.leftMargin: 24
+                        anchors.right: parent.right
+                        anchors.rightMargin: 24
                         anchors.verticalCenter: parent.verticalCenter
                         color: row.highlighted ? Theme.textOnFocus : Theme.text
                         font.pixelSize: 32
+                        elide: Text.ElideRight
                         text: row.modelData.text
                     }
                 }
