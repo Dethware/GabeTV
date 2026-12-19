@@ -12,11 +12,11 @@ shows what plays. Open it from the Music tile on Home.
   right, changes the order of Albums or Compilations: by name, by artist, recently added,
   most played. The player remembers the tab and the orders.
 - **The player bar** along the bottom shows what plays: OK on it opens Now playing; then
-  previous, play/pause, next, lyrics and the queue. Down past the end of a page, or a fresh
-  Up at its top, goes into the bar (in the library, Back first takes you up to the tabs), and
-  a fresh Down from the bar's buttons goes round to the top of the page; holding a direction
-  stops at the screen edge. Up from the buttons reaches the line along the bar's top: Left
-  and Right there seek (faster while held), and OK pauses and continues playback.
+  previous, play/pause, next, lyrics and the queue. Down past the end of a page reaches the
+  seek line along the bar's top and then the buttons; a fresh Up at the top of a page wraps
+  around to the bar's buttons, and a fresh Down from the buttons wraps to the top of the
+  page (holding a direction stops at the screen edge). On the seek line, Left and Right seek
+  (faster while held), and OK pauses and continues playback.
 - **Hold OK** on an album, a track or a queue entry for what can be done with it: play it,
   shuffle it, play it next, add it to the queue, go to its artist or album; in the queue,
   play it now, move it (Up and Down, then OK) or remove it.

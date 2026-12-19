@@ -1,4 +1,5 @@
 import QtQuick
+import TvShared.Input
 
 // A GridView whose arrow keys move like a wrapping list of rows: Left and Right continue into
 // the neighbouring row (without wrapping the whole grid) and set an intended column; Up and
@@ -7,6 +8,8 @@ import QtQuick
 // KeyNavigation or the enclosing page.
 GridView {
     id: grid
+
+    Nav.container: true
 
     // A key moved the selection to `index` (not a model change or programmatic jump).
     signal navigated(int index)

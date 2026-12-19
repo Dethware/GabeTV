@@ -31,6 +31,8 @@ FocusScope {
     ListView {
         id: row
 
+        Nav.container: true
+
         anchors.top: heading.bottom
         anchors.topMargin: 8
         anchors.left: parent.left

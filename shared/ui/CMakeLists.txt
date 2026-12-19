@@ -13,10 +13,12 @@ qt_add_qml_module(tvshared_ui
         WrapGrid.qml
     DEPENDENCIES
         QtQuick
+        TARGET tvshared_input
 )
 
 target_link_libraries(tvshared_ui
     PUBLIC
         Qt6::Qml
         Qt6::Quick
+        tvshared_input
 )

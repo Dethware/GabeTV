@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
 import TvShared.Ui
 import "Format.js" as Format
 
@@ -12,26 +13,16 @@ import "Format.js" as Format
 //   knob and nothing moves.
 // - The buttons: what plays (OK opens Now playing), previous, play/pause, next, lyrics and
 //   the queue (Now playing on Lyrics, on Up next).
-//
-// Up from the buttons goes to the line, Up from the line back to the page (leaveUp()); Down
-// from the buttons wraps around to the top of the page (leaveDown()) on a fresh press.
 FocusScope {
     id: bar
 
     required property NavidromeClient client
     required property Player player
 
-    signal leaveUp()
-    signal leaveDown()
     signal nowPlayingChosen(string tab)
 
     readonly property var track: player.current
     readonly property bool hasTrack: track.id !== undefined
-
-    // Into the bar from the page: the buttons, where it was last.
-    function enter() {
-        buttons.forceActiveFocus()
-    }
 
     implicitHeight: 176
 
@@ -44,6 +35,7 @@ FocusScope {
     FocusScope {
         id: seekRow
 
+        Nav.target: true
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -62,8 +54,6 @@ FocusScope {
         Keys.onRightPressed: event => step(1, event)
         Keys.onReturnPressed: event => { if (!event.isAutoRepeat) bar.player.togglePlay() }
         Keys.onEnterPressed: event => { if (!event.isAutoRepeat) bar.player.togglePlay() }
-        Keys.onUpPressed: bar.leaveUp()
-        Keys.onDownPressed: buttons.forceActiveFocus()
 
         // The times at both ends, always there; with the keys, white.
         Text {
@@ -138,17 +128,11 @@ FocusScope {
         anchors.top: seekRow.bottom
         anchors.bottom: parent.bottom
 
-        Keys.onUpPressed: seekRow.forceActiveFocus()
-        // Down past the bottom edge wraps to the top of the page, only on a fresh press.
-        Keys.onDownPressed: event => {
-            if (!event.isAutoRepeat)
-                bar.leaveDown()
-        }
-
         // What plays: the cover and the track. OK opens Now playing.
         Rectangle {
             id: info
 
+            Nav.target: true
             anchors.left: parent.left
             anchors.leftMargin: 32
             anchors.verticalCenter: parent.verticalCenter
@@ -157,8 +141,8 @@ FocusScope {
             radius: Theme.radius
             color: activeFocus ? Theme.focus : "transparent"
             visible: bar.hasTrack
+            onVisibleChanged: if (!visible && activeFocus) playPause.forceActiveFocus()
 
-            KeyNavigation.right: previous
             Keys.onReturnPressed: event => { if (!event.isAutoRepeat) bar.nowPlayingChosen("") }
             Keys.onEnterPressed: event => { if (!event.isAutoRepeat) bar.nowPlayingChosen("") }
 
@@ -212,8 +196,6 @@ FocusScope {
 
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "previous"
-                KeyNavigation.left: bar.hasTrack ? info : null
-                KeyNavigation.right: playPause
                 onActivated: bar.player.previous()
             }
 
@@ -224,7 +206,6 @@ FocusScope {
                 icon: bar.player.playing ? "pause" : "play"
                 size: 104
                 focus: true
-                KeyNavigation.right: next
                 onActivated: bar.player.togglePlay()
             }
 
@@ -233,7 +214,6 @@ FocusScope {
 
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "next"
-                KeyNavigation.right: lyricsButton
                 onActivated: bar.player.next()
             }
         }
@@ -250,8 +230,6 @@ FocusScope {
 
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "lyrics"
-                KeyNavigation.left: next
-                KeyNavigation.right: queueButton
                 onActivated: bar.nowPlayingChosen("lyrics")
             }
 
@@ -260,7 +238,6 @@ FocusScope {
 
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "queue"
-                KeyNavigation.left: lyricsButton
                 onActivated: bar.nowPlayingChosen("queue")
             }
         }

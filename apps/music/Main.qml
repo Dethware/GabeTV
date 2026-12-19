@@ -1,13 +1,10 @@
 // The music player's window: pages on a stack above the player bar, and the menu over both
 // (DEVELOPMENT.md, The pages).
 //
-// The keys between the page and the bar: Up or Down that the page has no use for (Up at its
-// top, Down past its last row) goes into the bar; Up from the bar's top row comes back to
-// where the page had it, and Down from its buttons wraps around to the page's top
-// (the page's enterTop(), or where the page had it). Wrapping over the screen edge (Up at the
-// top, Down from the bar) happens only on a fresh press, so holding a direction stops there.
-// Back: closes the menu; from the bar, back to the page; on a page, whatever the page does
-// with it first (the library: up to its tabs), then the page before, then the shell.
+// Directional keys between controls and between the page and the bar are handled by
+// SpatialNav (visually closest item in that direction, with fresh-press vertical screen-edge
+// wrap). Back: closes the menu; from the bar, back to the page; on a page, whatever the page
+// does with it first (the library: up to its tabs), then the page before, then the shell.
 import QtCore
 import QtQuick
 import QtQuick.Controls
@@ -132,7 +129,7 @@ Window {
         }
     }
 
-    // The pages. Keys they leave alone come here.
+    // The pages.
     FocusScope {
         id: pageArea
 
@@ -141,13 +138,6 @@ Window {
         anchors.top: parent.top
         anchors.bottom: bar.top
         focus: true
-
-        // Up past the top edge wraps to the player bar, only on a fresh press.
-        Keys.onUpPressed: event => {
-            if (!event.isAutoRepeat)
-                bar.enter()
-        }
-        Keys.onDownPressed: bar.enter()
 
         StackView {
             id: pages
@@ -176,15 +166,6 @@ Window {
         height: implicitHeight
         client: root.client
         player: root.player
-
-        onLeaveUp: pages.currentItem.forceActiveFocus()
-        onLeaveDown: {
-            const page = pages.currentItem
-            if (page.enterTop)
-                page.enterTop()
-            else
-                page.forceActiveFocus()
-        }
         onNowPlayingChosen: tab => appActions.openNowPlaying(tab)
     }
 
@@ -256,6 +237,11 @@ Window {
     GamepadInput {
         window: root
         enabled: root.shown && root.active
+    }
+
+    SpatialNav {
+        window: root
+        wrapY: true
     }
 
     // The key that got us on screen is still down: its repeats and release aren't ours.

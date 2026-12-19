@@ -26,22 +26,14 @@ FocusScope {
     readonly property bool queueTab: settings.nowPlayingTab !== "lyrics"
     // The entry being moved, or -1.
     property int moving: -1
-    // What Down from the tabs goes to: the queue, the lyrics, or nothing (the player bar).
-    readonly property Item below: queueTab ? (queue.count > 0 ? queue : null)
-                                           : (lyricsView.count > 0 ? lyricsView : null)
 
     // Switching tabs (here or from the player bar): the queue has the keys on Up next, the
-    // tabs on Lyrics (Down from them goes into synced lyrics).
+    // tabs on Lyrics (Down from them goes into the lyrics).
     onQueueTabChanged: {
         if (queueTab && queue.count > 0)
             queue.forceActiveFocus()
         else
             tabs.forceActiveFocus()
-    }
-
-    // From the player bar wrapping around: the tabs.
-    function enterTop() {
-        tabs.forceActiveFocus()
     }
 
     // Back while moving puts the entry down.
@@ -50,14 +42,6 @@ FocusScope {
             return false
         moving = -1
         return true
-    }
-
-    // Up at the top of the list: to the tabs. On the tabs: not ours (the player bar's).
-    Keys.onUpPressed: event => {
-        if (tabs.activeFocus)
-            event.accepted = false
-        else
-            tabs.forceActiveFocus()
     }
 
     Column {
@@ -126,8 +110,6 @@ FocusScope {
                 text: qsTr("Up next")
                 selected: page.queueTab
                 focus: page.queueTab
-                KeyNavigation.right: lyricsTabButton
-                KeyNavigation.down: page.below
                 onActivated: page.settings.nowPlayingTab = "queue"
             }
 
@@ -137,8 +119,6 @@ FocusScope {
                 text: qsTr("Lyrics")
                 selected: !page.queueTab
                 focus: !page.queueTab
-                KeyNavigation.left: queueTabButton
-                KeyNavigation.down: page.below
                 onActivated: page.settings.nowPlayingTab = "lyrics"
             }
         }
@@ -148,6 +128,7 @@ FocusScope {
     ListView {
         id: queue
 
+        Nav.container: true
         anchors.left: tabs.left
         anchors.right: tabs.right
         anchors.top: tabs.bottom
@@ -161,8 +142,6 @@ FocusScope {
         preferredHighlightBegin: height / 3
         preferredHighlightEnd: height * 2 / 3
         highlightRangeMode: ListView.ApplyRange
-        KeyNavigation.up: queueTabButton
-        KeyNavigation.priority: KeyNavigation.AfterItem
         // While moving, Up and Down are the entry's (below).
         keyNavigationEnabled: page.moving < 0
 
@@ -170,15 +149,21 @@ FocusScope {
         Component.onCompleted: currentIndex = Math.max(0, page.player.currentIndex)
 
         Keys.onPressed: event => {
-            if (page.moving >= 0 && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
-                event.accepted = true
-                const to = page.moving + (event.key === Qt.Key_Up ? -1 : 1)
-                if (to >= 0 && to < count) {
-                    page.player.move(page.moving, to)
-                    page.moving = to
-                    currentIndex = to
+            if (page.moving >= 0) {
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                    event.accepted = true
+                    const to = page.moving + (event.key === Qt.Key_Up ? -1 : 1)
+                    if (to >= 0 && to < count) {
+                        page.player.move(page.moving, to)
+                        page.moving = to
+                        currentIndex = to
+                    }
+                    return
                 }
-                return
+                if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                    event.accepted = true
+                    return
+                }
             }
             okHold.press(event)
         }
@@ -290,6 +275,7 @@ FocusScope {
     ListView {
         id: lyricsView
 
+        Nav.container: true
         // The line being sung; for plain lyrics, as far through them as through the track.
         readonly property int sung: page.lyrics.synced ? page.lyrics.currentLine
                                   : page.player.duration > 0 ? Math.floor(count * page.player.position / page.player.duration) : 0
@@ -310,8 +296,6 @@ FocusScope {
         preferredHighlightBegin: height / 2 - 40
         preferredHighlightEnd: height / 2 + 40
         highlightRangeMode: ListView.ApplyRange
-        KeyNavigation.up: lyricsTabButton
-        KeyNavigation.priority: KeyNavigation.AfterItem
 
         Binding on currentIndex {
             when: !lyricsView.activeFocus

@@ -27,14 +27,6 @@ FocusScope {
     // A playlist's or a compilation's tracks name their artists.
     readonly property bool showArtists: isPlaylist || (list && list.isCompilation) || false
 
-    // From the player bar wrapping around: the artist, or Play.
-    function enterTop() {
-        if (artistButton.visible)
-            artistButton.forceActiveFocus()
-        else
-            playButton.forceActiveFocus()
-    }
-
     function play(start, shuffle) {
         if (listing.items.count > 0)
             player.playTracks(listing.items.all(), start, shuffle)
@@ -76,8 +68,6 @@ FocusScope {
             visible: !page.isPlaylist && !!page.list && !!page.list.artistId
             width: Math.min(implicitWidth, side.width + 64)
             text: page.list ? page.list.artist || "" : ""
-            KeyNavigation.down: playButton
-            KeyNavigation.right: trackList.count > 0 ? trackList : null
             onActivated: page.actions.openArtist(page.list.artistId)
         }
 
@@ -103,8 +93,6 @@ FocusScope {
 
                 text: qsTr("Play")
                 focus: true
-                KeyNavigation.up: artistButton.visible ? artistButton : null
-                KeyNavigation.right: shuffleButton
                 onActivated: page.play(0, false)
             }
 
@@ -112,8 +100,6 @@ FocusScope {
                 id: shuffleButton
 
                 text: qsTr("Shuffle")
-                KeyNavigation.up: artistButton.visible ? artistButton : null
-                KeyNavigation.right: trackList.count > 0 ? trackList : null
                 onActivated: page.play(0, true)
             }
         }
@@ -122,6 +108,7 @@ FocusScope {
     ListView {
         id: trackList
 
+        Nav.container: true
         anchors.left: side.right
         anchors.leftMargin: 80
         anchors.right: parent.right
@@ -137,8 +124,6 @@ FocusScope {
         preferredHighlightEnd: height * 2 / 3
         highlightRangeMode: ListView.ApplyRange
 
-        KeyNavigation.left: shuffleButton
-        KeyNavigation.priority: KeyNavigation.AfterItem
         Keys.onPressed: event => okHold.press(event)
         Keys.onReleased: event => okHold.release(event)
         onActiveFocusChanged: if (!activeFocus) okHold.cancel()

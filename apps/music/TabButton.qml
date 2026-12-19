@@ -1,10 +1,13 @@
 import QtQuick
+import TvShared.Input
 import TvShared.Ui
 
 // A tab at the top of the library, as the shell's top bar draws its places. Focus: white
 // fill. Selected (the tab whose grid shows): blue underline. Both can apply at once.
 Rectangle {
     id: button
+
+    Nav.target: true
 
     property string text
     property bool selected

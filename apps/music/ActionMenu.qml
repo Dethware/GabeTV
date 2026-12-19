@@ -11,6 +11,8 @@ import TvShared.Ui
 FocusScope {
     id: menu
 
+    Nav.modal: true
+
     property string title
     property var actions: []
     readonly property bool opened: visible

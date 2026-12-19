@@ -12,6 +12,8 @@ qt_add_qml_module(tvshared_input
         GamepadInput.h
         FreshKeys.cpp
         FreshKeys.h
+        SpatialNav.cpp
+        SpatialNav.h
     DEPENDENCIES
         # QWindow, the type of their window property.
         QtQuick
@@ -24,5 +26,6 @@ target_link_libraries(tvshared_input
     PUBLIC
         Qt6::Gui
         Qt6::Qml
+        Qt6::Quick
         SDL3::SDL3
 )

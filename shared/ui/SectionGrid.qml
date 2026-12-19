@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import TvShared.Input
 
 // A wrapping list of rows with optional section headings: `sections` is a list of
 // { heading, items } (a section without a heading shows no heading row).
@@ -12,6 +13,8 @@ import QtQuick
 // item or last item stay unaccepted for KeyNavigation or the enclosing page.
 FocusScope {
     id: grid
+
+    Nav.container: true
 
     // [{ heading: "...", items: [...] }, ...]; heading may be omitted or empty.
     property var sections: []
@@ -69,6 +72,35 @@ FocusScope {
         selectedItem = item
         selectedKey = _keyOf(item)
         list.currentIndex = row
+    }
+
+    // SpatialNav hooks: current tile on exit, visible tiles on entry, and focusing a tile.
+    function currentNavItem() {
+        const rowItem = list.itemAtIndex(row)
+        return rowItem ? rowItem.tileAt(column) : null
+    }
+
+    function navCandidates() {
+        const result = []
+        for (let r = 0; r < rows.length; ++r) {
+            if (!rows[r].items)
+                continue
+            const rowItem = list.itemAtIndex(r)
+            if (!rowItem)
+                continue
+            for (let c = 0; c < rows[r].items.length; ++c) {
+                const tile = rowItem.tileAt(c)
+                if (tile)
+                    result.push({ item: tile, row: r, column: c })
+            }
+        }
+        return result
+    }
+
+    function navFocus(newRow, newColumn) {
+        select(newRow, newColumn)
+        intendedColumn = newColumn
+        list.forceActiveFocus()
     }
 
     // The next row of items in a direction (+1 down, -1 up), or -1.
@@ -151,6 +183,10 @@ FocusScope {
 
             readonly property bool isHeading: modelData.heading !== undefined
 
+            function tileAt(col) {
+                return tileRepeater.itemAt(col)
+            }
+
             width: ListView.view.width
             height: isHeading ? grid.headingHeight : grid.cardHeight + grid.gap
 
@@ -181,6 +217,8 @@ FocusScope {
                 spacing: grid.gap
 
                 Repeater {
+                    id: tileRepeater
+
                     model: rowItem.isHeading ? [] : rowItem.modelData.items
                     delegate: grid.delegate
                 }

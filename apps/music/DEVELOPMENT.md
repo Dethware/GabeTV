@@ -66,7 +66,7 @@ mostly unneeded.
 
 From `../../shared`: `TvShared.App` (`OnScreen`, `ShellClient`, `useX11InGamescope`,
 `scaleToScreen`, `quitOnTermination`), `TvShared.Input` (`GamepadInput`, `FreshKeys`,
-`HoldOk`) and `TvShared.Ui` (`Theme`, `WrapGrid`).
+`HoldOk`, `SpatialNav`, `Nav`) and `TvShared.Ui` (`Theme`, `WrapGrid`).
 
 On the Steam Machine:
 
@@ -173,21 +173,19 @@ times `Screen.devicePixelRatio`); Qt doesn't scale network images itself. Like t
 the factor can't change while the player runs; it follows a new resolution when started
 again.
 
-**Between the page and the bar.** Up or Down that the page has no use for goes into the bar:
-Down past a page's last row, Up at its top. In the library, Back from inside a tab first
-goes up to the tabs, so from anywhere the bar is at most Back and Up away. The bar has two
-rows: where it is (a line along its top) and the buttons. Up from the buttons goes to the
-line, Up from the line back to the page, where it was. Down from the buttons wraps around to
-the page's top (its `enterTop()`: the library's and Now playing's tabs, an album's artist or
-Play). So the page and the bar make one loop. Wrapping over the screen edge (Up at a page's
-top, Down from the bar's buttons) happens only on a fresh press (`!event.isAutoRepeat`), so
-holding a direction stops at the edge instead of looping. Back in the bar goes back to the
-page too.
-Coming into the library's tabs, from anywhere, lands on the current tab, as in the shell's
-top bar. (Qt's `KeyNavigation` sets the reverse link on its target by itself: every tab's
-Down to a list or grid made its Up go to whichever tab set it last, so the library's grids
-and Home, and Now playing's queue and lyrics, name their Up themselves with
-`KeyNavigation.AfterItem`.)
+**Navigation (`SpatialNav`).** Directional keys between controls and between the page and
+the player bar are handled geometrically by `SpatialNav` (`../../shared/DEVELOPMENT.md`,
+`TvShared.Input`, with `wrapY: true`): lists, grids and the seek line handle their own keys
+first, and any unaccepted arrow moves to the visually closest visible item in that
+direction, carrying an X/Y anchor across wide bars and keeping a reverse trail so unwinding
+multi-step jumps returns to where you came from.
+Entering a scrolled list or grid lands on its closest visible item; Up/Down then scroll
+within it. Down past the page reaches the bar's seek line first, then the buttons; Up from
+the buttons reaches the seek line, then the page. Wrapping over the top or bottom screen
+edge happens only on a fresh press (`!event.isAutoRepeat`), so holding a direction stops at
+the edge. `ActionMenu` sets `Nav.modal: true` so keys stay inside it while open. In the
+library, Back from inside a tab jumps up to the current tab; Back in the bar goes back to
+the page.
 
 **Seeking:** on the bar's line, Left and Right go back and forward ten seconds a press;
 held, thirty after six repeats and sixty after twenty. Never past the track's last second.
@@ -211,9 +209,9 @@ first (`Main.qml`, `withTracks`).
   keeping its place; a row with nothing in it isn't shown. Sort steps through the orders of
   Albums or Compilations, each tab its own.
 - **An album or a playlist:** the artist (to their page), Play and Shuffle under the cover,
-  the tracks at the right; Right from either the artist or Shuffle goes to the tracks, and
-  Left from the tracks goes back to Shuffle. Playing keeps the page: what plays is in the
-  bar.
+  the tracks at the right; Right from the artist or Shuffle enters the tracks on the closest
+  visible track, and Left reverses back (or moves to the closest control on the left).
+  Playing keeps the page: what plays is in the bar.
 - **Now playing:** opened from the bar (what plays; the lyrics button for Lyrics, the queue
   button for Up next). Its tabs, Up next and Lyrics, like the library's. Up next: OK plays an entry. Moving one (from
   its menu): Up and Down carry it, OK or Back put it down. Synced lyrics keep the sung line

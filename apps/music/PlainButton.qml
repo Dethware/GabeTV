@@ -1,9 +1,12 @@
 import QtQuick
+import TvShared.Input
 import TvShared.Ui
 
 // A button on a page: Play, Shuffle. Focus: white fill.
 Rectangle {
     id: button
+
+    Nav.target: true
 
     property string text
 

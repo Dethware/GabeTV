@@ -1,9 +1,12 @@
 import QtQuick
+import TvShared.Input
 import TvShared.Ui
 
 // A round button with a drawn icon (PlayerIcon), in the player bar. Focus: white fill.
 Rectangle {
     id: button
+
+    Nav.target: true
 
     property string icon
     property int size: 88

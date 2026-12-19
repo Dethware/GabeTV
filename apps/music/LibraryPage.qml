@@ -43,14 +43,9 @@ FocusScope {
         grid.currentIndex = 0
     }
 
-    // Into the tabs, on the current one (as the shell's top bar does).
+    // Into the tabs, on the current one (Back from inside a tab).
     function focusTabs() {
         tabs.itemAt(currentTab).forceActiveFocus()
-    }
-
-    // From the player bar wrapping around: the tabs.
-    function enterTop() {
-        focusTabs()
     }
 
     // Back inside a tab goes up to the tabs; on the tabs it is the page's to leave.
@@ -75,14 +70,6 @@ FocusScope {
             actions.listMenu("playlist", item)
         else if (currentTab !== 3)
             actions.listMenu("album", item)
-    }
-
-    // Up at the top of a tab: to the tabs. On the tabs: not ours (the player bar's).
-    Keys.onUpPressed: event => {
-        if (bar.activeFocus)
-            event.accepted = false
-        else
-            focusTabs()
     }
 
     AlbumView {
@@ -137,10 +124,6 @@ FocusScope {
                     selected: page.currentTab === index
                     focus: page.currentTab === index
 
-                    KeyNavigation.left: index > 0 ? tabs.itemAt(index - 1) : null
-                    KeyNavigation.right: index + 1 < tabs.count ? tabs.itemAt(index + 1)
-                                         : sortButton.visible ? sortButton : null
-                    KeyNavigation.down: page.currentTab === 0 ? home : grid
                     onActivated: page.switchTo(index)
                 }
             }
@@ -155,8 +138,6 @@ FocusScope {
             visible: page.albumTab
             text: page.orderNames[page.order]
 
-            KeyNavigation.left: tabs.itemAt(tabs.count - 1)
-            KeyNavigation.down: grid
             onActivated: page.nextOrder()
             // The tabs change only with OK on a tab, so it can't vanish under the highlight.
         }
@@ -179,10 +160,6 @@ FocusScope {
         visible: page.currentTab === 0
         clip: true
         spacing: 24
-        // Up from the first row: the current tab. Said here, because KeyNavigation.down on the
-        // tabs otherwise makes the last tab that set it Up's target.
-        KeyNavigation.up: tabs.itemAt(page.currentTab)
-        KeyNavigation.priority: KeyNavigation.AfterItem
         model: rows
         highlightMoveDuration: 200
         preferredHighlightBegin: 0
@@ -192,12 +169,14 @@ FocusScope {
 
         delegate: Shelf {
             required property var modelData
+            required property int index
 
             width: home.width
             client: page.client
             title: modelData.title
             model: modelData.model
             focus: ListView.isCurrentItem
+            onActiveFocusChanged: if (activeFocus) home.currentIndex = index
             onAlbumChosen: album => page.actions.openAlbum(album.id)
             onMenuRequested: album => page.actions.listMenu("album", album)
         }
@@ -217,8 +196,6 @@ FocusScope {
         anchors.rightMargin: Theme.margin - 16
         visible: page.currentTab !== 0
         clip: true
-        // As Home's: Up from the first row goes to the current tab.
-        KeyNavigation.up: tabs.itemAt(page.currentTab)
         cellWidth: Math.floor(width / columns)
         cellHeight: cellWidth + 90
         model: page.albumTab ? albums : page.currentTab === 3 ? page.library.artists : page.library.playlists
