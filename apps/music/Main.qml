@@ -22,8 +22,8 @@ Window {
     // Shown by gamescope; outside it (on a desktop, while developing), always.
     readonly property bool shown: onScreen.onScreen || !onScreen.available
 
-    width: 1920
-    height: 1080
+    width: Screen.width
+    height: Screen.height
     visible: true
     visibility: Window.FullScreen
     color: Theme.background

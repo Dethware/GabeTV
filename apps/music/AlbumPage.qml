@@ -35,13 +35,15 @@ FocusScope {
     Column {
         id: side
 
+        readonly property real coverSize: Math.max(200, Math.min(width, page.height - y - 32 - details.height - spacing))
+
         x: 96
-        y: 64
+        y: 48
         width: 480
-        spacing: 20
+        spacing: 16
 
         CoverArt {
-            width: parent.width
+            width: side.coverSize
             height: width
             size: 600
             client: page.client
@@ -49,58 +51,65 @@ FocusScope {
             title: page.list ? page.list.name : ""
         }
 
-        Text {
+        Column {
+            id: details
+
             width: parent.width
-            color: Theme.text
-            font.pixelSize: 40
-            font.weight: Font.DemiBold
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            elide: Text.ElideRight
-            text: page.list ? page.list.name : ""
-        }
+            spacing: 16
 
-        // The artist, to their page.
-        TabButton {
-            id: artistButton
-
-            x: -32
-            visible: !page.isPlaylist && !!page.list && !!page.list.artistId
-            width: Math.min(implicitWidth, side.width + 64)
-            text: page.list ? page.list.artist || "" : ""
-            onActivated: page.actions.openArtist(page.list.artistId)
-        }
-
-        Text {
-            width: parent.width
-            color: Theme.muted
-            font.pixelSize: 26
-            elide: Text.ElideRight
-            text: {
-                if (!page.list)
-                    return ""
-                const parts = [page.list.year, Format.count(page.listing.items.count, qsTr("track"), qsTr("tracks")),
-                               Format.time((page.list.duration || 0) * 1000)]
-                return parts.filter(part => !!part).join("  ·  ")
-            }
-        }
-
-        Row {
-            spacing: 24
-
-            PlainButton {
-                id: playButton
-
-                text: qsTr("Play")
-                focus: true
-                onActivated: page.play(0, false)
+            Text {
+                width: parent.width
+                color: Theme.text
+                font.pixelSize: 40
+                font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                text: page.list ? page.list.name : ""
             }
 
-            PlainButton {
-                id: shuffleButton
+            // The artist, to their page.
+            TabButton {
+                id: artistButton
 
-                text: qsTr("Shuffle")
-                onActivated: page.play(0, true)
+                x: -32
+                visible: !page.isPlaylist && !!page.list && !!page.list.artistId
+                width: Math.min(implicitWidth, side.width + 64)
+                text: page.list ? page.list.artist || "" : ""
+                onActivated: page.actions.openArtist(page.list.artistId)
+            }
+
+            Text {
+                width: parent.width
+                color: Theme.muted
+                font.pixelSize: 26
+                elide: Text.ElideRight
+                text: {
+                    if (!page.list)
+                        return ""
+                    const parts = [page.list.year, Format.count(page.listing.items.count, qsTr("track"), qsTr("tracks")),
+                                   Format.time((page.list.duration || 0) * 1000)]
+                    return parts.filter(part => !!part).join("  ·  ")
+                }
+            }
+
+            Row {
+                spacing: 24
+
+                PlainButton {
+                    id: playButton
+
+                    text: qsTr("Play")
+                    focus: true
+                    onActivated: page.play(0, false)
+                }
+
+                PlainButton {
+                    id: shuffleButton
+
+                    text: qsTr("Shuffle")
+                    onActivated: page.play(0, true)
+                }
             }
         }
     }
@@ -114,7 +123,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.rightMargin: 96
         anchors.top: parent.top
-        anchors.topMargin: 64
+        anchors.topMargin: 48
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 24
         clip: true

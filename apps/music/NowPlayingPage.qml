@@ -47,13 +47,15 @@ FocusScope {
     Column {
         id: side
 
+        readonly property real coverSize: Math.max(200, Math.min(width, page.height - y - 32 - details.height - spacing))
+
         x: 96
-        y: 64
+        y: 48
         width: 560
         spacing: 16
 
         CoverArt {
-            width: parent.width
+            width: side.coverSize
             height: width
             size: 600
             client: page.client
@@ -61,29 +63,38 @@ FocusScope {
             title: page.track.album || ""
         }
 
-        Text {
-            width: parent.width
-            color: Theme.text
-            font.pixelSize: 40
-            font.weight: Font.DemiBold
-            elide: Text.ElideRight
-            text: page.track.title || qsTr("Nothing plays")
-        }
+        Column {
+            id: details
 
-        Text {
             width: parent.width
-            color: Theme.text
-            font.pixelSize: 30
-            elide: Text.ElideRight
-            text: page.track.artist || ""
-        }
+            spacing: 16
 
-        Text {
-            width: parent.width
-            color: Theme.muted
-            font.pixelSize: 26
-            elide: Text.ElideRight
-            text: [page.track.album, page.track.year].filter(part => !!part).join("  ·  ")
+            Text {
+                width: parent.width
+                color: Theme.text
+                font.pixelSize: 40
+                font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                text: page.track.title || qsTr("Nothing plays")
+            }
+
+            Text {
+                width: parent.width
+                color: Theme.text
+                font.pixelSize: 30
+                elide: Text.ElideRight
+                text: page.track.artist || ""
+            }
+
+            Text {
+                width: parent.width
+                color: Theme.muted
+                font.pixelSize: 26
+                elide: Text.ElideRight
+                text: [page.track.album, page.track.year].filter(part => !!part).join("  ·  ")
+            }
         }
     }
 

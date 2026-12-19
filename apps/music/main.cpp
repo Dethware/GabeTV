@@ -26,8 +26,8 @@ int main(int argc, char *argv[])
     useX11InGamescope();
     // The window's WM_CLASS, how the shell finds it.
     qputenv("RESOURCE_NAME", "music");
-    // Sizes in QML are for a screen 1080 pixels high: 2.0 on the TV's 4K.
-    const int screenHeight = scaleToScreen(1080, QStringLiteral("music"));
+    // Sizes in QML are for a screen 1440 pixels high: 1.5 on the TV's 4K (matching the shell).
+    const int screenHeight = scaleToScreen(1440, QStringLiteral("music"));
 
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("music"));

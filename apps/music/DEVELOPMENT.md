@@ -164,14 +164,12 @@ The pages are on a stack (`Main.qml`) above the player bar, which is on every pa
 all the controls: Now playing has none of its own. Only what can be acted on takes the keys
 (Spotify's rule for its TV app); lyrics, titles and covers on their own don't.
 
-**Size.** Sizes in QML are for a screen 1080 pixels high; `main.cpp` sets Qt's scale
-factor from the X screen's height before the application exists (`scaleToScreen`, from
-`../../shared`): 2.0 on the TV's 4K. The shell writes its sizes for 1440 (1.5 on the TV), so
-the player's text and tiles are a third larger than the shell's, which suits a screen looked
-at from the sofa for longer. Covers are asked for at the screen's pixels (`CoverArt`: size
-times `Screen.devicePixelRatio`); Qt doesn't scale network images itself. Like the shell's,
-the factor can't change while the player runs; it follows a new resolution when started
-again.
+**Size.** Sizes in QML are for a screen 1440 pixels high, matching the shell; `main.cpp`
+sets Qt's scale factor from the X screen's height before the application exists
+(`scaleToScreen`, from `../../shared`): 1.5 on the TV's 4K. Covers are asked for at the
+screen's pixels (`CoverArt`: size times `Screen.devicePixelRatio`); Qt doesn't scale network
+images itself. Like the shell's, the factor can't change while the player runs; it follows a
+new resolution when started again.
 
 **Navigation (`SpatialNav`).** Directional keys between controls and between the page and
 the player bar are handled geometrically by `SpatialNav` (`../../shared/DEVELOPMENT.md`,
