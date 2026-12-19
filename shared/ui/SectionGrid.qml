@@ -58,6 +58,10 @@ FocusScope {
 
     readonly property var current: row >= 0 && row < rows.length && rows[row].items
                                    ? rows[row].items[Math.min(column, rows[row].items.length - 1)] : null
+    // The delegate Item for the selected cell. Delegates compare themselves against this instead
+    // of comparing `modelData` with `current`, because ListView/Repeater round-trip JS objects
+    // through QVariant so `modelData === current` is always false.
+    readonly property Item currentItem: list.currentItem ? list.currentItem.currentTile : null
 
     function _keyOf(item) {
         if (item && keyRole.length > 0 && item[keyRole] !== undefined)
@@ -76,8 +80,7 @@ FocusScope {
 
     // SpatialNav hooks: current tile on exit, visible tiles on entry, and focusing a tile.
     function currentNavItem() {
-        const rowItem = list.itemAtIndex(row)
-        return rowItem ? rowItem.tileAt(column) : null
+        return currentItem
     }
 
     function navCandidates() {
@@ -140,7 +143,7 @@ FocusScope {
         return true
     }
 
-    onRowsChanged: {
+    function syncSelection() {
         // Stay on the same item if it is still there; otherwise the first one.
         if (selectedKey !== undefined || selectedItem !== null) {
             for (let i = 0; i < rows.length; ++i) {
@@ -160,6 +163,9 @@ FocusScope {
         intendedColumn = 0
     }
 
+    onRowsChanged: syncSelection()
+    Component.onCompleted: if (row < 0 && rows.length > 0) syncSelection()
+
     ListView {
         id: list
 
@@ -175,6 +181,10 @@ FocusScope {
         preferredHighlightBegin: grid.headingHeight
         preferredHighlightEnd: height
 
+        // Replacing `model` resets ListView's currentIndex to 0 after onRowsChanged ran select().
+        onCurrentIndexChanged: if (grid.row >= -1 && grid.row < count && currentIndex !== grid.row) currentIndex = grid.row
+        onCountChanged: if (grid.row >= -1 && grid.row < count && currentIndex !== grid.row) currentIndex = grid.row
+
         delegate: Item {
             id: rowItem
 
@@ -182,6 +192,8 @@ FocusScope {
             required property int index
 
             readonly property bool isHeading: modelData.heading !== undefined
+            readonly property Item currentTile: !isHeading && index === grid.row && tileRepeater.count > 0
+                ? tileRepeater.itemAt(Math.min(grid.column, tileRepeater.count - 1)) : null
 
             function tileAt(col) {
                 return tileRepeater.itemAt(col)

@@ -52,6 +52,8 @@ SectionGrid {
     }
 
     delegate: PhotoTile {
+        id: tile
+
         required property var modelData
 
         width: groups.cardWidth
@@ -59,6 +61,6 @@ SectionGrid {
         source: groups.immich.imageUrl(modelData.cover, "thumbnail")
         title: modelData.name
         subtitle: modelData.count
-        current: groups.activeFocus && modelData === groups.current
+        current: groups.activeFocus && tile === groups.currentItem
     }
 }
