@@ -6704,6 +6704,28 @@ Philips answered the second one in 50 ms), so a timeout there says nothing.
   `external_arc_sound_mode_sync` with the same four ELD formats (`LPCM/8`, `E-AC-3/8`, `AC-3/6`,
   `MLP/8`). The TV's own firmware over mDNS (`enp5s0`) stayed `p20.43.21.98`.
 
+## Joy-Con dropouts from Steam discovery; Ring Fit reconnect bug (2026-12-19)
+
+- **Steam's Bluetooth settings page drops the Joy-Cons:** during Ring Fit with the remote
+  disconnected, the Joy-Cons lost thousands of reports on the radio (4,290 on L / 16,997 on R in
+  10 min, then 10,148 on L in 8 min, then 1,243 in 50 s with 741–2,144 ms gaps ending in a 20 s
+  supervision timeout; normal sessions lose ~10–250). `bluetoothctl show` reported
+  `Discovering: yes`, and `~/.local/share/Steam/logs/steamui_system.txt` showed
+  `YldStartDiscovering` at 07:10:08 (when pairing `JLab GO Keys`) with no matching
+  `YldStopDiscovering` — Steam had been left on its Bluetooth settings page under the shell,
+  keeping inquiry/LE scanning active for over 10 hours. Leaving that page returned
+  `Discovering: no`.
+- **Ring Fit stuck on "press a button on the left Joy-Con" after reconnect:** commit `8cbc661`
+  changed `TvControllers::Split` so the split-off Joy-Con (`seats[target]`) got
+  `JoyconLeft`/`JoyconRight` instead of `JoyconDual`. Eden's `NPad::SetNpadMode` places the
+  split-off half at Player 2 in `JoyconDual` style with only `is_dual_left_connected` set
+  (because Player 2 is still in Dual assignment mode). On reconnect, `OnControllers` ran `Apply`
+  for Player 1 (triggering `Split`), and on the next iteration `Apply` for Player 2 saw
+  `JoyconDual != JoyconLeft`, disconnected Player 2 and reconnected it as `JoyconLeft` (`Apply:
+  Player 2 holds controller style 6: connected`), which Ring Fit ignored. Restoring
+  `seats[target].style = NpadStyleIndex::JoyconDual` lets `Apply` leave Player 2 as
+  `SetNpadMode` set it up.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

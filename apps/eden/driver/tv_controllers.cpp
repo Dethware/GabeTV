@@ -713,14 +713,17 @@ void TvControllers::Split(NpadIdType from, NpadIdType to, bool left_stays) {
     }
     std::scoped_lock lock{mutex};
     seats[target] = {};
+    // NPad::SetNpadMode puts the split-off half at `to` in JoyconDual style (with only
+    // that half marked connected), because `to` is still in Dual assignment mode. Match
+    // that here so a later Apply(target, ...) in OnControllers doesn't disconnect it and
+    // force it to JoyconLeft/JoyconRight.
+    seats[target].style = NpadStyleIndex::JoyconDual;
     if (left_stays) {
         seats[target].right = seats[source].right;
-        seats[target].style = NpadStyleIndex::JoyconRight;
         seats[source].right = Nobody;
         seats[source].style = NpadStyleIndex::JoyconLeft;
     } else {
         seats[target].left = seats[source].left;
-        seats[target].style = NpadStyleIndex::JoyconLeft;
         seats[source].left = Nobody;
         seats[source].style = NpadStyleIndex::JoyconRight;
     }
