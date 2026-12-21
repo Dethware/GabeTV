@@ -6806,6 +6806,91 @@ statements; the words are sometimes not exact, but it seems OK; the music didn't
   and then (its packets are 128 bytes, the old remote's 160). May be behind the inexact words.
   Needs a recording to tell.
 
+## The remote's sound, and the word "weather" (2026-12-21)
+
+Nine presses recorded on gabecube with music playing. The user: it has trouble with "weather", and
+the microphone is noisy. Seven came out plausible; "Open the web." and "Open the winter." were wrong
+(*inferred:* both were "Open the weather"). Corrects the suspicion in the entry before this one.
+
+- **The decoding is right.** The Google TV Remote, unlike the Chromecast one, sends a SYNC on the
+  control characteristic every 20 packets: `0a 02 <packet, 2 bytes> <predictor, 2 bytes> <step index>`.
+  The shell ignores them (it logs them as "voice control message"). All 27 of them matched the
+  shell's decoder exactly, so nothing drifts and no packet was lost.
+- **Full scale is the button, not the voice**: a click in the last few milliseconds, from letting go.
+  The speech itself doesn't clip. Turning the level down or cutting the click off didn't
+  improve the words.
+- **The noise at the start is the music**: about 200 ms at -45 dBFS until the dip is heard in the
+  room, then -55 to -61. Speech is around -20. Leaving those 200 ms out changed nothing.
+- **The remote stops sending the moment the button is let go.** In "Open the web." the "th" of
+  "weather" had begun 25 ms before the end; the rest was never sent.
+- **"Open the winter." is a close call for Parakeet**: with silence around it or the highs turned
+  down it became "witter", with beam search "weather" in some of the variants.
+- **Naming likely words settles it.** sherpa-onnx's hotwords work with Parakeet (beam search, and a
+  `bpe_vocab` made from `tokens.txt` with minus the token's number as its score). With "weather",
+  "Ring Fit", "Rammstein" and a few places of the shell as the words: at score 1 "Open the
+  winter." became "Open the weather.", and "Play ring fit." "Play Ring Fit."; at 2 the cut-off one
+  became "Open the weather." too. Fifteen made sentences meant to provoke it ("Open the web.", "The
+  winter is cold.", "I wonder whether it works.", "The ring fits me.") stayed right up to 3; they
+  were clean speech, so a real "Open the web." is still to be tried.
+- **Question or statement flips on a single word**: "Testing." became "Testing?" when only 25 ms at
+  the end or the silence around it changed. On whole sentences it held.
+- **The recognizer knows when it is unsure.** `ys_log_probs` in sherpa-onnx's result has a
+  probability for each piece of a word: "web" and "winter" 53 %, against 99 % for "web" in GLaDOS's
+  clean voice and about 100 % for "microphone". The full stop of "Testing." got 44 to 46 %, the
+  question mark of "Are we testing?" 96 %. Only for the words it chose: the C interface has no list
+  of alternatives.
+
+Then press-to-talk (model `01`), four presses, with a test program that was to send MIC_CLOSE 300 ms
+after the button's `KEY_SEARCH`:
+
+- The remote takes the model (`0b 01 00 02 01 …`), the press starts the sound (`04 01 02 <stream>`)
+  and MIC_CLOSE ends it within 70 ms. But **nothing tells when the button is let go**: no
+  `KEY_SEARCH`, neither down nor up. All four ran to the program's limit of 10 s. The on-request
+  model (`00`) wasn't tried.
+- **The cut-off is only a part of it.** With the whole word recorded, "Open the weather" was still
+  "web" twice, and "wedding" once. In all three the button's click falls on the "th", 20 to 100 ms
+  after the "wea", and the "er" is a breath about 10 dB quieter. Let go like that in hold-to-talk,
+  the word ends at the click.
+- Cutting the click out didn't help. **Other recognizers on the five "Open the weather" clips**, as
+  recorded: Parakeet Ultra 0 right, Whisper small.en 2, Parakeet TDT 0.6B v2 (English only) 3,
+  Whisper turbo 3. Their misses were "web", "wet", "red", "wood", "window". v2 was worse elsewhere
+  ("Blay ring fit", "That's the" for "Testing"). Too few clips to choose by.
+- The word list at score 1 fixed one of the five on these cuts, and more or fewer with other cuts
+  of the same sound: it helps, but doesn't replace a clean end of the word.
+
+## Tap, then talk (2026-12-21)
+
+The user chose this over holding: tap, let go, speak, and listening ends by itself. Built with the
+remote's press-to-talk model; tried with a stand-in for the remote, then on gabecube.
+
+- **When is somebody finished?** 110 made recordings: five things said into the remote, 0.5 or 1.5 s
+  after a tap's click, over the room's own noise, with music or two voices reading at -57 to
+  -36 dBFS (the dipped music measured -57). Silence of 0.8 s was to end them:
+  - Silero's detector alone: all right with music at any level and with the click. Voices keep it
+    listening: at -57 half to four fifths of them, louder nearly all.
+  - Only the level, relative to the voice: takes the click for speech, and ends before anybody
+    has spoken.
+  - Both, with Silero at 0.3 and 15 dB below the voice's loudest: never too early, all right with
+    music, with voices 9 of 10 at -57, 8 at -50, 4 at -45, 1 at -40 and -36. At Silero's usual 0.5
+    quiet speech was cut off early or missed when there were voices.
+- **The recognizer needn't have the click or the silence cut off**: the same words with and without,
+  mostly.
+- **The whole way, in a container**: a program in bluez's place played recorded presses, as ADPCM, to
+  the real shell and service. The microphone closed 0.8 s after the last word, after 5 s without
+  any, at once on a second press and when the service was gone. A press while she spoke, or in the
+  moment she finished, opened it again. From the last word to her answer: about 1 s.
+- **On gabecube, nine presses:** "Open the weather." came out right the one time it was said. A
+  second press ended the listening at once. The user: a few times "I didn't catch that" where it
+  should have been something. That was two presses, both "nobody spoke". The voice was at -31 to
+  -42 dBFS in the others, and the least to count as a voice was set to -45.
+- **Quiet speech**, from the seven clips of that trial turned down: with -45, 4 of 7 were noticed at
+  6 dB less and 2 at 10. With -55, and the sound made ten times louder for Silero, all at 10 dB
+  less and 6 at 14; the 110 recordings went no worse than before. **The recognizer hears better
+  than the detector**: it got words from 20 of 21 at 10 to 18 dB less, and none from an empty room
+  or music. So a press where nobody seems to have spoken is recognized as well. Those presses are
+  now saved like the others.
+- **Not known yet**: whether the remote closes the microphone by itself after some time.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

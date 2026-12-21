@@ -1,6 +1,6 @@
 #!/bin/bash
 # Download what the assistant runs on, once: sherpa-onnx (the library), the speech
-# recognition model and GLaDOS's voice. About 600 MB, into build/downloads/, unpacked into
+# recognition models and GLaDOS's voice. About 600 MB, into build/downloads/, unpacked into
 # build/sherpa-onnx/ and build/models/. Nothing of it goes into the repository.
 #
 # Usage: ./fetch-models.sh
@@ -34,6 +34,8 @@ fetch v2.0.4/sherpa-onnx-v2.0.4-linux-x64-shared.tar.bz2 \
     941e4d2617bd6cc7a57c0b5db13d1066cecaf1972c500e885bbfd754d441f4d0
 fetch asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2 \
     d216b71d7f628b3f2f2a20ee7ead39ff0b075984959eb4bf6ddf8dc8da737c09
+fetch asr-models/silero_vad.onnx \
+    9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6
 fetch tts-models/vits-piper-en_US-glados.tar.bz2 \
     fa2b82a4984468081db8cebbaa7c0b1e008492ac2b4276d7f628d6141b6a2d1c
 fetch tts-models/lexicon-en-us.txt \
@@ -43,4 +45,5 @@ unpack sherpa-onnx-v2.0.4-linux-x64-shared.tar.bz2 sherpa-onnx include lib
 unpack sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8.tar.bz2 models/parakeet \
     encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt
 unpack vits-piper-en_US-glados.tar.bz2 models/glados en_US-glados.onnx tokens.txt
+cp "$DOWNLOADS/silero_vad.onnx" "$HERE/build/models/"
 cp "$DOWNLOADS/lexicon-en-us.txt" "$HERE/build/models/glados/"

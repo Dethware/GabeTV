@@ -20,9 +20,9 @@ const QString Speaking = QStringLiteral("speaking");
 constexpr qsizetype BytesPerSecond = Recognizer::SampleRate * qsizetype(sizeof(qint16));
 // Shorter is a slip of the thumb.
 constexpr qsizetype MinimumBytes = BytesPerSecond * 3 / 10;
-constexpr qsizetype MaximumBytes = BytesPerSecond * 60;
+constexpr qsizetype MaximumBytes = BytesPerSecond * 30;
 
-// The remote sends 50 packets a second while the button is held.
+// The remote sends over 50 packets a second.
 constexpr int SilenceMs = 3000;
 constexpr int UnloadMs = 5 * 60 * 1000;
 
@@ -40,11 +40,12 @@ AssistantService::AssistantService(const QString &models, QObject *parent)
     , m_engine(models)
     , m_answerer(std::make_unique<EchoAnswerer>())
     , m_state(Idle)
+    , m_turnEnd(models + QStringLiteral("/silero_vad.onnx"))
 {
     m_silence.setSingleShot(true);
     m_silence.setInterval(SilenceMs);
     connect(&m_silence, &QTimer::timeout, this, [this] {
-        qCWarning(lcService) << "no sound from the remote and no release: ending the press";
+        qCWarning(lcService) << "no more sound from the remote: ending the press";
         Stop();
     });
     m_unload.setSingleShot(true);
@@ -86,6 +87,10 @@ void AssistantService::Start()
     // While the user speaks, which takes longer.
     m_engine.load();
     setState(Listening);
+    if (!m_turnEnd.start()) {
+        giveUp();
+        emit Failed(tr("The speech model is missing"));
+    }
 }
 
 void AssistantService::Audio(const QByteArray &pcm)
@@ -96,8 +101,19 @@ void AssistantService::Audio(const QByteArray &pcm)
         m_recordings.microphoneStarted();
     m_audio += pcm;
     m_silence.start();
-    if (m_audio.size() >= MaximumBytes)
+    switch (m_turnEnd.feed(toSamples(pcm))) {
+    case TurnEnd::State::Waiting:
+    case TurnEnd::State::Speaking:
+        if (m_audio.size() >= MaximumBytes)
+            Stop();
+        break;
+    // The recognizer makes out speech that is too quiet for TurnEnd, and no words in a room
+    // where nobody speaks.
+    case TurnEnd::State::Nobody:
+    case TurnEnd::State::Finished:
         Stop();
+        break;
+    }
 }
 
 void AssistantService::Stop()
@@ -106,9 +122,7 @@ void AssistantService::Stop()
         return;
     m_silence.stop();
     if (m_audio.size() < MinimumBytes) {
-        m_recordings.end({});
-        m_recordings.discard(m_press);
-        setState(Idle);
+        giveUp();
         return;
     }
     m_recordings.end(m_audio);
@@ -117,6 +131,14 @@ void AssistantService::Stop()
         utterance.when = when;
         understood(press, utterance, loaded);
     });
+}
+
+void AssistantService::giveUp()
+{
+    m_silence.stop();
+    m_recordings.end({});
+    m_recordings.discard(m_press);
+    setState(Idle);
 }
 
 void AssistantService::understood(int press, const Utterance &utterance, bool loaded)

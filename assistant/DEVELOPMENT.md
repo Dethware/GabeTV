@@ -7,8 +7,9 @@ Assistant button" and "The voice assistant, step 1".
 
 ## The way through
 
-    button held          shell: ring, decodes the remote's audio
-      → D-Bus            local.assistant: Start, Audio (16 kHz PCM), Stop
+    button tapped        shell: ring, decodes the remote's audio
+      → D-Bus            local.assistant: Start, Audio (16 kHz PCM)
+      → silence          TurnEnd: who spoke has finished; the shell closes the microphone
       → recognize        Recognizer: Parakeet Ultra, text with punctuation, question or statement
       → D-Bus            Heard: the shell shows the text
       → answer           Answerer: at first the words themselves; later an LLM
@@ -27,6 +28,7 @@ who said it, and what is playing.
 |---|---|
 | `AssistantService` | `local.assistant` on the session bus; the state of a press |
 | `Engine` | The models, on a thread of their own |
+| `TurnEnd` | Hears when who spoke has finished |
 | `Recognizer`, `Voice` | Audio to text, text to audio; blocking, used by `Engine` |
 | `Answerer.h` | `Utterance` → what to say; `EchoAnswerer` repeats it |
 | `Player` | Plays her voice |
@@ -48,8 +50,18 @@ who said it, and what is playing.
   so it changes nothing. The dip is in each program's stream, in a volume PipeWire applies but
   doesn't remember (`softVolumes`), so nothing stays turned down for good. `assistant.service`
   runs `assistant restore-sound` however the service ends, for what was playing at that moment.
-- **A press always ends**: three seconds without audio count as a release, for when the shell or
-  the remote goes away while the button is held.
+- **Tap, then talk.** Letting go of the button at the end would click into the last word and, in
+  the remote's hold-to-talk mode, cut it off. So the button only starts it, and the service
+  decides when it is over: 0.8 s of silence after speech, 5 s without any, 30 s in all, or
+  another press.
+- **Silence is not the absence of sound**, as something may be playing. `TurnEnd` counts as speech
+  what the Silero detector takes for it, which leaves out music and the click, and what is no more
+  than 15 dB below the loudest of the voice so far, which leaves out a film's dialogue as long as
+  the dip and the distance keep it quieter than that. It can miss quiet speech, which the
+  recognizer still makes out, so what is recorded in 5 s without any goes to the recognizer too.
+- **A press always ends**: also after three seconds without audio, for when the shell or the
+  remote goes away while listening. The shell closes the microphone by itself after 35 s, for when
+  the service does.
 - **PipeWire's own programs** (`pw-cat`, `pw-dump`, `pw-cli`) play, record and set the volumes. Each does one
   thing for a moment, and stopping her is ending a process.
 - **espeak-ng gives the pronunciation**: the voice was trained on its phonemes, and SteamOS
@@ -74,20 +86,29 @@ the delay of the room and of Bluetooth is not measured.
 `assistant press <file>` goes the same way as the remote, so the whole path can be tried without
 speaking; `assistant transcribe <files>` only recognizes, to compare versions on saved clips.
 Logging categories: `assistant.service`, `assistant.recognizer`, `assistant.voice`,
-`assistant.player`, `assistant.dip`, `assistant.recordings`, `assistant.engine`.
+`assistant.turnend`, `assistant.player`, `assistant.dip`, `assistant.recordings`, `assistant.engine`.
 
 ## Next
 
 1. **A test set** from recordings: a quiet room, music with singing, a film with dialogue, and
    the same sentence as a statement and as a question. Later steps are measured on it.
-2. **The exact words.** The remote's sound often reaches full scale: find out from recordings
-   whether the microphone clips or the decoding goes wrong. Questions are told from statements
-   well so far; if the test set shows misses, the pitch at the end of the sentence can decide.
+2. **The exact words.** The remote's sound is decoded right and speech doesn't clip (the log,
+   "The remote's sound, and the word "weather""). What is left:
+   - Give the recognizer the words that are likely here, such as the shell's places, apps and
+     games (sherpa-onnx's hotwords, with beam search).
+   - Put how sure it is into `Utterance`: for each word and for the question mark, and what it
+     hears with the likely words when that differs.
+   - Compare recognizers on the test set: others did better on "weather", worse elsewhere.
 3. **Over the TV's sound.** Compare the dip, taking the known sound out (LocalVQE), and both.
-   Keep the simplest that works.
+   Keep the simplest that works. Loud dialogue also keeps `TurnEnd` listening until 30 s.
 4. **Who is speaking**: a short sample from each person, recorded once. It also lets VoxLock keep
    that person's voice and drop the others.
 5. **An LLM answers** in place of `EchoAnswerer`, on mikoshi.
+
+Another microphone, in the room instead of in the remote, would have no button click next to it,
+and could listen for a name instead of a button. It would hear the TV much louder compared to the
+voice, so it depends on taking the known sound out (3). The service takes 16 kHz sound from
+anywhere; only the shell's part is about the remote.
 
 Smaller ones:
 

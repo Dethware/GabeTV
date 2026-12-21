@@ -38,7 +38,7 @@ void AssistantClient::setRemote(RemoteAssistant *remote)
     m_remote = remote;
     if (m_remote) {
         connect(m_remote, &RemoteAssistant::listeningChanged, this,
-                [this] { m_remote->listening() ? press() : release(); });
+                [this] { m_remote->listening() ? press() : call(QStringLiteral("Stop")); });
         connect(m_remote, &RemoteAssistant::audio, this,
                 [this](const QByteArray &pcm) { call(QStringLiteral("Audio"), {pcm}); });
     }
@@ -48,22 +48,20 @@ void AssistantClient::setRemote(RemoteAssistant *remote)
 void AssistantClient::press()
 {
     setMessage({});
+    m_started = false;
 
     // Only the first call's answer matters: without the service all of them fail.
     const auto start = QDBusMessage::createMethodCall(Service, Path, Service, QStringLiteral("Start"));
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(start), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
         finished->deleteLater();
-        if (!finished->isError())
+        if (!finished->isError()) {
+            m_started = true;
             return;
+        }
         qCWarning(lcAssistantClient) << "the assistant's service doesn't answer:" << finished->error().message();
         onFailed(tr("The voice assistant isn't running"));
     });
-}
-
-void AssistantClient::release()
-{
-    call(QStringLiteral("Stop"));
 }
 
 void AssistantClient::call(const QString &method, const QVariantList &arguments)
@@ -75,6 +73,9 @@ void AssistantClient::call(const QString &method, const QVariantList &arguments)
 
 void AssistantClient::onStateChanged(const QString &state)
 {
+    // It has heard enough.
+    if (m_remote && m_started && state != QLatin1String("listening"))
+        m_remote->stopListening();
     // What was heard stays up while it is being answered.
     if (state == QLatin1String("idle"))
         m_hide.start();
@@ -89,6 +90,8 @@ void AssistantClient::onHeard(const QString &text, const QString &)
 
 void AssistantClient::onFailed(const QString &reason)
 {
+    if (m_remote)
+        m_remote->stopListening();
     setMessage(reason);
     m_hide.start();
 }

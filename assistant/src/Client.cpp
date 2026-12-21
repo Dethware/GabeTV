@@ -22,6 +22,8 @@ const char Help[] = R"(Commands for the voice assistant's service:
 )";
 
 constexpr int PacketMs = 20;
+// Longer than it takes the service to notice that nobody speaks any more.
+constexpr int TrailMs = 1500;
 constexpr int CallTimeoutMs = 120000;
 
 int fail(const QString &message)
@@ -54,10 +56,11 @@ int transcribe(QDBusInterface &service, const QStringList &files)
 int press(QDBusInterface &service, const QString &file)
 {
     QString error;
-    const QByteArray pcm = readWav(file, Recognizer::SampleRate, &error);
+    QByteArray pcm = readWav(file, Recognizer::SampleRate, &error);
     if (!error.isEmpty())
         return fail(file + QStringLiteral(": ") + error);
     const qsizetype packet = qsizetype(Recognizer::SampleRate) * PacketMs / 1000 * qsizetype(sizeof(qint16));
+    pcm.append(TrailMs / PacketMs * packet, '\0');
     service.call(QStringLiteral("Start"));
     for (qsizetype at = 0; at < pcm.size(); at += packet) {
         service.call(QStringLiteral("Audio"), pcm.mid(at, packet));

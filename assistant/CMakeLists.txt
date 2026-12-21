@@ -40,6 +40,8 @@ qt_add_executable(assistant
     src/Recordings.h
     src/SoundDip.cpp
     src/SoundDip.h
+    src/TurnEnd.cpp
+    src/TurnEnd.h
     src/Utterance.h
     src/Voice.cpp
     src/Voice.h

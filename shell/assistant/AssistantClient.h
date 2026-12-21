@@ -9,7 +9,8 @@
 #include <QtQml/qqmlregistration.h>
 
 // The shell's side of the voice assistant's service (../assistant, local.assistant on the
-// session bus): hands it what the remote's microphone hears, and shows what comes back.
+// session bus): hands it what the remote's microphone hears, closes the microphone when the
+// service has heard enough, and shows what comes back.
 class AssistantClient : public QObject
 {
     Q_OBJECT
@@ -39,11 +40,12 @@ private slots:
 
 private:
     void press();
-    void release();
     void call(const QString &method, const QVariantList &arguments = {});
     void setMessage(const QString &message);
 
     QPointer<RemoteAssistant> m_remote;
+    // The service has started on this press. Until then its state is about an earlier one.
+    bool m_started = false;
     QString m_message;
     // Takes the message away.
     QTimer m_hide;

@@ -29,19 +29,25 @@ const QString VoiceControlUuid = QStringLiteral("ab5e0004-5a21-4f05-bc7d-af01f61
 
 constexpr quint8 ControlAudioStart = 0x04;
 constexpr quint8 ControlAudioStop = 0x00;
+constexpr quint8 ControlSync = 0x0A;
 constexpr quint8 ControlCapsResponse = 0x0B;
 
-// GET_CAPS: protocol 1.0, codecs ADPCM 8 + 16 kHz, interaction model 3 = hold-to-talk
-// (0 = on request, 1 = press-to-talk; other values make the remote ignore the button).
+constexpr char CommandMicClose = 0x0D;
+
+// GET_CAPS: protocol 1.0, codecs ADPCM 8 + 16 kHz, interaction model 1 = press-to-talk
+// (0 = on request, 3 = hold-to-talk; other values make the remote ignore the button).
 // Layout from Google's reference remote firmware (AOSP hardware/telink/atv/refDesignRcu,
-// application/audio/gl_audio.c). The Chromecast remote answers `0b 01 00 02 03 00 a0 01 00 1a`,
-// where 03 confirms the model.
-const QByteArray GetCapsHoldToTalk = QByteArray::fromHex("0a01000003" "03");
+// application/audio/gl_audio.c). The Google TV Remote answers `0b 01 00 02 01 00 80 00 00`,
+// where the second 01 confirms the model.
+constexpr char PressToTalk = 0x01;
+const QByteArray GetCaps = QByteArray::fromHex("0a01000003") + PressToTalk;
 
 constexpr int RetryMs = 5000;
 constexpr int DecayMs = 50;
+// Longer than the voice assistant listens.
+constexpr int LimitMs = 35000;
 constexpr int SampleRate = 16000;
-// Decoded RMS (of a 20 ms packet) that counts as "loud" for the indicator.
+// Decoded RMS (of a packet) that counts as "loud" for the indicator.
 constexpr double LoudRms = 800;
 
 } // namespace
@@ -60,6 +66,10 @@ RemoteAssistant::RemoteAssistant(QObject *parent)
     // Let the level fall back when audio stops arriving.
     m_decay.setInterval(DecayMs);
     connect(&m_decay, &QTimer::timeout, this, &RemoteAssistant::decay);
+
+    m_limit.setSingleShot(true);
+    m_limit.setInterval(LimitMs);
+    connect(&m_limit, &QTimer::timeout, this, &RemoteAssistant::stopListening);
 
     subscribe();
 }
@@ -154,15 +164,12 @@ void RemoteAssistant::startNotifications(const QString &device, const QString &n
                                                                      SLOT(propertiesChanged(QDBusMessage)));
                             }
                             m_devicePath = device;
+                            m_commandPath = command;
                             m_controlPath = control;
                             m_audioPath = audio;
                             qCInfo(lcAssistant) << "listening to the voice service of" << name;
 
-                            // Ask for hold-to-talk: press → AUDIO_START + audio, release → AUDIO_STOP, no host replies.
-                            auto write =
-                                QDBusMessage::createMethodCall(Bluez, command, Characteristic, QStringLiteral("WriteValue"));
-                            write << GetCapsHoldToTalk << QVariantMap{{QStringLiteral("type"), QStringLiteral("command")}};
-                            QDBusConnection::systemBus().asyncCall(write);
+                            send(GetCaps);
                             emit connectedChanged();
                         });
             });
@@ -178,6 +185,7 @@ void RemoteAssistant::unsubscribe()
                                                 SLOT(propertiesChanged(QDBusMessage)));
     }
     m_devicePath.clear();
+    m_commandPath.clear();
     m_controlPath.clear();
     m_audioPath.clear();
     setListening(false);
@@ -206,20 +214,42 @@ void RemoteAssistant::propertiesChanged(const QDBusMessage &message)
         handleAudio(value);
 }
 
+void RemoteAssistant::send(const QByteArray &command)
+{
+    auto write = QDBusMessage::createMethodCall(Bluez, m_commandPath, Characteristic, QStringLiteral("WriteValue"));
+    write << command << QVariantMap{{QStringLiteral("type"), QStringLiteral("command")}};
+    QDBusConnection::systemBus().asyncCall(write);
+}
+
+void RemoteAssistant::stopListening()
+{
+    if (!m_listening)
+        return;
+    send(QByteArray(1, CommandMicClose) + m_stream);
+    setListening(false);
+}
+
 void RemoteAssistant::handleControl(const QByteArray &value)
 {
     if (value.isEmpty())
         return;
     const auto type = quint8(value.at(0));
     if (type == ControlAudioStart) {
-        setListening(true);
+        const bool again = m_listening;
+        m_stream = value.size() > 3 ? value.at(3) : 0;
+        // Pressed again while listening: that was all.
+        if (again)
+            stopListening();
+        else
+            setListening(true);
     } else if (type == ControlAudioStop) {
         setListening(false);
     } else if (type == ControlCapsResponse) {
-        const bool holdToTalk = value.size() > 4 && quint8(value.at(4)) == 0x03;
+        const bool pressToTalk = value.size() > 4 && value.at(4) == PressToTalk;
         qCInfo(lcAssistant) << "remote capabilities" << value.toHex(' ')
-                            << (holdToTalk ? "(hold-to-talk)" : "(NOT hold-to-talk)");
-    } else {
+                            << (pressToTalk ? "(press-to-talk)" : "(NOT press-to-talk)");
+    } else if (type != ControlSync) {
+        // A sync has the decoder's state, for hosts that lose packets; ours never differed.
         qCInfo(lcAssistant) << "voice control message" << value.toHex(' ');
     }
 }
@@ -233,7 +263,7 @@ void RemoteAssistant::handleAudio(const QByteArray &value)
     m_received += samples.size();
     emit audio(QByteArray(reinterpret_cast<const char *>(samples.constData()),
                           samples.size() * qsizetype(sizeof(qint16))));
-    // Loudness of this packet (20 ms).
+    // Loudness of this packet.
     double sum = 0;
     for (const qint16 sample : std::as_const(samples))
         sum += double(sample) * sample;
@@ -254,8 +284,10 @@ void RemoteAssistant::setListening(bool listening)
         m_decoder.reset();
         m_received = 0;
         m_decay.start();
+        m_limit.start();
     } else {
-        qCInfo(lcAssistant) << "Assistant released," << m_received / double(SampleRate) << "s of sound";
+        m_limit.stop();
+        qCInfo(lcAssistant) << "microphone closed," << m_received / double(SampleRate) << "s of sound";
     }
     emit listeningChanged();
 }

@@ -4,8 +4,8 @@
 #include <QList>
 
 // IMA ADPCM decoder for the remote's voice audio: 4-bit codes, high nibble first, 16-bit mono.
-// One decoder per recording; the remote sends no sync messages, so each recording starts from
-// predictor 0 / step index 0 and is decoded as one continuous stream.
+// One decoder per recording: each starts from predictor 0 / step index 0 and is decoded as one
+// continuous stream.
 class ImaAdpcmDecoder
 {
 public:

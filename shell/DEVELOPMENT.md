@@ -589,13 +589,14 @@ there for games with Joy-Cons, which the Google TV Remote's connection makes dro
 ### Assistant (`assistant/RemoteAssistant.*`, `assistant/ImaAdpcm.*`, `assistant/AssistantClient.*`, `assistant/AssistantIndicator.qml`, `assistant/AssistantMessage.qml`)
 
 The remote's Android TV Voice GATT service over bluez D-Bus (no root). On (re)subscribing it
-asks the remote for the hold-to-talk model. While Assistant is held, the audio (IMA ADPCM,
-16 kHz) is decoded and its level drives the ring. Protocol notes: the log, "Voice protocol
-details".
+asks the remote for the press-to-talk model: a press opens the microphone, and it stays open until
+the shell closes it. The audio (IMA ADPCM, 16 kHz) is decoded and its level drives the ring.
+Protocol notes: the log, "Voice protocol details".
 
 `AssistantClient` passes the decoded audio on to the voice assistant's service
-(`local.assistant` on the session bus, [../assistant](../assistant/DEVELOPMENT.md)) and has the
-text it understood for `AssistantMessage`, or that the service isn't running.
+(`local.assistant` on the session bus, [../assistant](../assistant/DEVELOPMENT.md)), which
+decides when it has heard enough: the microphone is closed when its state leaves "listening". It
+has the text it understood for `AssistantMessage`, or that the service isn't running.
 
 ### Other
 

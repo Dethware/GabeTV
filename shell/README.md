@@ -78,7 +78,7 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
 - **Any resolution**: the interface keeps its proportions from 1080p to 4K, and photos and
   YouTube are shown at the screen's full resolution. When the resolution changes, the shell
   restarts itself (a couple of seconds).
-- **Assistant button**: hold it and speak. A ring follows your voice; when you let go, your
+- **Assistant button**: tap it, let go, and speak. A ring follows your voice; when you stop, your
   words appear and GLaDOS says them back. It needs the voice assistant
   ([../assistant/README.md](../assistant/README.md)).
 

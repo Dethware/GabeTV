@@ -1,7 +1,7 @@
 import QtQuick
 import TvShell.Assistant
 
-// Shown while the remote's Assistant button is held: a ring that grows with the voice level.
+// Shown while the remote's microphone is open: a ring that grows with the voice level.
 Item {
     id: indicator
 

@@ -1,13 +1,19 @@
 # Voice assistant
 
-Hold the remote's Assistant button and speak: what the TV plays gets quieter, your words appear
-on the screen, and GLaDOS says them back. Then the sound returns. That is all she does so far;
-answering comes later.
+Tap the remote's Assistant button, let go, and speak: what the TV plays gets quieter, your words
+appear on the screen, and GLaDOS says them back. Then the sound returns. That is all she does so
+far; answering comes later.
+
+- She stops listening when you have been silent for almost a second, or when you press the button
+  again. A long pause in the middle of a sentence ends it too. If you say nothing, she gives up
+  after five seconds.
+- Holding the button while you speak works as well, but let go only after the last word: the
+  button's click is loud in the microphone.
 
 - It understands English best, and 24 other European languages, among them Czech and Swedish.
   Her voice is English only.
 - Everything happens on the Steam Machine. Nothing you say leaves it.
-- Pressing the button again interrupts her.
+- Pressing the button while she speaks interrupts her.
 - In a game or an app she still hears and speaks, but the words show only on the TV's home
   screen.
 - The first press after a while takes a moment longer. When nobody has spoken for five
@@ -52,6 +58,6 @@ This deletes the recordings as well.
 
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0),
 [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra) by Moondream, from NVIDIA's
-Parakeet (CC-BY-4.0), and the GLaDOS voice of
-[dnhkng/GLaDOS](https://github.com/dnhkng/GLaDOS). They are downloaded, not part of this
+Parakeet (CC-BY-4.0), [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), and the GLaDOS
+voice of [dnhkng/GLaDOS](https://github.com/dnhkng/GLaDOS). They are downloaded, not part of this
 repository.

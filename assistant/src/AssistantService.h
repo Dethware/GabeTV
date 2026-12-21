@@ -4,6 +4,7 @@
 #include "Player.h"
 #include "Recordings.h"
 #include "SoundDip.h"
+#include "TurnEnd.h"
 
 #include <QByteArray>
 #include <QDBusContext>
@@ -18,9 +19,11 @@ class Answerer;
 //
 //   busctl --user introspect local.assistant /local/assistant
 //
-// One press of the Assistant button is Start, Audio as it arrives, Stop. The state goes from
-// listening through thinking and speaking back to idle; Heard says what was understood. A
-// new Start cuts off whatever the last press was still doing.
+// One press of the Assistant button is Start, then Audio as it arrives. Listening ends by
+// itself when who spoke is silent (TurnEnd), or with Stop; Audio after that is ignored, and
+// whoever sends it should stop once the state isn't "listening" any more. The state goes on
+// through thinking and speaking back to idle; Heard says what was understood. A new Start
+// cuts off whatever the last press was still doing.
 class AssistantService : public QObject, protected QDBusContext
 {
     Q_OBJECT
@@ -31,7 +34,7 @@ class AssistantService : public QObject, protected QDBusContext
     Q_PROPERTY(bool Recording READ recording)
 
 public:
-    // `models`: see Engine.
+    // `models`: see Engine; and silero_vad.onnx in it, for TurnEnd.
     explicit AssistantService(const QString &models, QObject *parent = nullptr);
     ~AssistantService() override;
 
@@ -42,6 +45,7 @@ public slots:
     Q_SCRIPTABLE void Start();
     // 16-bit little-endian mono at 16 kHz.
     Q_SCRIPTABLE void Audio(const QByteArray &pcm);
+    // Ends the listening at once.
     Q_SCRIPTABLE void Stop();
 
     Q_SCRIPTABLE void Say(const QString &text);
@@ -58,6 +62,8 @@ signals:
 
 private:
     void setState(const QString &state);
+    // Ends a press with nothing in it.
+    void giveUp();
     void understood(int press, const Utterance &utterance, bool loaded);
     void speak(int press, const QString &text);
 
@@ -72,7 +78,8 @@ private:
     int m_press = 0;
     QDateTime m_when;
     QByteArray m_audio;
-    // Ends a press whose Stop never comes (the shell or the remote gone).
+    TurnEnd m_turnEnd;
+    // Ends a press whose sound stops coming (the shell or the remote gone).
     QTimer m_silence;
     // Unloads the models when nobody has spoken for a while.
     QTimer m_unload;
