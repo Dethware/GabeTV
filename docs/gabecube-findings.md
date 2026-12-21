@@ -6726,6 +6726,46 @@ Philips answered the second one in 50 ms), so a timeout there says nothing.
   `seats[target].style = NpadStyleIndex::JoyconDual` lets `Apply` leave Player 2 as
   `SetNpadMode` set it up.
 
+## A voice for the Assistant button (2026-12-21)
+
+The goal: what is said into the remote becomes a prompt for an LLM, with facts about it (question
+or statement, who said it), answered in GLaDOS's voice. Until there is an LLM, she repeats it.
+The design and the steps: `assistant/DEVELOPMENT.md`.
+
+- **Decided with the user:** mostly English; the TV's sound dips while the button is held (rather
+  than pausing what plays); voice clips may be stored on gabecube for testing. Of the tone of
+  voice, what matters is question or statement.
+- **Recognizer: Parakeet Ultra** (0.6B, a post-trained Parakeet TDT v3, CC-BY-4.0), int8 through
+  sherpa-onnx 2.0.4. Its card gives word error rates on FLEURS of 3.55 % English, 9.97 % Czech and
+  11.57 % Swedish. Cohere Transcribe 2 Nano (14 languages) has neither Czech nor Swedish; Parakeet
+  Redux (ternary, smaller) is weaker in noise by its own card.
+- **Measured on gabecube**, with music playing and no game, each a fresh process with prebuilt
+  sherpa-onnx, run with `nice`:
+
+  | | Audio | Time to compute | Peak memory |
+  |---|---|---|---|
+  | Parakeet Ultra, 4 threads | 14.0 s | 0.68–0.73 s | 1.1–1.2 GB |
+  | Parakeet Ultra, 6 threads | 14.0 s | 0.56–0.62 s | 1.1–1.2 GB |
+  | Parakeet Ultra, 4 threads | 3.2 s | 0.17 s | 1.0 GB |
+  | GLaDOS voice (Piper), 4 threads | 3.1–3.2 s made | 0.11–0.12 s | 0.26 GB |
+  | VoxLock, 2 threads | 14.0 s | 2.9 s | 0.2 GB |
+
+  Loading Parakeet took 1.3 s on top.
+- **VoxLock** (keeps one voice, given 3 s of it; Apache-2.0) on its own two-speaker sample:
+  Parakeet wrote nonsense without it ("This pointer being previously insured in the king…") and a
+  sensible sentence with it. One clip, from its author; singing is untested.
+- **"?" from the intonation alone: not known.** Parakeet wrote "." for four sentences made as
+  questions ("The movie is over?") by GLaDOS's voice and three Kokoro voices, and "?" for "What
+  time is it", with or without the question mark. But the made questions don't clearly rise at
+  the end (pitch measured), so this says nothing about real ones. Needs clips of real people.
+- sherpa-onnx 2 no longer turns text into phonemes with espeak-ng. Its English word list
+  (`lexicon-en-us.txt`) works with the GLaDOS voice: Parakeet understood what she said.
+- **Taking out the TV's sound:** all of it comes from this machine, so the exact signal is known
+  (the output's monitor, as the visualizer records it). LocalVQE (Apache-2.0, C++, CPU) is made
+  for that. Not tried.
+- An aside from the user: a "MIDI for voices", speech sent as very compact data and rebuilt in any
+  voice at the other end. Not part of this.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

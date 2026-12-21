@@ -696,7 +696,8 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   interface: can the machine sleep now, did a remote wake it. Today `RemoteLink` watches
   paired Google remotes and only says whether the active one is the Chromecast one (`mustLetGo`); the idle
   chain holds the quirk's rules. `RemoteAssistant` is the voice piece.
-- Hand the Assistant audio to speech recognition.
+- Hand the Assistant audio to the voice assistant service
+  ([../assistant/DEVELOPMENT.md](../assistant/DEVELOPMENT.md)).
 - Photos: smarter framing for 4:3 and 3:4 on 16:9 (faces? crop/zoom), timeline and people,
   seeking and progress for videos.
 - More apps in Home (music), more places (emulators).

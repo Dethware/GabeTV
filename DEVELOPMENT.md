@@ -170,7 +170,10 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
 4. User profiles: a system of its own, to be built from the ground up. They apply to
    photos (each person's own Immich photos and memories), YouTube, Eden (its user and
    saves) and probably some of the settings.
-5. Long term, a base of our own in place of stock SteamOS, with Steam as one program among
+5. A voice assistant on the remote's Assistant button: speech recognition on the machine, and
+   answers in GLaDOS's voice ([assistant/DEVELOPMENT.md](assistant/DEVELOPMENT.md)). At first
+   she repeats what was said; later an LLM on mikoshi answers.
+6. Long term, a base of our own in place of stock SteamOS, with Steam as one program among
    others rather than the session everything lives in. Steam in a gamescope of its own,
    nested as one window, was tried by hand: no menu hangs, about 1 % slower, with a few
    settings it needs ([log](docs/gabecube-findings.md), "Steam in a nested gamescope").
