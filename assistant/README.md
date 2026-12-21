@@ -1,8 +1,8 @@
 # Voice assistant
 
-Hold the remote's Assistant button and speak: the TV's sound goes down while you do, your words
-appear on the screen, and GLaDOS says them back. That is all she does so far; answering comes
-later.
+Hold the remote's Assistant button and speak: what the TV plays gets quieter, your words appear
+on the screen, and GLaDOS says them back. Then the sound returns. That is all she does so far;
+answering comes later.
 
 - It understands English best, and 24 other European languages, among them Czech and Swedish.
   Her voice is English only.

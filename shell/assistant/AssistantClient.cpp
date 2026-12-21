@@ -13,7 +13,6 @@ const QString Service = QStringLiteral("local.assistant");
 const QString Path = QStringLiteral("/local/assistant");
 
 constexpr int MessageMs = 4000;
-constexpr int SettleMs = 1000;
 
 } // namespace
 
@@ -23,9 +22,6 @@ AssistantClient::AssistantClient(QObject *parent)
     m_hide.setSingleShot(true);
     m_hide.setInterval(MessageMs);
     connect(&m_hide, &QTimer::timeout, this, [this] { setMessage({}); });
-    m_settle.setSingleShot(true);
-    m_settle.setInterval(SettleMs);
-    connect(&m_settle, &QTimer::timeout, this, [this] { setChangesVolume(false); });
 
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.connect(Service, Path, Service, QStringLiteral("StateChanged"), this, SLOT(onStateChanged(QString)));
@@ -52,8 +48,6 @@ void AssistantClient::setRemote(RemoteAssistant *remote)
 void AssistantClient::press()
 {
     setMessage({});
-    m_settle.stop();
-    setChangesVolume(true);
 
     // Only the first call's answer matters: without the service all of them fail.
     const auto start = QDBusMessage::createMethodCall(Service, Path, Service, QStringLiteral("Start"));
@@ -70,7 +64,6 @@ void AssistantClient::press()
 void AssistantClient::release()
 {
     call(QStringLiteral("Stop"));
-    m_settle.start();
 }
 
 void AssistantClient::call(const QString &method, const QVariantList &arguments)
@@ -106,12 +99,4 @@ void AssistantClient::setMessage(const QString &message)
         return;
     m_message = message;
     emit messageChanged();
-}
-
-void AssistantClient::setChangesVolume(bool changes)
-{
-    if (m_changesVolume == changes)
-        return;
-    m_changesVolume = changes;
-    emit changesVolumeChanged();
 }

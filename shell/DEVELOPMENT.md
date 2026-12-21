@@ -595,9 +595,7 @@ details".
 
 `AssistantClient` passes the decoded audio on to the voice assistant's service
 (`local.assistant` on the session bus, [../assistant](../assistant/DEVELOPMENT.md)) and has the
-text it understood for `AssistantMessage`, or that the service isn't running. The service turns
-the output's volume down for as long as the button is held; `changesVolume` keeps the volume
-display from showing that.
+text it understood for `AssistantMessage`, or that the service isn't running.
 
 ### Other
 

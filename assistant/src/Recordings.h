@@ -16,8 +16,7 @@ class QProcess;
 //   <time>.tv.wav    what the machine played, from TvLeadMs before the press: 48 kHz stereo
 //   <time>.json      what was understood, and how the two line up
 //
-// The machine's sound is the default output's monitor, before the output's volume, so the
-// dip isn't in it.
+// The machine's sound is the default output's monitor: what the room gets, dip and all.
 class Recordings : public QObject
 {
     Q_OBJECT

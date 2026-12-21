@@ -17,7 +17,7 @@ namespace {
 // More than this gains little on gabecube's six cores.
 constexpr int Threads = 4;
 
-// The remote's microphone is quiet (speech peaks at about 7 % of full scale).
+// The Chromecast remote's microphone is quiet (speech peaks at about 7 % of full scale).
 constexpr float TargetPeak = 0.7f;
 constexpr float MaxGain = 20;
 

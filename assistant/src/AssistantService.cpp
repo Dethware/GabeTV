@@ -68,6 +68,11 @@ void AssistantService::setState(const QString &state)
         return;
     m_state = state;
     emit StateChanged(state);
+    // From the press until the answer is over.
+    if (state == Idle)
+        m_dip.restore();
+    else
+        m_dip.lower();
 }
 
 void AssistantService::Start()
@@ -81,7 +86,6 @@ void AssistantService::Start()
     // While the user speaks, which takes longer.
     m_engine.load();
     setState(Listening);
-    m_dip.lower();
 }
 
 void AssistantService::Audio(const QByteArray &pcm)
@@ -101,7 +105,6 @@ void AssistantService::Stop()
     if (m_state != Listening)
         return;
     m_silence.stop();
-    m_dip.restore();
     if (m_audio.size() < MinimumBytes) {
         m_recordings.end({});
         m_recordings.discard(m_press);

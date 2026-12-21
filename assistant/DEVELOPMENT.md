@@ -30,7 +30,7 @@ who said it, and what is playing.
 | `Recognizer`, `Voice` | Audio to text, text to audio; blocking, used by `Engine` |
 | `Answerer.h` | `Utterance` → what to say; `EchoAnswerer` repeats it |
 | `Player` | Plays her voice |
-| `SoundDip` | The output's volume while someone speaks |
+| `SoundDip` | Turns down what else plays during a press and its answer |
 | `Recordings` | Saves presses while that is switched on |
 | `Client`, `Wav` | The commands (`assistant help`) and their files |
 
@@ -43,13 +43,14 @@ who said it, and what is playing.
 - **Loaded on the press**, unloaded after five idle minutes: the recognizer takes 1.3 s to load
   on gabecube, which the speaking hides, and over 1 GB of memory, which a game may need. If
   memory runs out, the service goes before a game does (`OOMScoreAdjust`).
-- **The sound dips while the button is held**, on the output, so it works for every program. The
-  volume to go back to is in a file while it is down, because PipeWire remembers an output's
-  volume across restarts: `assistant.service` runs `assistant restore-sound` however the service
-  ends. The dip is over before she speaks, as it would turn her down too.
+- **The sound dips from the press until she has answered**, for every program but her own voice.
+  Not on the output: HDMI has no volume, and PipeWire leaves the output's volume to the hardware,
+  so it changes nothing. The dip is in each program's stream, in a volume PipeWire applies but
+  doesn't remember (`softVolumes`), so nothing stays turned down for good. `assistant.service`
+  runs `assistant restore-sound` however the service ends, for what was playing at that moment.
 - **A press always ends**: three seconds without audio count as a release, for when the shell or
   the remote goes away while the button is held.
-- **PipeWire's own programs** (`pw-cat`, `wpctl`) play, record and set the volume. Each does one
+- **PipeWire's own programs** (`pw-cat`, `pw-dump`, `pw-cli`) play, record and set the volumes. Each does one
   thing for a moment, and stopping her is ending a process.
 - **espeak-ng gives the pronunciation**: the voice was trained on its phonemes, and SteamOS
   ships the program. sherpa-onnx's word list is the fallback should SteamOS drop it; it leaves
@@ -64,8 +65,7 @@ who said it, and what is playing.
 
 `assistant record on` keeps recording the output's monitor, so that a saved press has the
 machine's sound from a second before it: the room hears the machine later than the monitor does,
-by the TV's and the soundbar's delay. The monitor is before the output's volume, so the dip isn't
-in it. `microphoneDelayMs` in the `.json` is the time from the press to the remote's first packet;
+by the TV's and the soundbar's delay. The monitor is what the room gets, dip and all. `microphoneDelayMs` in the `.json` is the time from the press to the remote's first packet;
 the delay of the room and of Bluetooth is not measured.
 
 ## Building and trying
@@ -80,8 +80,9 @@ Logging categories: `assistant.service`, `assistant.recognizer`, `assistant.voic
 
 1. **A test set** from recordings: a quiet room, music with singing, a film with dialogue, and
    the same sentence as a statement and as a question. Later steps are measured on it.
-2. **Questions.** If the recognizer writes "?" only from the wording, the pitch at the end of the
-   sentence decides.
+2. **The exact words.** The remote's sound often reaches full scale: find out from recordings
+   whether the microphone clips or the decoding goes wrong. Questions are told from statements
+   well so far; if the test set shows misses, the pitch at the end of the sentence can decide.
 3. **Over the TV's sound.** Compare the dip, taking the known sound out (LocalVQE), and both.
    Keep the simplest that works.
 4. **Who is speaking**: a short sample from each person, recorded once. It also lets VoxLock keep
@@ -92,5 +93,5 @@ Smaller ones:
 
 - The words only show on the shell's own screen, not over a game or an app (the shell's
   planned overlay layer).
-- What plays goes on at full volume while she speaks. Turning down everything but her needs
-  the volume of each program's stream instead of the output's.
+- A program that sends its sound undecoded (a film passed through to the soundbar) can't be
+  turned down by PipeWire. Pausing it, over MPRIS, would be the way.

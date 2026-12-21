@@ -6785,6 +6785,27 @@ output, on the workstation; not on gabecube yet, and with made speech, not a per
 - Memory of the service: 20 MB at the start, 1.08 GB with the models loaded, 48 MB after they were
   unloaded five idle minutes later.
 
+## The voice assistant on gabecube: the dip did nothing (2026-12-21)
+
+First try with the real remote and a person, music playing. The user: it tells questions from
+statements; the words are sometimes not exact, but it seems OK; the music didn't dip at all.
+
+- **Questions:** three presses in a row gave 6 characters each, as question, question, statement.
+  *Inferred:* the same word said in two ways, so Parakeet does hear the intonation. No recordings
+  to confirm it.
+- **The output's volume does nothing on HDMI.** At `wpctl set-volume 0.4` the sink's
+  `channelVolumes` went to 0.064, but its `softVolumes` (what PipeWire applies) stayed at 1.0:
+  the card's route claims a hardware volume (`volumeBase` 0, `volumeStep` 3.4e38), which HDMI
+  doesn't have. The null output in the test container has a software volume, so it worked there.
+- **What works: `softVolumes` on each program's stream** (`pw-cli set-param <id> Props`). On the
+  music, measured at the output's monitor: −8.3 dBFS before, −32.1 during, −9.3 after. WirePlumber
+  remembers a stream's `channelVolumes` (`~/.local/state/wireplumber/stream-properties`) but not
+  this, so it can't get stuck. Now the dip lasts until she has answered.
+- **The Google TV Remote's microphone is loud**, unlike the Chromecast remote's (7 % of full
+  scale): five of eight presses reached full scale. Either it clips, or the decoding drifts now
+  and then (its packets are 128 bytes, the old remote's 160). May be behind the inexact words.
+  Needs a recording to tell.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

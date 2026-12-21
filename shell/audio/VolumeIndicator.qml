@@ -9,8 +9,6 @@ Rectangle {
     id: indicator
 
     required property SystemVolume volume
-    // The volume is being changed by the machine for a moment: not worth showing.
-    property bool quiet: false
 
     readonly property real level: Math.max(0, Math.min(1, volume.volume))
 
@@ -35,10 +33,7 @@ Rectangle {
 
     Connections {
         target: indicator.volume
-        function onAdjusted() {
-            if (!indicator.quiet)
-                indicator.show()
-        }
+        function onAdjusted() { indicator.show() }
         function onKeyPressed() { indicator.show() }
     }
 

@@ -984,6 +984,5 @@ Window {
         anchors.top: parent.top
         anchors.margins: 48
         volume: systemVolume
-        quiet: assistantClient.changesVolume
     }
 }
