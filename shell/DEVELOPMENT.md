@@ -598,6 +598,11 @@ Protocol notes: the log, "Voice protocol details".
 decides when it has heard enough: the microphone is closed when its state leaves "listening". It
 has the text it understood for `AssistantMessage`, or that the service isn't running.
 
+Over an app whose manifest has `voiceSearch` (YouTube) the words are a search: `searchService` is
+then the web app's bus name, the assistant's service is asked for the words only (`Dictate`), and
+they go to the web app without the full stop at the end (`../apps/webapp/DEVELOPMENT.md`, Voice
+search), as does everything the shell would show about it.
+
 ### Other
 
 - **Settings** (`SettingsPage.qml`, `SettingRow.qml`, `AlbumPicker.qml`,

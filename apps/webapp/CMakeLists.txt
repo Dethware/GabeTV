@@ -38,10 +38,13 @@ qt_add_qml_module(webapp
         Site.h
         SiteSettings.cpp
         SiteSettings.h
+        VoiceSearch.cpp
+        VoiceSearch.h
     DEPENDENCIES
         QtQuick
         TARGET tvshared_app
         TARGET tvshared_input
+        TARGET tvshared_ui
 )
 
 # The generated type registration includes the headers by name.
@@ -57,4 +60,6 @@ target_link_libraries(webapp
         tvshared_appplugin
         tvshared_input
         tvshared_inputplugin
+        tvshared_ui
+        tvshared_uiplugin
 )

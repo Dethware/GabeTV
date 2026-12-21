@@ -78,6 +78,17 @@ void AssistantService::setState(const QString &state)
 
 void AssistantService::Start()
 {
+    listen(true);
+}
+
+void AssistantService::Dictate()
+{
+    listen(false);
+}
+
+void AssistantService::listen(bool answer)
+{
+    m_answer = answer;
     m_player.stop();
     ++m_press;
     m_when = QDateTime::currentDateTime();
@@ -152,7 +163,7 @@ void AssistantService::understood(int press, const Utterance &utterance, bool lo
         return;
     }
     emit Heard(utterance.text, kindName(utterance.kind));
-    if (utterance.text.isEmpty()) {
+    if (utterance.text.isEmpty() || !m_answer) {
         setState(Idle);
         return;
     }

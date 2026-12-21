@@ -15,6 +15,9 @@ Assistant button" and "The voice assistant, step 1".
       → answer           Answerer: at first the words themselves; later an LLM
       → speak            Voice: GLaDOS's voice; Player: on the default output
 
+With `Dictate` instead of `Start` it ends at Heard: whoever pressed only wants the words. The
+shell does so over an app that searches by voice (YouTube; `../shell/DEVELOPMENT.md`, Assistant).
+
 The shell keeps the button, the ring and what is on screen (`../shell/DEVELOPMENT.md`,
 Assistant). The service is separate so that a crash in a model, or its memory, isn't the
 shell's.

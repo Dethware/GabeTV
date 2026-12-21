@@ -41,6 +41,9 @@ class ManagedApp : public QObject
     // Leaving via the app's own LeaveApp returns to where it was opened from (shell page,
     // Steam or a game).
     Q_PROPERTY(bool returnToOrigin READ returnToOrigin WRITE setReturnToOrigin NOTIFY manifestChanged)
+    // A web app that searches for what is said into the remote while it is on screen
+    // (apps/webapp, VoiceSearch).
+    Q_PROPERTY(bool voiceSearch READ voiceSearch WRITE setVoiceSearch NOTIFY manifestChanged)
     // May show in the shell's top bar when not on screen.
     Q_PROPERTY(bool nowPlayingBar READ nowPlayingBar WRITE setNowPlayingBar NOTIFY manifestChanged)
     // Counts as foreground watching while on screen and any other app is playing (visualizer).
@@ -107,6 +110,8 @@ public:
     void setCoverIcon(bool cover);
     bool returnToOrigin() const { return m_returnToOrigin; }
     void setReturnToOrigin(bool value);
+    bool voiceSearch() const { return m_voiceSearch; }
+    void setVoiceSearch(bool value);
     bool nowPlayingBar() const { return m_nowPlayingBar; }
     void setNowPlayingBar(bool value);
     bool watchesPlayback() const { return m_watchesPlayback; }
@@ -232,6 +237,7 @@ private:
     SwitchGame *m_switchGame = nullptr;
     bool m_coverIcon = false;
     bool m_returnToOrigin = false;
+    bool m_voiceSearch = false;
     bool m_nowPlayingBar = false;
     bool m_watchesPlayback = false;
     bool m_confirmBeforeGame = false;

@@ -145,6 +145,7 @@ std::pair<ManagedApp *, QString> AppRegistry::loadManifest(const QString &path)
     app->setAlwaysResume(obj.value(QStringLiteral("alwaysResume")).toBool(false));
     app->setAudioOnly(obj.value(QStringLiteral("audioOnly")).toBool(false));
     app->setReturnToOrigin(obj.value(QStringLiteral("returnToOrigin")).toBool(false));
+    app->setVoiceSearch(obj.value(QStringLiteral("voiceSearch")).toBool(false));
     app->setNowPlayingBar(obj.value(QStringLiteral("nowPlayingBar")).toBool(false));
     app->setWatchesPlayback(obj.value(QStringLiteral("watchesPlayback")).toBool(false));
     app->setConfirmBeforeGame(obj.value(QStringLiteral("confirmBeforeGame")).toBool(false));

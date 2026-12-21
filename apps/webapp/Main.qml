@@ -5,6 +5,7 @@ import QtWebChannel
 import QtWebEngine
 import TvShared.App
 import TvShared.Input
+import TvShared.Ui
 import WebApp
 
 // One site, full screen (DEVELOPMENT.md, "How it works"). The page is told what it needs
@@ -17,6 +18,7 @@ Window {
     required property Site site
     required property SiteSettings settings
     required property MediaKind mediaKind
+    required property VoiceSearch voiceSearch
 
     visible: true
     visibility: Window.FullScreen
@@ -73,6 +75,17 @@ Window {
         function onResumeRequested() {
             console.info("asked to continue")
             root.resumeWanted = true
+        }
+    }
+
+    Connections {
+        target: root.voiceSearch
+        function onSearchRequested(text) {
+            view.runJavaScript(`globalThis.webapp && webapp.search ? webapp.search(${JSON.stringify(text)}) : false`, searched => {
+                console.info(searched === true ? "searched" : "can't search here")
+                if (searched !== true)
+                    root.voiceSearch.showMessage(qsTr("Can't search here"))
+            })
         }
     }
 
@@ -268,5 +281,12 @@ Window {
             userScripts.collection = own.concat(root.site.scripts)
             url = root.site.url
         }
+    }
+
+    Caption {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
+        text: root.voiceSearch.listening ? qsTr("Listening…") : root.voiceSearch.message
     }
 }

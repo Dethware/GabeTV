@@ -4,6 +4,7 @@ Tap the remote's Assistant button, let go, and speak: what the TV plays gets qui
 appear on the screen, and GLaDOS says them back. Then the sound returns. That is all she does so
 far; answering comes later.
 
+- In YouTube she doesn't answer: what you say is searched for there.
 - She stops listening when you have been silent for almost a second, or when you press the button
   again. A long pause in the middle of a sentence ends it too. If you say nothing, she gives up
   after five seconds.
@@ -12,7 +13,8 @@ far; answering comes later.
 
 - It understands English best, and 24 other European languages, among them Czech and Swedish.
   Her voice is English only.
-- Everything happens on the Steam Machine. Nothing you say leaves it.
+- Your voice stays on the Steam Machine: it is turned into text there. Only a search in YouTube
+  goes further, as text, the same as if you had typed it.
 - Pressing the button while she speaks interrupts her.
 - In a game or an app she still hears and speaks, but the words show only on the TV's home
   screen.

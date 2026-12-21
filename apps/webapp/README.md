@@ -16,6 +16,10 @@ when the shell restarts.
   top bar shows it, and OK there opens YouTube. Songs, music videos and podcasts keep
   playing instead and show in the top bar, where OK pauses and continues them; paused
   there for ten minutes, they're done. Which kinds keep playing is up to you (Settings).
+- Search YouTube by voice: tap the remote's Assistant button and say what you're looking for. The
+  results open with the first one selected. Your voice is turned into text on the machine
+  (the voice assistant, [../../assistant/README.md](../../assistant/README.md), has to be
+  installed); YouTube gets only the text.
 - When something else starts playing (a film in Jellyfin, a game), YouTube pauses and stays
   paused.
 - Signing in to YouTube: it shows a code to enter at `youtube.com/activate` on a phone.

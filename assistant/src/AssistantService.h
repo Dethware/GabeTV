@@ -43,6 +43,8 @@ public:
 
 public slots:
     Q_SCRIPTABLE void Start();
+    // Instead of Start: only the words are wanted (Heard), no answer.
+    Q_SCRIPTABLE void Dictate();
     // 16-bit little-endian mono at 16 kHz.
     Q_SCRIPTABLE void Audio(const QByteArray &pcm);
     // Ends the listening at once.
@@ -62,6 +64,7 @@ signals:
 
 private:
     void setState(const QString &state);
+    void listen(bool answer);
     // Ends a press with nothing in it.
     void giveUp();
     void understood(int press, const Utterance &utterance, bool loaded);
@@ -76,6 +79,8 @@ private:
     QString m_state;
     // Counts presses (and Say); what comes back for an earlier one is dropped.
     int m_press = 0;
+    // Whether the press gets an answer, or was only Dictate.
+    bool m_answer = true;
     QDateTime m_when;
     QByteArray m_audio;
     TurnEnd m_turnEnd;

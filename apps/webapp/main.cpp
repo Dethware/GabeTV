@@ -5,6 +5,7 @@
 #include "ScaleToScreen.h"
 #include "Site.h"
 #include "SiteSettings.h"
+#include "VoiceSearch.h"
 
 #include <QDir>
 #include <QGuiApplication>
@@ -14,6 +15,7 @@
 
 Q_IMPORT_QML_PLUGIN(TvShared_AppPlugin)
 Q_IMPORT_QML_PLUGIN(TvShared_InputPlugin)
+Q_IMPORT_QML_PLUGIN(TvShared_UiPlugin)
 
 namespace {
 
@@ -49,6 +51,8 @@ int main(int argc, char *argv[])
         return 1;
     }
     SiteSettings settings(name);
+    // Before MediaKind, which takes the name on the bus that both are found under.
+    VoiceSearch voiceSearch;
     MediaKind mediaKind(name);
     qInfo("%s from %s", qPrintable(site.title()), qPrintable(site.url()));
 
@@ -57,6 +61,7 @@ int main(int argc, char *argv[])
         {QStringLiteral("site"), QVariant::fromValue(&site)},
         {QStringLiteral("settings"), QVariant::fromValue(&settings)},
         {QStringLiteral("mediaKind"), QVariant::fromValue(&mediaKind)},
+        {QStringLiteral("voiceSearch"), QVariant::fromValue(&voiceSearch)},
     });
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,

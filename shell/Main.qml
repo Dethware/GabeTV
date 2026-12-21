@@ -510,6 +510,8 @@ Window {
     AssistantClient {
         id: assistantClient
         remote: assistant
+        searchService: baseLayer.frontAppOnScreen && root.shownApp !== null && root.shownApp.voiceSearch
+                       ? root.shownApp.mediaKindName : ""
     }
 
     // Quick Access gives no X11 signal; Steam's log is the only trace of it. Stepping aside moves

@@ -7,6 +7,7 @@
     "windowClass": "webapp-youtube",
     "mprisName": "org.mpris.MediaPlayer2.chromium.instance",
     "mediaKindName": "local.webapp.youtube",
+    "voiceSearch": true,
     "returnToOrigin": true,
     "nowPlayingBar": true,
     "closeAfter": 0,

@@ -12,7 +12,20 @@ namespace {
 const QString Service = QStringLiteral("local.assistant");
 const QString Path = QStringLiteral("/local/assistant");
 
+// A web app's voice search (apps/webapp/VoiceSearch.h).
+const QString VoicePath = QStringLiteral("/local/webapp/voice");
+const QString VoiceInterface = QStringLiteral("local.webapp.Voice");
+
 constexpr int MessageMs = 4000;
+
+// As one would type it: without the full stop or question mark the recognizer ends with.
+QString searchTerms(const QString &text)
+{
+    qsizetype end = text.size();
+    while (end > 0 && (text.at(end - 1).isSpace() || QStringLiteral(".,?!…").contains(text.at(end - 1))))
+        --end;
+    return text.first(end).trimmed();
+}
 
 } // namespace
 
@@ -38,20 +51,32 @@ void AssistantClient::setRemote(RemoteAssistant *remote)
     m_remote = remote;
     if (m_remote) {
         connect(m_remote, &RemoteAssistant::listeningChanged, this,
-                [this] { m_remote->listening() ? press() : call(QStringLiteral("Stop")); });
+                [this] { m_remote->listening() ? press() : release(); });
         connect(m_remote, &RemoteAssistant::audio, this,
                 [this](const QByteArray &pcm) { call(QStringLiteral("Audio"), {pcm}); });
     }
     emit remoteChanged();
 }
 
+void AssistantClient::setSearchService(const QString &service)
+{
+    if (m_searchService == service)
+        return;
+    m_searchService = service;
+    emit searchServiceChanged();
+}
+
 void AssistantClient::press()
 {
+    m_searchIn = m_searchService;
+    if (!m_searchIn.isEmpty())
+        tellApp(QStringLiteral("Listening"), true);
     setMessage({});
     m_started = false;
 
     // Only the first call's answer matters: without the service all of them fail.
-    const auto start = QDBusMessage::createMethodCall(Service, Path, Service, QStringLiteral("Start"));
+    const auto start = QDBusMessage::createMethodCall(
+        Service, Path, Service, m_searchIn.isEmpty() ? QStringLiteral("Start") : QStringLiteral("Dictate"));
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(start), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
         finished->deleteLater();
@@ -62,6 +87,20 @@ void AssistantClient::press()
         qCWarning(lcAssistantClient) << "the assistant's service doesn't answer:" << finished->error().message();
         onFailed(tr("The voice assistant isn't running"));
     });
+}
+
+void AssistantClient::release()
+{
+    call(QStringLiteral("Stop"));
+    if (!m_searchIn.isEmpty())
+        tellApp(QStringLiteral("Listening"), false);
+}
+
+void AssistantClient::tellApp(const QString &method, const QVariant &argument)
+{
+    auto message = QDBusMessage::createMethodCall(m_searchIn, VoicePath, VoiceInterface, method);
+    message << argument;
+    QDBusConnection::sessionBus().call(message, QDBus::NoBlock);
 }
 
 void AssistantClient::call(const QString &method, const QVariantList &arguments)
@@ -85,13 +124,28 @@ void AssistantClient::onStateChanged(const QString &state)
 
 void AssistantClient::onHeard(const QString &text, const QString &)
 {
-    setMessage(text.isEmpty() ? tr("I didn't catch that") : text);
+    const QString nothing = tr("I didn't catch that");
+    if (m_searchIn.isEmpty()) {
+        setMessage(text.isEmpty() ? nothing : text);
+        return;
+    }
+    const QString terms = searchTerms(text);
+    if (terms.isEmpty())
+        tellApp(QStringLiteral("Message"), nothing);
+    else
+        tellApp(QStringLiteral("Search"), terms);
+    m_searchIn.clear();
 }
 
 void AssistantClient::onFailed(const QString &reason)
 {
     if (m_remote)
         m_remote->stopListening();
+    if (!m_searchIn.isEmpty()) {
+        tellApp(QStringLiteral("Message"), reason);
+        m_searchIn.clear();
+        return;
+    }
     setMessage(reason);
     m_hide.start();
 }

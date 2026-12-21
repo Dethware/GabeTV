@@ -6891,6 +6891,21 @@ remote's press-to-talk model; tried with a stand-in for the remote, then on gabe
   now saved like the others.
 - **Not known yet**: whether the remote closes the microphone by itself after some time.
 
+## Searching YouTube by voice (2026-12-21)
+
+The user: with only the text, without an LLM, search in YouTube would already be good; it is the one
+thing missed from the Chromecast, where it was switched off because it wasn't clear where the
+voice goes. Decided: in YouTube everything said is a search, nothing else changes. Opening places
+and apps by voice was offered and left for later.
+
+- **`youtube.com/tv#/search?q=<text>`** opens YouTube's own search page with the results. Tried in
+  the web app program in a container, signed out: from the home page, from another search and from
+  an open video; the first result has the focus, so OK plays it. Back goes to the search page's
+  keyboard, then to YouTube's menu, as after a typed search.
+- **The whole way, in the container** with the real YouTube: a stand-in for the remote, the shell's
+  assistant part, the service and the web app. "Open the weather." was searched for as "Open the
+  weather" 0.1 s after listening ended; five seconds of silence gave "I didn't catch that".
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

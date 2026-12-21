@@ -18,14 +18,15 @@ service a site keeps running, signed in and where it was, while the shell comes 
 | `Site.*` | The site's `site.json` |
 | `SiteSettings.*` | The site's settings file, which the shell writes; watched for changes |
 | `MediaKind.*` | Whether what plays keeps playing when the app is left, for the shell, on the session bus |
+| `VoiceSearch.*` | What was said into the remote, to search the site for, from the shell, on the session bus |
 | `host-main.js` | Injected into every site, in the page's world: the default hooks |
 | `host-app.js` | Injected into every site, in the program's world: the `host` object and its helpers |
 | `sites/<name>/` | One site: `site.json` and its scripts |
 | `webapp@.service` | The user service, one instance per site: `webapp@youtube.service` |
 
 From `../../shared`: `TvShared.App` (`OnScreen`: whether gamescope shows this program's
-window; `ShellClient`: the Back key, and asking the shell to take the screen back) and
-`TvShared.Input` (`GamepadInput`, `FreshKeys`).
+window; `ShellClient`: the Back key, and asking the shell to take the screen back),
+`TvShared.Input` (`GamepadInput`, `FreshKeys`) and `TvShared.Ui` (`Caption`).
 
 ## A site
 
@@ -67,6 +68,8 @@ script replaces what it knows better (`Object.assign(webapp, {...})`):
   `<audio>` plays, `"video"` if there is one.
 - `back()` → `"page"` (the page gets Escape, which TV web apps take as back) or `"leave"`
   (the program asks the shell to take the screen back). Default: always `"page"`.
+- `search(text)` → whether it could search the site for `text` (Voice search, below).
+  Default: it can't.
 - `play()` → whether there was something to play: continue what leaving paused (the
   shell's `Resume`, below). Default: the first paused `<video>` or `<audio>`.
 
@@ -110,6 +113,11 @@ Lines a script logs with `console.log("webapp: …")` go to the program's log.
   page. That is how the shell sees what plays and how it pauses. What MPRIS has no place
   for goes on `MediaKind` (`local.webapp.<name>`, object `/local/webapp`): `Background`
   (what is loaded keeps playing when the app is left), `CoverOnly`, and `Kind`.
+- **Voice search.** For a site whose `app.json` has `"voiceSearch": true` the shell passes on what
+  is said into the remote while the site is on screen: `Listening`, `Search` and `Message` on
+  `/local/webapp/voice` (`local.webapp.Voice`, `VoiceSearch.h`). The program shows "Listening…"
+  and the messages itself, as the shell isn't visible then, and hands the words to the
+  site's `search()`.
 - **Continuing.** When the shell opens the app again after leaving paused it, it calls
   `MediaKind`'s `Resume()` rather than MPRIS Play, so the site decides what continuing
   means. The program calls the site's `play()` every half second once the page is visible,
@@ -166,6 +174,9 @@ Lines a script logs with `console.log("webapp: …")` go to the program's log.
   YouTube's home (`/tv#/`), so `back()` looks for a visible `ytlr-account-selector`: there
   Back leaves, anywhere else YouTube gets Escape, its own back. YouTube's own Exit calls
   `window.close()`.
+- **Search** (`youtube.js`). `#/search?q=<text>` is YouTube's own search page with the results
+  loaded and the first in focus; it works from any page and leaves an open video. On the account
+  picker `search()` declines.
 - **SponsorBlock** (`sponsorskip.js`, program world). It reads the video from the address
   (`#/watch?v=<id>`), asks sponsor.ajay.app for its segments by the first four hex
   characters of the ID's SHA-256 (the service's privacy mode), for the categories in the

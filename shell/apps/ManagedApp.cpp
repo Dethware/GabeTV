@@ -175,6 +175,14 @@ void ManagedApp::setReturnToOrigin(bool value)
     emit manifestChanged();
 }
 
+void ManagedApp::setVoiceSearch(bool value)
+{
+    if (m_voiceSearch == value)
+        return;
+    m_voiceSearch = value;
+    emit manifestChanged();
+}
+
 void ManagedApp::setNowPlayingBar(bool value)
 {
     if (m_nowPlayingBar == value)

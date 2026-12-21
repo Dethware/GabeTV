@@ -79,7 +79,7 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   YouTube are shown at the screen's full resolution. When the resolution changes, the shell
   restarts itself (a couple of seconds).
 - **Assistant button**: tap it, let go, and speak. A ring follows your voice; when you stop, your
-  words appear and GLaDOS says them back. It needs the voice assistant
+  words appear and GLaDOS says them back. In YouTube it searches for what you say instead. It needs the voice assistant
   ([../assistant/README.md](../assistant/README.md)).
 
 ## Controls

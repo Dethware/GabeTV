@@ -30,6 +30,16 @@
         }
     }
 
+    // The account picker ("Who's watching?") is on screen. It has the same address as the home
+    // screen, so this looks at the page.
+    function pickingAccount() {
+        const picker = document.querySelector("ytlr-account-selector");
+        if (!picker)
+            return false;
+        const box = picker.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+    }
+
     Object.assign(globalThis.webapp, {
         youtube: true,
 
@@ -66,14 +76,18 @@
             return true;
         },
 
-        // On the account picker ("Who's watching?") Back leaves: it has the same address as
-        // the home screen, so this looks at the page.
+        // YouTube's own search page, with the first result in focus. It leaves an open video,
+        // as YouTube's search does. Not before an account is picked.
+        search(text) {
+            if (pickingAccount())
+                return false;
+            location.hash = "#/search?q=" + encodeURIComponent(text);
+            return true;
+        },
+
+        // On the account picker Back leaves.
         back() {
-            const picker = document.querySelector("ytlr-account-selector");
-            if (!picker)
-                return "page";
-            const box = picker.getBoundingClientRect();
-            return box.width > 0 && box.height > 0 ? "leave" : "page";
+            return pickingAccount() ? "leave" : "page";
         },
     });
 })();

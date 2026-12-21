@@ -22,6 +22,10 @@
             paused.play();
             return true;
         },
+        // Search the site for what was said into the remote: true if it could.
+        search(text) {
+            return false;
+        },
         // Back pressed: "page" gives the page Escape, "leave" gives the screen to the shell.
         back() {
             return "page";
