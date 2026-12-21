@@ -42,6 +42,10 @@ Window {
     property ManagedApp settingsApp: null
     property string settingsReturnPage: "home"
     readonly property var apps: appRegistry.apps
+    readonly property string settingsName: qsTr("Settings")
+    // What can be opened by name (openNamed): the places, Settings, the apps, the games.
+    readonly property var openableNames: [...topBar.tabs, settingsName, ...apps.map(app => app.name),
+                                          ...steamLibrary.names]
     // What the top bar shows while it isn't shown: whichever eligible app plays; otherwise a
     // mixed app (e.g. YouTube) while what it has keeps playing when left or leaving paused it;
     // otherwise an audio-only app while it has a track. null for nothing.
@@ -176,8 +180,12 @@ Window {
     // A remote shortcut key (configured in tvshell.conf [keys]): open its app from anywhere.
     function openShortcut(key) {
         const app = appRegistry.shortcutApp(key)
-        if (!app)
-            return
+        if (app)
+            openAppFromAnywhere(app)
+    }
+
+    // Whatever has the screen, the app gets it.
+    function openAppFromAnywhere(app) {
         idle.wake()
         closeDialogs()
         if (shownApp === app) {
@@ -189,6 +197,39 @@ Window {
         openApp(app)
         stepInFrontOfGame()
         baseLayer.claim = true
+    }
+
+    // What someone told the assistant to open, from anywhere: a place, Settings, an app or a
+    // game, by its name in openableNames.
+    function openNamed(name) {
+        const app = apps.find(app => app.name === name)
+        if (app) {
+            openAppFromAnywhere(app)
+            return
+        }
+        if (steamWatch.gone && baseLayer.gameRunning) {
+            offerSteamRecovery()
+            return
+        }
+        const front = whatIsInFront()
+        const tab = topBar.tabs.indexOf(name)
+        const game = steamLibrary.appId(name)
+        idle.wake()
+        closeDialogs()
+        stepInFrontOfGame()
+        baseLayer.claim = true
+        if (name === settingsName) {
+            openSettings(front)
+            return
+        }
+        leaveApp()
+        showPage("home")
+        if (tab >= 0) {
+            topBar.currentTab = tab
+            home.currentPlace.forceActiveFocus()
+        } else if (game.length > 0) {
+            launchGame(game, name)
+        }
     }
 
     function showPage(name) {
@@ -512,6 +553,8 @@ Window {
         remote: assistant
         searchService: baseLayer.frontAppOnScreen && root.shownApp !== null && root.shownApp.voiceSearch
                        ? root.shownApp.mediaKindName : ""
+        names: root.openableNames
+        onOpenRequested: name => root.openNamed(name)
     }
 
     // Quick Access gives no X11 signal; Steam's log is the only trace of it. Stepping aside moves

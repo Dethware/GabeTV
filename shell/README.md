@@ -79,8 +79,9 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   YouTube are shown at the screen's full resolution. When the resolution changes, the shell
   restarts itself (a couple of seconds).
 - **Assistant button**: tap it, let go, and speak. A ring follows your voice; when you stop, your
-  words appear and GLaDOS says them back. In YouTube it searches for what you say instead. It needs the voice assistant
-  ([../assistant/README.md](../assistant/README.md)).
+  words appear. "Open the weather", "Play Cyberpunk" or "Go to photos" opens it, from anywhere but
+  YouTube, which searches for what you say. Anything else GLaDOS says back. It needs the voice
+  assistant ([../assistant/README.md](../assistant/README.md)).
 
 ## Controls
 
@@ -265,4 +266,5 @@ Needs Docker on your computer and SSH access to the Steam Machine as `deck@gabec
 - "On this day" stays empty: the TV account owns no photos.
 - Finer place names ("Blackeberg, Stockholm") only for Sweden, the Czech Republic and Uganda so far;
   elsewhere the names come from Immich ("Stockholm, Sweden").
-- The Assistant button only has your words repeated; it doesn't answer yet.
+- The Assistant button opens things and searches in YouTube; anything else is only repeated, not
+  answered yet.

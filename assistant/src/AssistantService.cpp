@@ -1,6 +1,7 @@
 #include "AssistantService.h"
 
 #include "Answerer.h"
+#include "OpenRequest.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -52,6 +53,7 @@ AssistantService::AssistantService(const QString &models, QObject *parent)
     m_unload.setInterval(UnloadMs);
     connect(&m_unload, &QTimer::timeout, &m_engine, &Engine::unload);
     connect(&m_player, &Player::finished, this, [this] { setState(Idle); });
+    Words::createFile();
 }
 
 AssistantService::~AssistantService()
@@ -74,6 +76,11 @@ void AssistantService::setState(const QString &state)
         m_dip.restore();
     else
         m_dip.lower();
+}
+
+void AssistantService::SetNames(const QStringList &names)
+{
+    m_words.setNames(names);
 }
 
 void AssistantService::Start()
@@ -138,8 +145,11 @@ void AssistantService::Stop()
     }
     m_recordings.end(m_audio);
     setState(Thinking);
-    m_engine.recognize(toSamples(m_audio), [this, press = m_press, when = m_when](Utterance utterance, bool loaded) {
+    m_words.reload();
+    m_engine.recognize(toSamples(m_audio), m_words.expected(),
+                       [this, press = m_press, when = m_when](Utterance utterance, bool loaded) {
         utterance.when = when;
+        utterance.text = m_words.corrected(utterance.text);
         understood(press, utterance, loaded);
     });
 }
@@ -165,6 +175,16 @@ void AssistantService::understood(int press, const Utterance &utterance, bool lo
     emit Heard(utterance.text, kindName(utterance.kind));
     if (utterance.text.isEmpty() || !m_answer) {
         setState(Idle);
+        return;
+    }
+    const OpenRequest request = findOpenRequest(utterance.text, m_words.namesHeardAs());
+    if (!request.name.isEmpty()) {
+        emit Open(request.name);
+        setState(Idle);
+        return;
+    }
+    if (!request.problem.isEmpty()) {
+        speak(press, request.problem);
         return;
     }
     m_answerer->answer(utterance, [this, press](const QString &text) { speak(press, text); });
@@ -198,13 +218,16 @@ void AssistantService::Say(const QString &text)
     speak(m_press, text);
 }
 
-QString AssistantService::Transcribe(const QByteArray &pcm, QString &)
+QString AssistantService::Transcribe(const QByteArray &pcm, QString &, QString &)
 {
     setDelayedReply(true);
     const QDBusMessage call = message();
     QDBusConnection bus = connection();
-    m_engine.recognize(toSamples(pcm), [this, call, bus](const Utterance &utterance, bool loaded) mutable {
-        bus.send(loaded ? call.createReply(QVariantList{utterance.text, kindName(utterance.kind)})
+    m_words.reload();
+    m_engine.recognize(toSamples(pcm), m_words.expected(), [this, call, bus](const Utterance &utterance, bool loaded) mutable {
+        const QString text = m_words.corrected(utterance.text);
+        const QString opens = findOpenRequest(text, m_words.namesHeardAs()).name;
+        bus.send(loaded ? call.createReply(QVariantList{text, kindName(utterance.kind), opens})
                         : call.createErrorReply(QDBusError::Failed, tr("The speech model is missing")));
         if (m_state == Idle)
             m_unload.start();

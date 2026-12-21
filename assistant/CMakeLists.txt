@@ -32,6 +32,8 @@ qt_add_executable(assistant
     src/Client.h
     src/Engine.cpp
     src/Engine.h
+    src/OpenRequest.cpp
+    src/OpenRequest.h
     src/Player.cpp
     src/Player.h
     src/Recognizer.cpp
@@ -47,6 +49,8 @@ qt_add_executable(assistant
     src/Voice.h
     src/Wav.cpp
     src/Wav.h
+    src/Words.cpp
+    src/Words.h
 )
 
 target_link_libraries(assistant

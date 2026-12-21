@@ -40,11 +40,12 @@ void Engine::unload()
     });
 }
 
-void Engine::recognize(const QList<qint16> &samples, std::function<void(const Utterance &, bool)> done)
+void Engine::recognize(const QList<qint16> &samples, const Words::Expected &expected,
+                       std::function<void(const Utterance &, bool)> done)
 {
-    QMetaObject::invokeMethod(&m_worker, [this, samples, done = std::move(done)] {
+    QMetaObject::invokeMethod(&m_worker, [this, samples, expected, done = std::move(done)] {
         const bool loaded = m_recognizer.load();
-        const Utterance utterance = m_recognizer.recognize(samples);
+        const Utterance utterance = m_recognizer.recognize(samples, expected);
         QMetaObject::invokeMethod(this, [utterance, loaded, done] { done(utterance, loaded); });
     });
 }

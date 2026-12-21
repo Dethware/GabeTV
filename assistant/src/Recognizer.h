@@ -1,8 +1,10 @@
 #pragma once
 
 #include "Utterance.h"
+#include "Words.h"
 
 #include <QList>
+#include <QSet>
 
 #include <memory>
 
@@ -23,8 +25,8 @@ public:
     bool load();
     void unload();
 
-    // Text and kind; loads first if needed.
-    Utterance recognize(const QList<qint16> &samples);
+    // Text and kind; loads first if needed. In doubt it writes one of the expected words.
+    Utterance recognize(const QList<qint16> &samples, const Words::Expected &expected);
 
 private:
     struct Deleter
@@ -32,6 +34,11 @@ private:
         void operator()(const SherpaOnnxOfflineRecognizer *recognizer) const;
     };
 
+    // As sherpa-onnx takes them: "weather :2/Weather :2".
+    QByteArray hotwords(const Words::Expected &expected) const;
+
     QString m_folder;
+    // What the model can write.
+    QSet<char32_t> m_letters;
     std::unique_ptr<const SherpaOnnxOfflineRecognizer, Deleter> m_recognizer;
 };

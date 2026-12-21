@@ -24,7 +24,8 @@ public:
     void unload();
 
     // `loaded` false: the model couldn't be loaded.
-    void recognize(const QList<qint16> &samples, std::function<void(const Utterance &, bool loaded)> done);
+    void recognize(const QList<qint16> &samples, const Words::Expected &expected,
+                   std::function<void(const Utterance &, bool loaded)> done);
     void say(const QString &text, std::function<void(const Speech &)> done);
 
 private:

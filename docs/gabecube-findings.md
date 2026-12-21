@@ -6906,6 +6906,64 @@ and apps by voice was offered and left for later.
   assistant part, the service and the web app. "Open the weather." was searched for as "Open the
   weather" 0.1 s after listening ended; five seconds of silence gave "I didn't catch that".
 
+## Voice search on gabecube (2026-12-21)
+
+The user, signed in: search works and "Listening…" shows up. "Reggae" was heard as "Regarde", but
+YouTube's own fuzzy search came close enough. Seven presses in YouTube: six searches, one where
+nobody seemed to have spoken and the recognizer found no words either. Not saved, as recording was
+off at the time.
+
+## T3 Code's voice input compared (2026-12-21)
+
+Read from the code of the installed version 0.1.11. It transcribes locally too, with a list of
+models that includes ours (Parakeet Ultra), and recommends Parakeet Unified English 0.6B. Around the
+model it has a word list (given to models that take one, otherwise a corrector replaces words that
+are spelled or sound nearly the same), removal of "um" and the like, text that appears while
+speaking, a silence filter with Silero, and an optional clean-up by an LLM that also sees the text
+already written. Nothing found that ends the recording on silence, about background sound, or about
+who is speaking.
+
+Unified English (sherpa-onnx's int8 build) against Ultra on all 26 saved clips, on the workstation;
+the times are for the whole set with loading:
+
+| | Ultra | Unified English |
+|---|---|---|
+| "Open the weather", 6 clips heard wrong on the day | 0 right | 2 right, one of them the "letter" clip from after tap-then-talk |
+| Punctuation | no end mark on 5 clips | also missing on 4 clips that Ultra punctuated, 3 of them sentences |
+| "Talking to a machine feels a bit strange", cut off | "Talking to a machine field." | "Talking to a machine" |
+| "Kitty cat." | right | "GD crap." |
+| Time | 3.3 s | 4.0 s |
+
+Not switched: question or statement comes from the punctuation, and the word list fixed the same
+"letter" clip with Ultra. Worth another look when the test set is larger.
+
+## Expected words, and opening things by voice (2026-12-21)
+
+sherpa-onnx takes hotwords with each request, each with its own strength, so the list needn't be
+fixed when the model loads. Compared with the shell's 10 places and apps and the 11 installed games
+as the list, on the 26 saved clips and on 48 made ones (Kokoro's voices, half of them dulled and with
+noise at 11 dB) that name something on it:
+
+- **Strength 2 fixed all six "Open the weather" clips** that were wrong on the day ("web", "winter",
+  "wedding", "letter"); strength 1 fixed three. Of the rest of the saved clips only punctuation
+  changed: "Testing" got a question mark, "over some music" a full stop. That comes from beam
+  search, not from the words.
+- **No false hits**: 48 clips of sentences that were meant to provoke them ("Open the web.", "Open
+  the letter.", "There were no witnesses to the crime.", "It takes two hours to get home.") at 1, 2
+  and 3; at 3 "music" became "Music" once.
+- "Play deaf trash." became "Play Death Trash.", also in the noisy one ("Play crash."). Names that
+  were lost in the noise or that the made voice couldn't say (Jellyfin) stayed lost.
+- One word with a letter the model doesn't have ("Žižkov") and sherpa-onnx uses none of them, with
+  only a line in its log.
+- Time on gabecube: 0.31 s a clip instead of 0.17 s.
+
+One of the six shows the limit: sent through a made remote, which encodes it once more, it became
+"Open the way." although the word was expected. For that the list can say what is heard instead.
+
+Whole way in a container, with the real shell and service and a made remote: Weather, Photos,
+Settings, YouTube and a game opened, "Open the window." was refused, "Are we testing?" and "Play some
+reggae music." were repeated.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

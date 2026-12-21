@@ -1,9 +1,9 @@
 # Voice assistant: development
 
 A service that turns what is said into the remote's Assistant button into text with some facts
-about it, and speaks an answer in GLaDOS's voice. For now the answer is the text itself. The
-measurements and the alternatives are in the log, `docs/gabecube-findings.md`, "A voice for the
-Assistant button" and "The voice assistant, step 1".
+about it. If it asks for something to be opened, the shell is told what; otherwise it speaks an
+answer in GLaDOS's voice, for now the text itself. The measurements and the alternatives are in the
+log, `docs/gabecube-findings.md`, from "A voice for the Assistant button" on.
 
 ## The way through
 
@@ -12,6 +12,7 @@ Assistant button" and "The voice assistant, step 1".
       → silence          TurnEnd: who spoke has finished; the shell closes the microphone
       → recognize        Recognizer: Parakeet Ultra, text with punctuation, question or statement
       → D-Bus            Heard: the shell shows the text
+      → open?            OpenRequest: one of the shell's names; Open tells the shell, and that's all
       → answer           Answerer: at first the words themselves; later an LLM
       → speak            Voice: GLaDOS's voice; Player: on the default output
 
@@ -21,6 +22,11 @@ shell does so over an app that searches by voice (YouTube; `../shell/DEVELOPMENT
 The shell keeps the button, the ring and what is on screen (`../shell/DEVELOPMENT.md`,
 Assistant). The service is separate so that a crash in a model, or its memory, isn't the
 shell's.
+
+**Who knows what.** The shell gives the names of what it can open (`SetNames`, with every press), the
+service finds out which one is meant, and the shell opens it. So the shell knows nothing about
+sentences and the service nothing about places, apps and games. An LLM can take over the middle: the
+names are what it can choose from, `Open` is its tool.
 
 What goes to the answering step is one record per press, `Utterance`. It becomes the LLM's prompt
 and its metadata, so new knowledge is a new field, not a new path. Now it has the text, the kind
@@ -32,6 +38,8 @@ who said it, and what is playing.
 | `AssistantService` | `local.assistant` on the session bus; the state of a press |
 | `Engine` | The models, on a thread of their own |
 | `TurnEnd` | Hears when who spoke has finished |
+| `Words` | The words to expect: the shell's names and the user's `words.txt` |
+| `OpenRequest` | Text → which of the names is to be opened |
 | `Recognizer`, `Voice` | Audio to text, text to audio; blocking, used by `Engine` |
 | `Answerer.h` | `Utterance` → what to say; `EchoAnswerer` repeats it |
 | `Player` | Plays her voice |
@@ -62,6 +70,18 @@ who said it, and what is playing.
   than 15 dB below the loudest of the voice so far, which leaves out a film's dialogue as long as
   the dip and the distance keep it quieter than that. It can miss quiet speech, which the
   recognizer still makes out, so what is recorded in 5 s without any goes to the recognizer too.
+- **Expected words** are sherpa-onnx's hotwords: with each request, as they change with the games
+  and with `words.txt`, which is read at every press. They need beam search, which takes 0.3 s for a
+  sentence on gabecube instead of 0.17 s. Each word goes in as it is written, Capitalized and in
+  small letters, which are different words to the model. One word with a letter the model doesn't
+  have makes sherpa-onnx drop all of them, so those are left out.
+- **What it still gets wrong is put right in the text**, from what `words.txt` says it hears
+  instead. For the shell's names only in `OpenRequest`: there "letter" can mean Weather, elsewhere
+  it is a letter.
+- **`OpenRequest` may guess, as it has only the names to choose from**: a part of a name, or up to a
+  quarter of the letters different, but only after a verb such as "open" or "play". Without one, the
+  whole sentence has to be the name. Two names that fit equally well, or none after a verb that can
+  only mean opening, and she says so.
 - **A press always ends**: also after three seconds without audio, for when the shell or the
   remote goes away while listening. The shell closes the microphone by itself after 35 s, for when
   the service does.
@@ -87,9 +107,10 @@ the delay of the room and of Bluetooth is not measured.
 
 `./fetch-models.sh` once, then `./build.sh` (in the SteamOS toolchain image) and `./deploy.sh`.
 `assistant press <file>` goes the same way as the remote, so the whole path can be tried without
-speaking; `assistant transcribe <files>` only recognizes, to compare versions on saved clips.
+speaking; `assistant transcribe <files>` only recognizes and says what it would open, to compare
+versions and `words.txt` on saved clips.
 Logging categories: `assistant.service`, `assistant.recognizer`, `assistant.voice`,
-`assistant.turnend`, `assistant.player`, `assistant.dip`, `assistant.recordings`, `assistant.engine`.
+`assistant.words`, `assistant.turnend`, `assistant.player`, `assistant.dip`, `assistant.recordings`, `assistant.engine`.
 
 ## Next
 
@@ -97,8 +118,8 @@ Logging categories: `assistant.service`, `assistant.recognizer`, `assistant.voic
    the same sentence as a statement and as a question. Later steps are measured on it.
 2. **The exact words.** The remote's sound is decoded right and speech doesn't clip (the log,
    "The remote's sound, and the word "weather""). What is left:
-   - Give the recognizer the words that are likely here, such as the shell's places, apps and
-     games (sherpa-onnx's hotwords, with beam search).
+   - Words for a search in YouTube: artists, channels. By hand in `words.txt` for now; the user's
+     own searches or the music library would know more.
    - Put how sure it is into `Utterance`: for each word and for the question mark, and what it
      hears with the likely words when that differs.
    - Compare recognizers on the test set: others did better on "weather", worse elsewhere.
