@@ -586,13 +586,18 @@ the menu and half a second later (the OK key's release first) has bluez disconne
 remote (`RemoteLink::disconnectSoon`); any key on the remote connects it again. It is
 there for games with Joy-Cons, which the Google TV Remote's connection makes drop.
 
-### Assistant (`assistant/RemoteAssistant.*`, `assistant/ImaAdpcm.*`, `assistant/AudioPlayer.*`, `assistant/AssistantIndicator.qml`)
+### Assistant (`assistant/RemoteAssistant.*`, `assistant/ImaAdpcm.*`, `assistant/AssistantClient.*`, `assistant/AssistantIndicator.qml`, `assistant/AssistantMessage.qml`)
 
 The remote's Android TV Voice GATT service over bluez D-Bus (no root). On (re)subscribing it
 asks the remote for the hold-to-talk model. While Assistant is held, the audio (IMA ADPCM,
-16 kHz) is decoded and its level drives the ring; on release the recording is normalized
-(peak to 70%) and played back through vendored miniaudio (`3rdparty/miniaudio/`). Protocol
-notes: the log, "Voice protocol details".
+16 kHz) is decoded and its level drives the ring. Protocol notes: the log, "Voice protocol
+details".
+
+`AssistantClient` passes the decoded audio on to the voice assistant's service
+(`local.assistant` on the session bus, [../assistant](../assistant/DEVELOPMENT.md)) and has the
+text it understood for `AssistantMessage`, or that the service isn't running. The service turns
+the output's volume down for as long as the button is held; `changesVolume` keeps the volume
+display from showing that.
 
 ### Other
 
@@ -683,7 +688,7 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   plays on in the background, pause; `ManagedApp` has it for the apps), a place (its tab and page), a settings section. Not designed ahead: kept
   in mind and shaped as things are added; the installed-app manifests are one such step.
 - An overlay layer: one place for what is shown on top of whatever has the screen (the
-  volume display, probably the Assistant's ring).
+  volume display, the Assistant's ring and words).
 - The Chromecast remote and sleep, open after the redesign: the machine's power button and
   Steam's power menu ([#4](https://github.com/Dethware/GabeTV/issues/4)). And a bumped
   table, maybe even a vibrating floor, is enough for that remote to wake the machine (most
@@ -696,8 +701,6 @@ Gaming Mode, before Steam has started, and takes the screen when Steam finishes 
   interface: can the machine sleep now, did a remote wake it. Today `RemoteLink` watches
   paired Google remotes and only says whether the active one is the Chromecast one (`mustLetGo`); the idle
   chain holds the quirk's rules. `RemoteAssistant` is the voice piece.
-- Hand the Assistant audio to the voice assistant service
-  ([../assistant/DEVELOPMENT.md](../assistant/DEVELOPMENT.md)).
 - Photos: smarter framing for 4:3 and 3:4 on 16:9 (faces? crop/zoom), timeline and people,
   seeking and progress for videos.
 - More apps in Home (music), more places (emulators).

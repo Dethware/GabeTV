@@ -15,6 +15,7 @@ gamescope. Everything of ours runs inside or next to that session.
 | `shell/` | The TV's home screen: places with apps, games, photos and the weather, the screensaver, idle and power | An X11 window in the Gaming Mode session, a user service | [shell/DEVELOPMENT.md](shell/DEVELOPMENT.md) |
 | `controllers/` | The only program that talks to the Joy-Cons and the Pro Controller | A system service running as the user | [controllers/DEVELOPMENT.md](controllers/DEVELOPMENT.md) |
 | `tvlink/` | The only program that talks to the TV over its own network cable: power, picture off and on, volume, inputs, buttons, settings | A user service; the cable itself is systemd-networkd's | [tvlink/DEVELOPMENT.md](tvlink/DEVELOPMENT.md) |
+| `assistant/` | The voice assistant: speech recognition for the remote's Assistant button and GLaDOS's voice, all on the machine | A user service | [assistant/DEVELOPMENT.md](assistant/DEVELOPMENT.md) |
 | `apps/webapp/` | A website as a program of its own; YouTube is its first site | A user service per site the shell starts and shows | [apps/webapp/DEVELOPMENT.md](apps/webapp/DEVELOPMENT.md) |
 | `apps/visualizer/` | A music visualizer: Milkdrop presets drawn by libprojectM to what the machine plays, the good ones marked by the viewer | A user service the shell starts and shows | [apps/visualizer/DEVELOPMENT.md](apps/visualizer/DEVELOPMENT.md) |
 | `apps/music/` | The music player: the library on Navidrome, played with libmpv, playing on when it is left | A user service the shell starts and shows | [apps/music/DEVELOPMENT.md](apps/music/DEVELOPMENT.md) |
@@ -170,9 +171,9 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
 4. User profiles: a system of its own, to be built from the ground up. They apply to
    photos (each person's own Immich photos and memories), YouTube, Eden (its user and
    saves) and probably some of the settings.
-5. A voice assistant on the remote's Assistant button: speech recognition on the machine, and
-   answers in GLaDOS's voice ([assistant/DEVELOPMENT.md](assistant/DEVELOPMENT.md)). At first
-   she repeats what was said; later an LLM on mikoshi answers.
+5. The voice assistant ([assistant/DEVELOPMENT.md](assistant/DEVELOPMENT.md)) repeats what was
+   said. Next: hearing over the TV's sound, telling questions and people apart, and an LLM on
+   mikoshi that answers.
 6. Long term, a base of our own in place of stock SteamOS, with Steam as one program among
    others rather than the session everything lives in. Steam in a gamescope of its own,
    nested as one window, was tried by hand: no menu hangs, about 1 % slower, with a few

@@ -6766,6 +6766,25 @@ The design and the steps: `assistant/DEVELOPMENT.md`.
 - An aside from the user: a "MIDI for voices", speech sent as very compact data and rebuilt in any
   voice at the other end. Not part of this.
 
+## The voice assistant, step 1 (2026-12-21)
+
+Built: the service in `assistant/`, and the shell sending it the remote's audio instead of playing
+it back (vendored miniaudio went with that). Tried in a container with its own PipeWire and a null
+output, on the workstation; not on gabecube yet, and with made speech, not a person's.
+
+- The whole way works: press, dip to 40 % (24 dB down), text, her voice, volume back. Also a slip
+  of the thumb, silence, a press during an answer, a press that is never released, and the service
+  killed while the sound was down.
+- **Pronunciation: espeak-ng instead of the word list** planned at first. With the word list
+  sherpa-onnx leaves out what it doesn't know: "It is 21 degrees" lost the 21, "Rammstein" went
+  missing. SteamOS has espeak-ng 1.52.
+- espeak-ng 1.52 with `--stdin` drops the last letter if the input doesn't end in a newline
+  ("degrees" became "degree", "ambitious" "ambit").
+- sherpa-onnx's prebuilt C++ wrapper uses GCC's old `std::string` ABI: its C interface it is.
+- The saved sound of the machine does contain what played, from a second before the press.
+- Memory of the service: 20 MB at the start, 1.08 GB with the models loaded, 48 MB after they were
+  unloaded five idle minutes later.
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

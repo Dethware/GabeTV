@@ -1,6 +1,5 @@
 #pragma once
 
-#include "AudioPlayer.h"
 #include "ImaAdpcm.h"
 
 #include <QDBusMessage>
@@ -18,9 +17,8 @@
 // depends on what the last host asked for (an invalid model makes it ignore the button).
 //
 // Audio: IMA ADPCM, 16 kHz mono, 160-byte packets without headers, high nibble first (see
-// ImaAdpcm.h). Decoded while held; `level` is the loudness of the latest packet. On release
-// the recording is played back (AudioPlayer, miniaudio), for now, until something like speech
-// recognition uses it.
+// ImaAdpcm.h). Decoded while held and passed on by audio(); `level` is the loudness of the
+// latest packet. What becomes of it is AssistantClient's.
 class RemoteAssistant : public QObject
 {
     Q_OBJECT
@@ -29,8 +27,6 @@ class RemoteAssistant : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
     Q_PROPERTY(qreal level READ level NOTIFY levelChanged)
-    // Play the recording back on release.
-    Q_PROPERTY(bool playBack MEMBER m_playBack NOTIFY playBackChanged)
 
 public:
     explicit RemoteAssistant(QObject *parent = nullptr);
@@ -45,7 +41,8 @@ signals:
     void connectedChanged();
     void listeningChanged();
     void levelChanged();
-    void playBackChanged();
+    // While listening: 16-bit mono at 16 kHz, a packet (20 ms) at a time.
+    void audio(const QByteArray &pcm);
 
 private slots:
     void propertiesChanged(const QDBusMessage &message);
@@ -59,7 +56,6 @@ private:
     void handleAudio(const QByteArray &value);
     void setListening(bool listening);
     void decay();
-    void play();
 
     QString m_devicePath;
     QString m_controlPath;
@@ -71,7 +67,6 @@ private:
     QTimer m_decay;
 
     ImaAdpcmDecoder m_decoder;
-    QList<qint16> m_recording;
-    bool m_playBack = true;
-    AudioPlayer m_audio;
+    // Samples since the button went down, for the log.
+    qsizetype m_received = 0;
 };

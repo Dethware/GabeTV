@@ -1,0 +1,110 @@
+#include "Client.h"
+
+#include "Recognizer.h"
+#include "Recordings.h"
+#include "Wav.h"
+
+#include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QTextStream>
+#include <QThread>
+
+namespace {
+
+const char Help[] = R"(Commands for the voice assistant's service:
+
+  assistant say "some text"        say it
+  assistant transcribe FILE...     what it understands from recordings (.mic.wav)
+  assistant press FILE             the same as saying the recording into the remote
+  assistant record on|off|status   save what is said into the remote, for testing
+)";
+
+constexpr int PacketMs = 20;
+constexpr int CallTimeoutMs = 120000;
+
+int fail(const QString &message)
+{
+    QTextStream(stderr) << message << Qt::endl;
+    return 1;
+}
+
+int transcribe(QDBusInterface &service, const QStringList &files)
+{
+    QTextStream out(stdout);
+    int result = 0;
+    for (const QString &file : files) {
+        QString error;
+        const QByteArray pcm = readWav(file, Recognizer::SampleRate, &error);
+        if (!error.isEmpty()) {
+            result = fail(file + QStringLiteral(": ") + error);
+            continue;
+        }
+        const QDBusMessage reply = service.call(QStringLiteral("Transcribe"), pcm);
+        if (reply.type() == QDBusMessage::ErrorMessage)
+            return fail(reply.errorMessage());
+        out << file << '\t' << reply.arguments().value(1).toString() << '\t' << reply.arguments().value(0).toString()
+            << Qt::endl;
+    }
+    return result;
+}
+
+// At the speed it was said, as the remote would send it.
+int press(QDBusInterface &service, const QString &file)
+{
+    QString error;
+    const QByteArray pcm = readWav(file, Recognizer::SampleRate, &error);
+    if (!error.isEmpty())
+        return fail(file + QStringLiteral(": ") + error);
+    const qsizetype packet = qsizetype(Recognizer::SampleRate) * PacketMs / 1000 * qsizetype(sizeof(qint16));
+    service.call(QStringLiteral("Start"));
+    for (qsizetype at = 0; at < pcm.size(); at += packet) {
+        service.call(QStringLiteral("Audio"), pcm.mid(at, packet));
+        QThread::msleep(PacketMs);
+    }
+    const QDBusMessage reply = service.call(QStringLiteral("Stop"));
+    return reply.type() == QDBusMessage::ErrorMessage ? fail(reply.errorMessage()) : 0;
+}
+
+} // namespace
+
+int runClient(const QStringList &arguments)
+{
+    const QString command = arguments.value(0);
+    const QStringList rest = arguments.mid(1);
+
+    QDBusInterface service(QStringLiteral("local.assistant"), QStringLiteral("/local/assistant"),
+                           QStringLiteral("local.assistant"), QDBusConnection::sessionBus());
+    service.setTimeout(CallTimeoutMs);
+    const auto running = [&service] { return service.isValid(); };
+    const QString notRunning = QStringLiteral("the service isn't running (systemctl --user status assistant)");
+
+    if (command == QLatin1String("say") && !rest.isEmpty()) {
+        if (!running())
+            return fail(notRunning);
+        const QDBusMessage reply = service.call(QStringLiteral("Say"), rest.join(u' '));
+        return reply.type() == QDBusMessage::ErrorMessage ? fail(reply.errorMessage()) : 0;
+    }
+    if (command == QLatin1String("transcribe") && !rest.isEmpty())
+        return running() ? transcribe(service, rest) : fail(notRunning);
+    if (command == QLatin1String("press") && rest.size() == 1)
+        return running() ? press(service, rest.first()) : fail(notRunning);
+    if (command == QLatin1String("record") && rest.size() == 1) {
+        if (!running())
+            return fail(notRunning);
+        const QString what = rest.first();
+        if (what == QLatin1String("on") || what == QLatin1String("off")) {
+            const QDBusMessage reply = service.call(QStringLiteral("SetRecording"), what == QLatin1String("on"));
+            if (reply.type() == QDBusMessage::ErrorMessage)
+                return fail(reply.errorMessage());
+        } else if (what != QLatin1String("status")) {
+            return fail(QString::fromLatin1(Help));
+        }
+        const bool on = service.property("Recording").toBool();
+        QTextStream(stdout) << (on ? "on: saving in " : "off; saved ones are in ") << Recordings::folder() << Qt::endl;
+        return 0;
+    }
+    QTextStream(command == QLatin1String("help") ? stdout : stderr) << Help;
+    return command == QLatin1String("help") ? 0 : 1;
+}

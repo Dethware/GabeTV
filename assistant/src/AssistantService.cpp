@@ -1,0 +1,182 @@
+#include "AssistantService.h"
+
+#include "Answerer.h"
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QLoggingCategory>
+
+#include <cstring>
+
+Q_LOGGING_CATEGORY(lcService, "assistant.service")
+
+namespace {
+
+const QString Idle = QStringLiteral("idle");
+const QString Listening = QStringLiteral("listening");
+const QString Thinking = QStringLiteral("thinking");
+const QString Speaking = QStringLiteral("speaking");
+
+constexpr qsizetype BytesPerSecond = Recognizer::SampleRate * qsizetype(sizeof(qint16));
+// Shorter is a slip of the thumb.
+constexpr qsizetype MinimumBytes = BytesPerSecond * 3 / 10;
+constexpr qsizetype MaximumBytes = BytesPerSecond * 60;
+
+// The remote sends 50 packets a second while the button is held.
+constexpr int SilenceMs = 3000;
+constexpr int UnloadMs = 5 * 60 * 1000;
+
+QList<qint16> toSamples(const QByteArray &pcm)
+{
+    QList<qint16> samples(pcm.size() / qsizetype(sizeof(qint16)));
+    std::memcpy(samples.data(), pcm.constData(), size_t(samples.size()) * sizeof(qint16));
+    return samples;
+}
+
+} // namespace
+
+AssistantService::AssistantService(const QString &models, QObject *parent)
+    : QObject(parent)
+    , m_engine(models)
+    , m_answerer(std::make_unique<EchoAnswerer>())
+    , m_state(Idle)
+{
+    m_silence.setSingleShot(true);
+    m_silence.setInterval(SilenceMs);
+    connect(&m_silence, &QTimer::timeout, this, [this] {
+        qCWarning(lcService) << "no sound from the remote and no release: ending the press";
+        Stop();
+    });
+    m_unload.setSingleShot(true);
+    m_unload.setInterval(UnloadMs);
+    connect(&m_unload, &QTimer::timeout, &m_engine, &Engine::unload);
+    connect(&m_player, &Player::finished, this, [this] { setState(Idle); });
+}
+
+AssistantService::~AssistantService()
+{
+    m_dip.restore();
+}
+
+void AssistantService::setState(const QString &state)
+{
+    if (state == Idle)
+        m_unload.start();
+    else
+        m_unload.stop();
+    if (m_state == state)
+        return;
+    m_state = state;
+    emit StateChanged(state);
+}
+
+void AssistantService::Start()
+{
+    m_player.stop();
+    ++m_press;
+    m_when = QDateTime::currentDateTime();
+    m_audio.clear();
+    m_silence.start();
+    m_recordings.begin(m_press, m_when);
+    // While the user speaks, which takes longer.
+    m_engine.load();
+    setState(Listening);
+    m_dip.lower();
+}
+
+void AssistantService::Audio(const QByteArray &pcm)
+{
+    if (m_state != Listening)
+        return;
+    if (m_audio.isEmpty())
+        m_recordings.microphoneStarted();
+    m_audio += pcm;
+    m_silence.start();
+    if (m_audio.size() >= MaximumBytes)
+        Stop();
+}
+
+void AssistantService::Stop()
+{
+    if (m_state != Listening)
+        return;
+    m_silence.stop();
+    m_dip.restore();
+    if (m_audio.size() < MinimumBytes) {
+        m_recordings.end({});
+        m_recordings.discard(m_press);
+        setState(Idle);
+        return;
+    }
+    m_recordings.end(m_audio);
+    setState(Thinking);
+    m_engine.recognize(toSamples(m_audio), [this, press = m_press, when = m_when](Utterance utterance, bool loaded) {
+        utterance.when = when;
+        understood(press, utterance, loaded);
+    });
+}
+
+void AssistantService::understood(int press, const Utterance &utterance, bool loaded)
+{
+    m_recordings.save(press, utterance);
+    if (press != m_press)
+        return;
+    if (!loaded) {
+        emit Failed(tr("The speech model is missing"));
+        setState(Idle);
+        return;
+    }
+    emit Heard(utterance.text, kindName(utterance.kind));
+    if (utterance.text.isEmpty()) {
+        setState(Idle);
+        return;
+    }
+    m_answerer->answer(utterance, [this, press](const QString &text) { speak(press, text); });
+}
+
+void AssistantService::speak(int press, const QString &text)
+{
+    if (press != m_press)
+        return;
+    m_engine.say(text, [this, press](const Speech &speech) {
+        if (press != m_press)
+            return;
+        if (speech.samples.isEmpty()) {
+            setState(Idle);
+            return;
+        }
+        setState(Speaking);
+        m_player.play(speech);
+    });
+}
+
+void AssistantService::Say(const QString &text)
+{
+    if (m_state == Listening) {
+        sendErrorReply(QDBusError::Failed, tr("Someone is speaking"));
+        return;
+    }
+    m_player.stop();
+    ++m_press;
+    setState(Thinking);
+    speak(m_press, text);
+}
+
+QString AssistantService::Transcribe(const QByteArray &pcm, QString &)
+{
+    setDelayedReply(true);
+    const QDBusMessage call = message();
+    QDBusConnection bus = connection();
+    m_engine.recognize(toSamples(pcm), [this, call, bus](const Utterance &utterance, bool loaded) mutable {
+        bus.send(loaded ? call.createReply(QVariantList{utterance.text, kindName(utterance.kind)})
+                        : call.createErrorReply(QDBusError::Failed, tr("The speech model is missing")));
+        if (m_state == Idle)
+            m_unload.start();
+    });
+    return {};
+}
+
+void AssistantService::SetRecording(bool on)
+{
+    m_recordings.setEnabled(on);
+}

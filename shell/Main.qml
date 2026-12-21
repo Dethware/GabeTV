@@ -500,10 +500,16 @@ Window {
         id: remoteLink
     }
 
-    // The remote's Assistant button and microphone. Only shown for now.
+    // The remote's Assistant button and microphone.
     RemoteAssistant {
         id: assistant
         onListeningChanged: if (listening) idle.wake()
+    }
+
+    // The voice assistant's service, which gets what is said.
+    AssistantClient {
+        id: assistantClient
+        remote: assistant
     }
 
     // Quick Access gives no X11 signal; Steam's log is the only trace of it. Stepping aside moves
@@ -965,11 +971,19 @@ Window {
         assistant: assistant
     }
 
+    AssistantMessage {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
+        client: assistantClient
+    }
+
     // Last, so it draws over everything.
     VolumeIndicator {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 48
         volume: systemVolume
+        quiet: assistantClient.changesVolume
     }
 }

@@ -1,0 +1,16 @@
+[Unit]
+Description=Voice assistant (the remote's Assistant button)
+
+[Service]
+Type=exec
+ExecStart=%h/.local/share/assistant/program/assistant serve
+# If it ended while the sound was turned down for someone speaking.
+ExecStopPost=%h/.local/share/assistant/program/assistant restore-sound
+# Also after a clean exit: a deploy restarts the service by ending its process.
+Restart=always
+RestartSec=1
+# The models take over a gigabyte: if memory runs out, this goes before a game does.
+OOMScoreAdjust=500
+
+[Install]
+WantedBy=default.target

@@ -78,8 +78,9 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
 - **Any resolution**: the interface keeps its proportions from 1080p to 4K, and photos and
   YouTube are shown at the screen's full resolution. When the resolution changes, the shell
   restarts itself (a couple of seconds).
-- **Assistant button**: holding it shows a ring that follows your voice and plays the
-  recording back when you let go. It doesn't do anything else yet.
+- **Assistant button**: hold it and speak. A ring follows your voice; when you let go, your
+  words appear and GLaDOS says them back. It needs the voice assistant
+  ([../assistant/README.md](../assistant/README.md)).
 
 ## Controls
 
@@ -264,4 +265,4 @@ Needs Docker on your computer and SSH access to the Steam Machine as `deck@gabec
 - "On this day" stays empty: the TV account owns no photos.
 - Finer place names ("Blackeberg, Stockholm") only for Sweden, the Czech Republic and Uganda so far;
   elsewhere the names come from Immich ("Stockholm, Sweden").
-- The Assistant button doesn't do anything with your voice yet.
+- The Assistant button only has your words repeated; it doesn't answer yet.

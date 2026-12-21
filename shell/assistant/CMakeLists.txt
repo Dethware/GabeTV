@@ -6,13 +6,16 @@ qt_add_qml_module(tvshell_assistant
     URI TvShell.Assistant
     QML_FILES
         AssistantIndicator.qml
+        AssistantMessage.qml
     SOURCES
+        AssistantClient.cpp
+        AssistantClient.h
         RemoteAssistant.cpp
         RemoteAssistant.h
         ImaAdpcm.cpp
         ImaAdpcm.h
-        AudioPlayer.cpp
-        AudioPlayer.h
+    DEPENDENCIES
+        TARGET tvshared_ui
 )
 
 # The generated type registration includes the headers by name.
@@ -23,5 +26,5 @@ target_link_libraries(tvshell_assistant
         Qt6::DBus
         Qt6::Qml
         Qt6::Quick
-        miniaudio
+        tvshared_ui
 )

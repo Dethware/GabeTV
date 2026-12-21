@@ -43,7 +43,6 @@ constexpr int DecayMs = 50;
 constexpr int SampleRate = 16000;
 // Decoded RMS (of a 20 ms packet) that counts as "loud" for the indicator.
 constexpr double LoudRms = 800;
-constexpr double MaxPlaybackGain = 20;
 
 } // namespace
 
@@ -229,13 +228,16 @@ void RemoteAssistant::handleAudio(const QByteArray &value)
 {
     if (!m_listening || value.isEmpty())
         return;
-    const qsizetype first = m_recording.size();
-    m_decoder.decode(value, m_recording);
+    QList<qint16> samples;
+    m_decoder.decode(value, samples);
+    m_received += samples.size();
+    emit audio(QByteArray(reinterpret_cast<const char *>(samples.constData()),
+                          samples.size() * qsizetype(sizeof(qint16))));
     // Loudness of this packet (20 ms).
     double sum = 0;
-    for (qsizetype i = first; i < m_recording.size(); ++i)
-        sum += double(m_recording[i]) * m_recording[i];
-    const double rms = std::sqrt(sum / qMax<qsizetype>(1, m_recording.size() - first));
+    for (const qint16 sample : std::as_const(samples))
+        sum += double(sample) * sample;
+    const double rms = std::sqrt(sum / qMax<qsizetype>(1, samples.size()));
     const qreal target = qBound(0.0, rms / LoudRms, 1.0);
     // Rise fast, fall slowly.
     m_level = target > m_level ? target : m_level * 0.7 + target * 0.3;
@@ -250,33 +252,12 @@ void RemoteAssistant::setListening(bool listening)
     if (listening) {
         qCInfo(lcAssistant) << "Assistant pressed";
         m_decoder.reset();
-        m_recording.clear();
+        m_received = 0;
         m_decay.start();
     } else {
-        qCInfo(lcAssistant) << "Assistant released," << m_recording.size() / double(SampleRate) << "s recorded";
-        if (m_playBack)
-            play();
+        qCInfo(lcAssistant) << "Assistant released," << m_received / double(SampleRate) << "s of sound";
     }
     emit listeningChanged();
-}
-
-void RemoteAssistant::play()
-{
-    if (m_recording.isEmpty())
-        return;
-    // The remote's microphone is quiet (peaks ~7% of full scale): bring the peak to 70%.
-    int peak = 1;
-    for (qint16 sample : std::as_const(m_recording))
-        peak = qMax(peak, qAbs(int(sample)));
-    const double gain = qMin(MaxPlaybackGain, 0.7 * 32767 / peak);
-    QList<qint16> clip(m_recording.size());
-    for (qsizetype i = 0; i < m_recording.size(); ++i)
-        clip[i] = qint16(qBound(-32768.0, m_recording[i] * gain, 32767.0));
-
-    qCInfo(lcAssistant) << "playing back with gain" << gain;
-    m_audio.play(clip, SampleRate);
-    const int durationMs = int(clip.size() * 1000 / SampleRate);
-    QTimer::singleShot(durationMs + 500, this, [this] { m_audio.stopIfDone(); });
 }
 
 void RemoteAssistant::decay()

@@ -14,7 +14,6 @@ find_package(SDL3 3.4 REQUIRED CONFIG)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XCB REQUIRED IMPORTED_TARGET xcb xcb-xtest)
 pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
-find_package(Threads REQUIRED)
 # Reading Switch game files (switch/format).
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 find_package(ZLIB REQUIRED)
@@ -24,21 +23,6 @@ qt_standard_project_setup(REQUIRES 6.12)
 # All QML modules in one place in the build tree, under their URIs (TvShell/Photos, …),
 # so that the tools find them; at run time they come from the binary's resources.
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
-
-# Vendored (3rdparty/miniaudio/README.md). Audio backends are loaded at runtime.
-add_library(miniaudio STATIC
-    3rdparty/miniaudio/miniaudio.c
-)
-target_include_directories(miniaudio
-    SYSTEM PUBLIC
-        3rdparty/miniaudio
-)
-target_link_libraries(miniaudio
-    PRIVATE
-        Threads::Threads
-        ${CMAKE_DL_LIBS}
-        m
-)
 
 # Code the shell shares with the programs it shows (../shared).
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../shared shared)
