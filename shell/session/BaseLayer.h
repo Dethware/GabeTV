@@ -95,6 +95,9 @@ signals:
     void netflixPressed();
     // The remote's Mute key, grabbed the same way: nothing else acts on it.
     void mutePressed();
+    // The remote's Star button (XF86Launch3) or a keyboard's media Play/Pause key (XF86AudioPlay),
+    // grabbed on the root window of the shell and game displays. Auto-repeats are ignored.
+    void playPausePressed();
     // The remote's Power (remapped to the sleep key), grabbed the same way: a short press...
     void powerPressed();
     // ...or held for a moment (fires while still held).
@@ -174,6 +177,11 @@ private:
     xcb_keycode_t m_youtubeKeycode = 0;
     xcb_keycode_t m_netflixKeycode = 0;
     xcb_keycode_t m_muteKeycode = 0;
+    xcb_keycode_t m_starKeycode = 0;
+    xcb_keycode_t m_playPauseKeycode = 0;
+    // Play/Pause auto-repeat filter (same release-settle pattern as Power).
+    bool m_playPauseDown = false;
+    QTimer m_playPauseReleaseTimer;
     // Power short/long press. A held key may auto-repeat as release+press pairs, so a release
     // only counts when no press follows quickly.
     bool m_powerDown = false;

@@ -6980,6 +6980,26 @@ pipeline (`TurnEnd`, `SoundDip`, `Recognizer`, `Recordings`), the editable word 
 names or requiring the service to be running), and the GLaDOS repeat fallback plus TTS/`Answerer`
 scaffolding (`Dictate` now skips loading GLaDOS's voice model).
 
+## Global play/pause on the Star button (2026-12-25)
+
+Correction to the 2026-12-10 entry ("A second remote: Google TV Remote (18D1:9451)"): the
+button sending HID usage `c0186` (default evdev `KEY_SPREADSHEET` = 423) is the bottom-right
+**Star** button (where the older Chromecast remote has Input). The existing hwdb entry keeps
+mapping `c0186` to `prog3` (evdev `KEY_PROG3` = 202), which arrives on both X11 displays (`:0`
+and `:1`) as `XF86Launch3` (keycode 210); standard media play/pause arrives as `XF86AudioPlay`
+(keycode 172).
+
+Decisions made with the user:
+
+- Keep `c0186=prog3` in `90-chromecast-remote.hwdb` and grab both `XF86Launch3` and
+  `XF86AudioPlay` in `BaseLayer` (no `/etc` update or remote reconnect needed).
+- Ignore Eden / Switch games (do not involve the remote because of the Joy-Con dropout issues;
+  `mediaControls` defaults to `!mprisName.isEmpty() && !alwaysResume()`).
+- Keep the screensaver running when pressing Star for background playback (no `idle.wake()`).
+- Control foreground playback (non-music videos, movies, shows) only while on screen for now;
+  off screen, Star controls background playback only (returning to paused foreground playback
+  is left for later).
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites

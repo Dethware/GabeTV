@@ -18,7 +18,7 @@ namespace {
 // +30 ms and +340 ms) without opening any menu. Short, so real menu presses still count.
 constexpr int SteamRestartWindowMs = 2000;
 constexpr int PowerHoldMs = 800;
-constexpr int PowerReleaseSettleMs = 80;
+constexpr int ReleaseSettleMs = 80;
 
 template<typename T>
 using XcbReply = std::unique_ptr<T, decltype(&std::free)>;
@@ -34,7 +34,9 @@ constexpr xcb_keysym_t XF86HomePage = 0x1008FF18;
 constexpr xcb_keysym_t XF86Sleep = 0x1008FF2F;
 constexpr xcb_keysym_t XF86Launch1 = 0x1008FF41;
 constexpr xcb_keysym_t XF86Launch2 = 0x1008FF42;
+constexpr xcb_keysym_t XF86Launch3 = 0x1008FF43;
 constexpr xcb_keysym_t XF86AudioMute = 0x1008FF12;
+constexpr xcb_keysym_t XF86AudioPlay = 0x1008FF14;
 
 xcb_keycode_t keycodeOn(xcb_connection_t *connection, xcb_keysym_t keysym);
 
@@ -62,7 +64,7 @@ BaseLayer::BaseLayer(QObject *parent)
     m_gameDisplayRetry.setInterval(10000);
     connect(&m_gameDisplayRetry, &QTimer::timeout, this, &BaseLayer::connectGameDisplays);
     m_powerReleaseTimer.setSingleShot(true);
-    m_powerReleaseTimer.setInterval(PowerReleaseSettleMs);
+    m_powerReleaseTimer.setInterval(ReleaseSettleMs);
     connect(&m_powerReleaseTimer, &QTimer::timeout, this, [this] {
         m_powerDown = false;
         if (m_powerHoldTimer.isActive()) {
@@ -70,6 +72,11 @@ BaseLayer::BaseLayer(QObject *parent)
             qCInfo(lcBaseLayer) << "Power pressed";
             emit powerPressed();
         }
+    });
+    m_playPauseReleaseTimer.setSingleShot(true);
+    m_playPauseReleaseTimer.setInterval(ReleaseSettleMs);
+    connect(&m_playPauseReleaseTimer, &QTimer::timeout, this, [this] {
+        m_playPauseDown = false;
     });
     connectToX11();
 }
@@ -127,6 +134,8 @@ void BaseLayer::showGame()
         m_powerHoldTimer.stop();
         m_powerReleaseTimer.stop();
     }
+    m_playPauseDown = false;
+    m_playPauseReleaseTimer.stop();
     release();
 }
 
@@ -200,7 +209,8 @@ void BaseLayer::connectGameDisplays()
         display->root = xcb_setup_roots_iterator(xcb_get_setup(display->connection)).data->root;
         for (auto [keysym, ours] : std::initializer_list<std::pair<xcb_keysym_t, xcb_keycode_t>>{
                  {XF86HomePage, m_homeKeycode}, {XF86Sleep, m_sleepKeycode}, {XF86Launch1, m_youtubeKeycode},
-                 {XF86Launch2, m_netflixKeycode}, {XF86AudioMute, m_muteKeycode}}) {
+                 {XF86Launch2, m_netflixKeycode}, {XF86Launch3, m_starKeycode}, {XF86AudioMute, m_muteKeycode},
+                 {XF86AudioPlay, m_playPauseKeycode}}) {
             const xcb_keycode_t theirs = keycodeOn(display->connection, keysym);
             if (!ours || !theirs)
                 continue;
@@ -290,6 +300,8 @@ void BaseLayer::grabKeys()
     m_youtubeKeycode = grabKey(XF86Launch1, "YouTube");
     m_netflixKeycode = grabKey(XF86Launch2, "Netflix");
     m_muteKeycode = grabKey(XF86AudioMute, "Mute");
+    m_starKeycode = grabKey(XF86Launch3, "Star");
+    m_playPauseKeycode = grabKey(XF86AudioPlay, "Play/Pause");
     connectGameDisplays();
 }
 
@@ -299,13 +311,16 @@ void BaseLayer::prepareForSleep(bool start)
         return;
     qCInfo(lcBaseLayer) << "resumed: grabbing the global keys again";
     for (xcb_keycode_t keycode :
-         {m_homeKeycode, m_sleepKeycode, m_youtubeKeycode, m_netflixKeycode, m_muteKeycode}) {
+         {m_homeKeycode, m_sleepKeycode, m_youtubeKeycode, m_netflixKeycode, m_muteKeycode,
+          m_starKeycode, m_playPauseKeycode}) {
         if (keycode)
             xcb_ungrab_key(m_connection, keycode, m_root, XCB_MOD_MASK_ANY);
     }
     m_powerDown = false;
     m_powerHoldTimer.stop();
     m_powerReleaseTimer.stop();
+    m_playPauseDown = false;
+    m_playPauseReleaseTimer.stop();
     grabKeys();
 }
 
@@ -417,10 +432,16 @@ bool BaseLayer::nativeEventFilter(const QByteArray &eventType, void *message, qi
         auto *key = reinterpret_cast<xcb_key_press_event_t *>(event);
         if (!key->detail)
             return false;
-        // A Power release must never get lost, wherever X delivers it.
-        if (type == XCB_KEY_RELEASE && key->detail == m_sleepKeycode && key->event != m_root) {
-            m_powerReleaseTimer.start();
-            return true;
+        // A Power or Play/Pause release must never get lost, wherever X delivers it.
+        if (type == XCB_KEY_RELEASE && key->event != m_root) {
+            if (key->detail == m_sleepKeycode) {
+                m_powerReleaseTimer.start();
+                return true;
+            }
+            if (key->detail == m_starKeycode || key->detail == m_playPauseKeycode) {
+                m_playPauseReleaseTimer.start();
+                return true;
+            }
         }
         if (key->event != m_root)
             return false;
@@ -482,6 +503,20 @@ bool BaseLayer::handleRootKey(uint8_t type, xcb_keycode_t keycode)
     if (keycode == m_muteKeycode) {
         if (type == XCB_KEY_PRESS)
             emit mutePressed();
+        return true;
+    }
+    if (keycode == m_starKeycode || keycode == m_playPauseKeycode) {
+        if (type == XCB_KEY_PRESS) {
+            if (m_playPauseReleaseTimer.isActive()) {
+                m_playPauseReleaseTimer.stop(); // auto-repeat: still held
+            } else if (!m_playPauseDown) {
+                m_playPauseDown = true;
+                qCInfo(lcBaseLayer) << "Play/Pause pressed (global grab)";
+                emit playPausePressed();
+            }
+        } else {
+            m_playPauseReleaseTimer.start();
+        }
         return true;
     }
     if (keycode == m_sleepKeycode) {

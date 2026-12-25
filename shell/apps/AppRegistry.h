@@ -27,6 +27,8 @@ class AppRegistry : public QObject
     Q_PROPERTY(AppSettings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
     // The app currently shown on screen (updated by Main.qml), driving each app's shown state.
     Q_PROPERTY(ManagedApp *shownApp READ shownApp WRITE setShownApp NOTIFY shownAppChanged)
+    // The media-controllable app that most recently started playing.
+    Q_PROPERTY(ManagedApp *lastPlayed READ lastPlayed NOTIFY lastPlayedChanged)
 
 public:
     explicit AppRegistry(QObject *parent = nullptr);
@@ -39,16 +41,22 @@ public:
 
     ManagedApp *shownApp() const { return m_shownApp; }
     void setShownApp(ManagedApp *app);
+    ManagedApp *lastPlayed() const { return m_lastPlayed; }
 
     Q_INVOKABLE ManagedApp *app(const QString &id) const;
     // The app bound to a remote shortcut key ("youtube", "netflix", ...) in [keys], or null.
     Q_INVOKABLE ManagedApp *shortcutApp(const QString &key) const;
+    // The target for global Play/Pause: shown media app (playing/paused), any playing media app,
+    // or the most recently played paused background app (with fallback to another paused background
+    // app). Parked games and non-media apps are excluded.
+    Q_INVOKABLE ManagedApp *playPauseTarget(bool frontAppOnScreen) const;
 
 signals:
     void appsChanged();
     void homeItemsChanged();
     void settingsChanged();
     void shownAppChanged();
+    void lastPlayedChanged();
     void appExited(ManagedApp *app);
 
 private:
@@ -63,4 +71,5 @@ private:
     QHash<QString, QString> m_shortcuts;
     QPointer<AppSettings> m_settings;
     QPointer<ManagedApp> m_shownApp;
+    QPointer<ManagedApp> m_lastPlayed;
 };

@@ -42,11 +42,13 @@ Window {
     property ManagedApp settingsApp: null
     property string settingsReturnPage: "home"
     readonly property var apps: appRegistry.apps
-    // What the top bar shows while it isn't shown: whichever eligible app plays; otherwise a
-    // mixed app (e.g. YouTube) while what it has keeps playing when left or leaving paused it;
-    // otherwise an audio-only app while it has a track. null for nothing.
+    // What the top bar shows while it isn't shown: whichever eligible app plays; otherwise the
+    // most recently played paused background app; otherwise a mixed app (e.g. YouTube) while what
+    // it has keeps playing when left or leaving paused it; otherwise an audio-only app while it
+    // has a track. null for nothing.
     readonly property ManagedApp barApp: {
         let playing = null
+        let lastBackground = null
         let mixed = null
         let audio = null
         for (const app of appRegistry.apps) {
@@ -57,12 +59,14 @@ Window {
                 continue
             if (app.playing && !playing)
                 playing = app
+            else if (app === appRegistry.lastPlayed && app.background && !lastBackground)
+                lastBackground = app
             else if (!app.audioOnly && !mixed)
                 mixed = app
             else if (app.audioOnly && !audio)
                 audio = app
         }
-        return playing || mixed || audio
+        return playing || lastBackground || mixed || audio
     }
     // Resolved Home tile entries from [home] items ("app:<id>", "steam:<appId>").
     readonly property var homeItems: {
@@ -158,6 +162,32 @@ Window {
         showPage(originPage)
         if (toSteam)
             baseLayer.claim = false
+    }
+
+    function anyDialogVisible() {
+        return menuDialog.visible || gameDialog.visible || steamGoneDialog.visible
+                || runningGameDialog.visible || tileMenu.visible || parkedDialog.visible
+    }
+
+    // Star / media Play/Pause from anywhere. Controls an on-screen photo video or shown media
+    // app; otherwise only background playback (never parked games). Leaves the screensaver up.
+    function togglePlayPause() {
+        const onPhotoViewer = idle.state === IdleController.Active && shownApp === null
+                              && (baseLayer.onScreen || !baseLayer.available)
+                              && page === "viewer" && !anyDialogVisible()
+        if (onPhotoViewer && photoViewer.videoActive) {
+            photoViewer.activate()
+            return
+        }
+        const frontOnScreen = idle.state === IdleController.Active && !menuDialog.visible
+                              && (baseLayer.frontAppOnScreen || !baseLayer.available)
+        const app = appRegistry.playPauseTarget(frontOnScreen)
+        if (onPhotoViewer && photoViewer.asset && !photoViewer.asset.isImage && (!app || !app.playing)) {
+            photoViewer.activate()
+            return
+        }
+        if (app)
+            app.togglePlay()
     }
 
     function closeDialogs() {
@@ -410,6 +440,7 @@ Window {
         onYoutubePressed: root.openShortcut("youtube")
         onNetflixPressed: root.openShortcut("netflix")
         onMutePressed: systemVolume.toggleMute()
+        onPlayPausePressed: root.togglePlayPause()
         onPowerPressed: {
             if (menuDialog.visible) {
                 menuDialog.dismiss()
@@ -543,8 +574,7 @@ Window {
         onActivity: idle.activity()
         // LB/RB: previous/next place, directly (only on the home screen, not over dialogs).
         onShoulderPressed: direction => {
-            if (root.page !== "home" || menuDialog.visible || gameDialog.visible || steamGoneDialog.visible
-                    || runningGameDialog.visible || tileMenu.visible || parkedDialog.visible)
+            if (root.page !== "home" || root.anyDialogVisible())
                 return
             topBar.step(direction)
             home.currentPlace.forceActiveFocus()

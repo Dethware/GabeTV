@@ -59,12 +59,13 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
   YouTube itself marks so) and it plays on; an ordinary video pauses. Settings, YouTube,
   chooses which of songs, music videos, podcasts and other videos play on. The top bar then
   shows the title and artist: OK there pauses and resumes, the YouTube button goes back to
-  it. While it plays, the screensaver and the screen-off time work as usual, but the screen
+  it, and the remote's Star button pauses and resumes it from anywhere (including during the
+  screensaver, without waking it). While it plays, the screensaver and the screen-off time work as usual, but the screen
   only goes black (the sound stays) and the machine doesn't sleep. Paused for 10 minutes,
   it's put away. When Jellyfin or a game starts playing, it pauses and stays paused;
   starting a Steam game asks first. A photo's video plays over it.
 - **Music**: the music player (Music on Home) always plays on when you leave it, the same
-  way, and shows in the top bar, where OK pauses and resumes it. Left paused for half an
+  way, and shows in the top bar, where OK pauses and resumes it (and Star does from anywhere). Left paused for half an
   hour, it closes; opened again, it is back where it was. See
   [its README](../apps/music/README.md).
 - **A paused video**: leaving YouTube pauses a video, which then shows in the top bar; OK
@@ -95,6 +96,7 @@ How it's built: [DEVELOPMENT.md](DEVELOPMENT.md).
 | YouTube | YouTube, from anywhere | Home → YouTube |
 | Jellyfin | Netflix, from anywhere | Home → Jellyfin |
 | Mute | Mute, from anywhere | |
+| Play / pause | Star, from anywhere (background playback, or what's playing on screen; leaves Switch games alone and keeps the screensaver up) | |
 | Screen off and sleep / screen on | Power (short press) | |
 | The menu: Settings, screen off, sleep, restart, power off, controllers off, disconnect the remote (before a game with Joy-Cons: its connection can make them drop; any of its keys connects it again) | Power (hold), over anything; it goes away by itself after 20 s | |
 

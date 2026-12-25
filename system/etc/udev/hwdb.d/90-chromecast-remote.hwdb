@@ -12,9 +12,9 @@ evdev:input:b0005v18D1p9450*
  KEYBOARD_KEY_c0089=prog3
  KEYBOARD_KEY_c019e=sleep
 
-# "Google TV Remote": same keys, but Input and Power send other usages, and Power
-# is a real power key (KEY_POWER) that the shell doesn't take; as sleep, it is
-# the old remote's Power.
+# "Google TV Remote": same keys, except the bottom-right Star button (where the
+# old remote has Input) sends c0186, and Power is a real power key (KEY_POWER)
+# that the shell doesn't take; as sleep, it is the old remote's Power.
 evdev:input:b0005v18D1p9451*
  KEYBOARD_KEY_c0041=enter
  KEYBOARD_KEY_c0077=prog1

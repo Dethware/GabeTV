@@ -50,6 +50,8 @@ class ManagedApp : public QObject
     Q_PROPERTY(bool watchesPlayback READ watchesPlayback WRITE setWatchesPlayback NOTIFY manifestChanged)
     // Ask before starting a Steam game while this app is running (parked Switch game).
     Q_PROPERTY(bool confirmBeforeGame READ confirmBeforeGame WRITE setConfirmBeforeGame NOTIFY manifestChanged)
+    // Eligible for global Play/Pause control (defaults to having MPRIS and not being a parked game).
+    Q_PROPERTY(bool mediaControls READ mediaControls WRITE setMediaControls NOTIFY manifestChanged)
     // Default idle close timeout in seconds (-1 = never, 0 = stays loaded by default).
     Q_PROPERTY(int defaultCloseAfter READ defaultCloseAfter WRITE setDefaultCloseAfter NOTIFY manifestChanged)
     Q_PROPERTY(bool closeAfterConfigurable READ closeAfterConfigurable WRITE setCloseAfterConfigurable NOTIFY manifestChanged)
@@ -85,6 +87,8 @@ class ManagedApp : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     // It is playing something right now (MPRIS PlaybackStatus "Playing").
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
+    // It has something loaded and paused (MPRIS PlaybackStatus "Paused").
+    Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
     // What it plays or last played (MPRIS Metadata), "" if it doesn't say.
     Q_PROPERTY(QString title READ title NOTIFY metadataChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY metadataChanged)
@@ -118,6 +122,8 @@ public:
     void setWatchesPlayback(bool value);
     bool confirmBeforeGame() const { return m_confirmBeforeGame; }
     void setConfirmBeforeGame(bool value);
+    bool mediaControls() const { return m_mediaControls; }
+    void setMediaControls(bool value);
     int defaultCloseAfter() const { return m_defaultCloseAfter; }
     void setDefaultCloseAfter(int seconds);
     bool closeAfterConfigurable() const { return m_closeAfterConfigurable; }
@@ -150,6 +156,7 @@ public:
     bool running() const { return m_running; }
     bool ready() const { return m_window != 0; }
     bool playing() const { return m_playing; }
+    bool paused() const { return m_status == u"Paused"; }
     QString title() const { return m_title; }
     QString artist() const { return m_artist; }
     bool background() const { return m_audioOnly || m_background; }
@@ -186,6 +193,7 @@ signals:
     void runningChanged();
     void readyChanged();
     void playingChanged();
+    void pausedChanged();
     void metadataChanged();
     void mediaKindChanged();
     void pausedWhileAwayChanged();
@@ -241,6 +249,7 @@ private:
     bool m_nowPlayingBar = false;
     bool m_watchesPlayback = false;
     bool m_confirmBeforeGame = false;
+    bool m_mediaControls = false;
     int m_defaultCloseAfter = -1;
     bool m_closeAfterConfigurable = false;
     QString m_closeAfterLabel;

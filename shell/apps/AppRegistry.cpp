@@ -164,10 +164,18 @@ std::pair<ManagedApp *, QString> AppRegistry::loadManifest(const QString &path)
     if (!mediaKindName.isEmpty())
         app->setMediaKindName(mediaKindName);
 
-    // One thing plays at a time: when an app starts playing, pause any other playing app.
+    const bool defaultMediaControls = !mprisName.isEmpty() && !app->alwaysResume();
+    app->setMediaControls(obj.value(QStringLiteral("mediaControls")).toBool(defaultMediaControls));
+
+    // One thing plays at a time: when an app starts playing, pause any other playing app,
+    // and remember it as the most recently played media app.
     connect(app, &ManagedApp::playingChanged, this, [this, app] {
         if (!app->playing())
             return;
+        if (app->mediaControls() && m_lastPlayed != app) {
+            m_lastPlayed = app;
+            emit lastPlayedChanged();
+        }
         for (ManagedApp *other : std::as_const(m_apps)) {
             if (other != app && other->playing())
                 other->pause();
@@ -275,4 +283,30 @@ ManagedApp *AppRegistry::shortcutApp(const QString &key) const
 {
     const QString id = m_shortcuts.value(key);
     return id.isEmpty() ? nullptr : app(id);
+}
+
+ManagedApp *AppRegistry::playPauseTarget(bool frontAppOnScreen) const
+{
+    if (frontAppOnScreen && m_shownApp && m_shownApp->running() && m_shownApp->mediaControls()
+        && (m_shownApp->playing() || m_shownApp->paused())) {
+        return m_shownApp;
+    }
+    for (ManagedApp *app : std::as_const(m_apps)) {
+        if (app->mediaControls() && app->running() && app->playing())
+            return app;
+    }
+    if (m_lastPlayed && m_lastPlayed->mediaControls() && m_lastPlayed->running()
+        && m_lastPlayed->background() && m_lastPlayed->paused()) {
+        return m_lastPlayed;
+    }
+    ManagedApp *firstMatch = nullptr;
+    for (ManagedApp *app : std::as_const(m_apps)) {
+        if (!app->mediaControls() || !app->running() || !app->background() || !app->paused())
+            continue;
+        if (!app->title().isEmpty())
+            return app;
+        if (!firstMatch)
+            firstMatch = app;
+    }
+    return firstMatch;
 }

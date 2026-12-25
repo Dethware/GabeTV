@@ -207,6 +207,14 @@ void ManagedApp::setConfirmBeforeGame(bool value)
     emit manifestChanged();
 }
 
+void ManagedApp::setMediaControls(bool value)
+{
+    if (m_mediaControls == value)
+        return;
+    m_mediaControls = value;
+    emit manifestChanged();
+}
+
 void ManagedApp::setDefaultCloseAfter(int seconds)
 {
     if (m_defaultCloseAfter == seconds)
@@ -428,6 +436,8 @@ void ManagedApp::togglePlay()
 {
     if (m_player.isEmpty())
         return;
+    m_resumePending.stop();
+    qCInfo(lcManagedApp) << (m_playing ? "pausing" : "playing") << m_unit << "(toggle)";
     QDBusConnection::sessionBus().asyncCall(
         QDBusMessage::createMethodCall(m_player, MprisPath, MprisPlayer, QStringLiteral("PlayPause")));
 }
@@ -669,9 +679,8 @@ void ManagedApp::setPlayer(const QString &busName)
     }
     m_player = busName;
     if (m_player.isEmpty()) {
-        m_status.clear();
         m_resumePending.stop();
-        setPlaying(false);
+        setStatus(QString());
         setPausedByUs(false);
         setMetadata(QVariant());
         return;
@@ -704,7 +713,10 @@ void ManagedApp::playerPropertiesChanged(const QString &interface, const QVarian
 
 void ManagedApp::setStatus(const QString &status)
 {
+    const bool wasPaused = paused();
     m_status = status;
+    if (paused() != wasPaused)
+        emit pausedChanged();
     setPlaying(status == u"Playing");
     if (status == u"Paused" && m_resumePending.isActive()) {
         m_resumePending.stop();

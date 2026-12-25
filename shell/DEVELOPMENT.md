@@ -120,19 +120,20 @@ game: Steam is restarted without asking.
 
 ### Global keys (`session/BaseLayer.*`, `../system/`)
 
-Home (`XF86HomePage`), Power, YouTube, Netflix and Mute (`XF86AudioMute`) are passive grabs on the root window, so they
+Home (`XF86HomePage`), Power, YouTube, Netflix, Star (`XF86Launch3`), Mute (`XF86AudioMute`) and Play/Pause (`XF86AudioPlay`) are passive grabs on the root window, so they
 arrive whichever window has focus (Steam's screens included). Steam's games run on
 gamescope's other Xwayland display (`:1`), where the keys go while a game has the focus, so
 they are grabbed there too, over a connection of their own. Several remote keys send evdev
 codes above 247, which X11 can't carry; `../system/etc/udev/hwdb.d/90-chromecast-remote.hwdb`
 remaps them for both Google remotes (`18D1:9450` and `18D1:9451`: OK → `enter`, YouTube →
-`prog1` = `XF86Launch1`, Netflix → `prog2` = `XF86Launch2`, Input → `prog3`, Power →
+`prog1` = `XF86Launch1`, Netflix → `prog2` = `XF86Launch2`, Input on the older remote / Star on the newer → `prog3` = `XF86Launch3`, Power →
 `sleep` = `XF86Sleep`), and `../system/etc/atomic-update.conf.d/tv-remote.conf` keeps that file across
 SteamOS updates.
 
 The grabs use `owner_events = false`: with `true`, X delivered the release to the shell's
 own window and Power looked stuck down. A held key auto-repeats as release/press pairs every
-40 ms; a Power release only counts after 80 ms without a new press. All grabs are redone
+40 ms; a Power or Play/Pause release only counts after 80 ms without a new press, so holding
+Star fires Play/Pause once. All grabs are redone
 after a resume (logind `PrepareForSleep`). The shell holds a logind `handle-suspend-key`
 inhibitor lock so logind doesn't suspend on Power itself.
 
@@ -378,11 +379,13 @@ omitted, all discovered apps appear in a default order). Remote shortcut keys (`
 - **Playback:** its player is the MPRIS name with the given prefix whose owner's process runs
   in the app's unit (D-Bus `GetConnectionUnixProcessID`, then systemd's `GetUnitByPID`):
   several programs may share a prefix, as every web app's player is Chromium's
-  (`org.mpris.MediaPlayer2.chromium.instance<pid>`). It follows `PlaybackStatus` (`playing`)
-  and `Metadata` (`title`, `artist`), and for a web app its own `local.webapp.<name>`
+  (`org.mpris.MediaPlayer2.chromium.instance<pid>`). It follows `PlaybackStatus` (`playing`,
+  `paused`) and `Metadata` (`title`, `artist`), and for a web app its own `local.webapp.<name>`
   (`mediaKindName`): `background`, whether what is loaded keeps playing when the app is
   left, and `coverOnly`. A program the shell marks `audioOnly`, the music player, is both
   always: everything it plays is sound. Other programs are never `background`.
+  `mediaControls` marks apps eligible for global Play/Pause (manifest override, defaulting
+  to having `mprisName` and not `alwaysResume`, so Eden is excluded).
 
 Pausing comes in two kinds. `pause()` pauses for good: it stays paused until someone plays
 it. `pauseWhileAway()` is the pause of leaving: `resume()` continues it when the app is
@@ -424,13 +427,22 @@ is there. The rules that span the apps:
   window, so the shell sees input there only through gamescope's input counter. Screen off
   over an app pauses it unless it is `background`; `aboutToSleep` pauses every app.
 - **The top bar** (`NowPlayingButton`) shows `Main.barApp` while it isn't shown, chosen
-  across apps with `nowPlayingBar`: whichever eligible app plays; otherwise a mixed app
+  across apps with `nowPlayingBar`: whichever eligible app plays; otherwise the most
+  recently played paused background app (`AppRegistry.lastPlayed`); otherwise a mixed app
   (such as YouTube) while what it has plays on in the background or was paused by leaving;
   otherwise an `audioOnly` app while it has a track.
   OK plays and pauses one that plays on (`togglePlay()`: MPRIS `PlayPause`), and opens the
   app to continue a video leaving paused. The web app ends a background session after
   ten minutes paused, which takes it off the bar; the music player stays on it until it
   closes.
+- **Global Play/Pause** (Star / `XF86Launch3` and `XF86AudioPlay`, wired in `Main.qml` to
+  `togglePlayPause()`): doesn't call `idle.wake()`, so pressing it during the screensaver
+  leaves the screensaver running. Targets an active photo video on screen first; otherwise
+  `AppRegistry.playPauseTarget()` picks the shown media app if it is `playing` or `paused`,
+  else any `playing` media app (an unstarted photo video on screen starts instead when
+  nothing is playing), else `lastPlayed` if it is `background` and `paused`, else any
+  paused `background` app (preferring one with a title). Hidden non-background apps and
+  parked games (`alwaysResume`) are never targeted.
 - A Steam game started from the shell (`Main.launchGame()`) asks with a `ChoiceDialog` while
   an app with `confirmBeforeGame` is running or while an app plays in the background.
 
