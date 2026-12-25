@@ -164,23 +164,6 @@ QString SteamLibrary::name(const QString &appId) const
     return {};
 }
 
-QStringList SteamLibrary::names() const
-{
-    QStringList names;
-    for (const Game &game : m_games)
-        names << game.name;
-    return names;
-}
-
-QString SteamLibrary::appId(const QString &name) const
-{
-    for (const Game &game : m_games) {
-        if (game.name == name)
-            return game.appId;
-    }
-    return {};
-}
-
 QUrl SteamLibrary::cover(const QString &appId) const
 {
     for (const Game &game : m_games) {

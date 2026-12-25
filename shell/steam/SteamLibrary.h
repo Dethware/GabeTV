@@ -14,8 +14,6 @@ class SteamLibrary : public QAbstractListModel
     QML_ELEMENT
 
     Q_PROPERTY(int count READ count NOTIFY countChanged)
-    // The installed games' names, in the model's order.
-    Q_PROPERTY(QStringList names READ names NOTIFY countChanged)
 
 public:
     enum Role {
@@ -32,14 +30,11 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int count() const { return int(m_games.size()); }
-    QStringList names() const;
 
     Q_INVOKABLE void reload();
     Q_INVOKABLE void launch(const QString &appId) const;
     // An installed game's name, empty if it isn't one.
     Q_INVOKABLE QString name(const QString &appId) const;
-    // An installed game's app ID by its name, empty if there is none.
-    Q_INVOKABLE QString appId(const QString &name) const;
     // An installed game's cover art URL, empty if not found.
     Q_INVOKABLE QUrl cover(const QString &appId) const;
     // True if the game is installed.

@@ -171,9 +171,10 @@ Larger pieces, roughly in order. Each part's own `DEVELOPMENT.md` has its smalle
 4. User profiles: a system of its own, to be built from the ground up. They apply to
    photos (each person's own Immich photos and memories), YouTube, Eden (its user and
    saves) and probably some of the settings.
-5. The voice assistant ([assistant/DEVELOPMENT.md](assistant/DEVELOPMENT.md)) opens what
-   it is asked to and repeats the rest. Next: hearing over the TV's sound, telling people apart,
-   and an LLM on mikoshi that answers.
+5. The voice assistant ([assistant/DEVELOPMENT.md](assistant/DEVELOPMENT.md)) searches in
+   YouTube and repeats everything else until there is an LLM
+   ([log](docs/gabecube-findings.md), "Trimming voice commands"). Next: general text input,
+   hearing over the TV's sound, telling people apart, and an LLM on mikoshi that answers.
 6. Long term, a base of our own in place of stock SteamOS, with Steam as one program among
    others rather than the session everything lives in. Steam in a gamescope of its own,
    nested as one window, was tried by hand: no menu hangs, about 1 % slower, with a few

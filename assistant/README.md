@@ -3,12 +3,8 @@
 Tap the remote's Assistant button, let go, and speak: what the TV plays gets quieter and your words
 appear on the screen. Then the sound returns.
 
-- "Open the weather", "Go to photos", "Play Cyberpunk", "Open settings", or just "YouTube": it opens.
-  That works for the places in the top bar, Settings, the apps and the installed Steam games, also
-  while an app or a game is on screen. Part of a name is enough if nothing else has it. If there is
-  no such thing, GLaDOS says so.
-- Anything else she says back to you. Answering comes later.
 - In YouTube she doesn't answer: what you say is searched for there.
+- Elsewhere she says your words back to you. Answering comes later.
 - She stops listening when you have been silent for almost a second, or when you press the button
   again. A long pause in the middle of a sentence ends it too. If you say nothing, she gives up
   after five seconds.
@@ -37,19 +33,16 @@ The home screen (`../shell`) sends it what the remote hears, so it needs to be i
 
 ## Words it should know
 
-It expects the names of what it can open. For other words it gets wrong, such as an artist you search
-for, add a line to `~/.config/assistant/words.txt` on the machine:
+For words it gets wrong, such as an artist you search for, add a line to
+`~/.config/assistant/words.txt` on the machine:
 
     Rammstein
     Reggae = regarde, reggie
-    Weather = web, letter
 
 - A word on its own: it leans towards hearing it.
 - After the `=`: what it hears instead. It then writes your word in its place.
-- For something it can open, such as Weather, what comes after the `=` counts only when you ask to
-  open it, so a letter stays a letter in any other sentence.
 
-The next press uses the changes. `assistant words` shows all the words it expects now. With
+The next press uses the changes. `assistant words` shows your words. With
 [recordings](#recordings-for-testing) on, `assistant transcribe` shows what a change does to what
 you said before.
 

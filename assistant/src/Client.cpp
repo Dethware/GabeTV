@@ -48,34 +48,25 @@ int transcribe(QDBusInterface &service, const QStringList &files)
         const QDBusMessage reply = service.call(QStringLiteral("Transcribe"), pcm);
         if (reply.type() == QDBusMessage::ErrorMessage)
             return fail(reply.errorMessage());
-        out << file << '\t' << reply.arguments().value(1).toString() << '\t' << reply.arguments().value(0).toString();
-        if (const QString opens = reply.arguments().value(2).toString(); !opens.isEmpty())
-            out << "\topens " << opens;
-        out << Qt::endl;
+        out << file << '\t' << reply.arguments().value(1).toString() << '\t' << reply.arguments().value(0).toString()
+            << Qt::endl;
     }
     return result;
 }
 
-int words(const QDBusInterface &service)
+int words()
 {
     Words words;
     words.reload();
-    const QStringList names = service.property("Names").toStringList();
-    words.setNames(names);
     QTextStream out(stdout);
     out << "How much it leans towards them: " << words.expected().strength << "\n\n";
-    const auto list = [&out](const QList<Words::Entry> &entries) {
-        for (const Words::Entry &entry : entries) {
-            out << "  " << entry.word;
-            if (!entry.heardAs.isEmpty())
-                out << " = " << entry.heardAs.join(QStringLiteral(", "));
-            out << '\n';
-        }
-    };
-    out << "What the TV can open" << (names.isEmpty() ? " isn't known yet: press the Assistant button once\n" : ":\n");
-    list(words.namesHeardAs());
-    out << "\nYour words, from " << Words::path() << ":\n";
-    list(words.entries());
+    out << "Your words, from " << Words::path() << ":\n";
+    for (const Words::Entry &entry : words.entries()) {
+        out << "  " << entry.word;
+        if (!entry.heardAs.isEmpty())
+            out << " = " << entry.heardAs.join(QStringLiteral(", "));
+        out << '\n';
+    }
     return 0;
 }
 
@@ -119,7 +110,7 @@ int runClient(const QStringList &arguments)
     if (command == QLatin1String("transcribe") && !rest.isEmpty())
         return running() ? transcribe(service, rest) : fail(notRunning);
     if (command == QLatin1String("words") && rest.isEmpty())
-        return running() ? words(service) : fail(notRunning);
+        return words();
     if (command == QLatin1String("press") && rest.size() == 1)
         return running() ? press(service, rest.first()) : fail(notRunning);
     if (command == QLatin1String("record") && rest.size() == 1) {

@@ -1,7 +1,6 @@
 #include "AssistantService.h"
 
 #include "Answerer.h"
-#include "OpenRequest.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -78,11 +77,6 @@ void AssistantService::setState(const QString &state)
         m_dip.lower();
 }
 
-void AssistantService::SetNames(const QStringList &names)
-{
-    m_words.setNames(names);
-}
-
 void AssistantService::Start()
 {
     listen(true);
@@ -103,7 +97,7 @@ void AssistantService::listen(bool answer)
     m_silence.start();
     m_recordings.begin(m_press, m_when);
     // While the user speaks, which takes longer.
-    m_engine.load();
+    m_engine.load(answer);
     setState(Listening);
     if (!m_turnEnd.start()) {
         giveUp();
@@ -177,16 +171,6 @@ void AssistantService::understood(int press, const Utterance &utterance, bool lo
         setState(Idle);
         return;
     }
-    const OpenRequest request = findOpenRequest(utterance.text, m_words.namesHeardAs());
-    if (!request.name.isEmpty()) {
-        emit Open(request.name);
-        setState(Idle);
-        return;
-    }
-    if (!request.problem.isEmpty()) {
-        speak(press, request.problem);
-        return;
-    }
     m_answerer->answer(utterance, [this, press](const QString &text) { speak(press, text); });
 }
 
@@ -218,7 +202,7 @@ void AssistantService::Say(const QString &text)
     speak(m_press, text);
 }
 
-QString AssistantService::Transcribe(const QByteArray &pcm, QString &, QString &)
+QString AssistantService::Transcribe(const QByteArray &pcm, QString &)
 {
     setDelayedReply(true);
     const QDBusMessage call = message();
@@ -226,8 +210,7 @@ QString AssistantService::Transcribe(const QByteArray &pcm, QString &, QString &
     m_words.reload();
     m_engine.recognize(toSamples(pcm), m_words.expected(), [this, call, bus](const Utterance &utterance, bool loaded) mutable {
         const QString text = m_words.corrected(utterance.text);
-        const QString opens = findOpenRequest(text, m_words.namesHeardAs()).name;
-        bus.send(loaded ? call.createReply(QVariantList{text, kindName(utterance.kind), opens})
+        bus.send(loaded ? call.createReply(QVariantList{text, kindName(utterance.kind)})
                         : call.createErrorReply(QDBusError::Failed, tr("The speech model is missing")));
         if (m_state == Idle)
             m_unload.start();

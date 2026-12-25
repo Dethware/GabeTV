@@ -19,8 +19,9 @@ public:
     explicit Engine(const QString &models, QObject *parent = nullptr);
     ~Engine() override;
 
-    // Ahead of time, so that the next request needn't wait for it.
-    void load();
+    // Ahead of time, so that the next request needn't wait for it. `voice`: also load TTS;
+    // Dictate skips it.
+    void load(bool voice);
     void unload();
 
     // `loaded` false: the model couldn't be loaded.

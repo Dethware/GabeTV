@@ -598,11 +598,6 @@ Protocol notes: the log, "Voice protocol details".
 decides when it has heard enough: the microphone is closed when its state leaves "listening". It
 has the text it understood for `AssistantMessage`, or that the service isn't running.
 
-Each press also gives the service the names of what can be opened: `openableNames` in `Main.qml`,
-which are the places' tabs, Settings, the apps and the Steam games. When someone asks for one,
-`openRequested` has its name and `openNamed` opens it, in front of whatever has the screen, by the
-same ways as the remote's keys and the tiles, with the same questions before a game.
-
 Over an app whose manifest has `voiceSearch` (YouTube) the words are a search: `searchService` is
 then the web app's bus name, the assistant's service is asked for the words only (`Dictate`), and
 they go to the web app without the full stop at the end (`../apps/webapp/DEVELOPMENT.md`, Voice

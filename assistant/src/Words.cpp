@@ -3,7 +3,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QHash>
 #include <QLoggingCategory>
 #include <QRegularExpression>
 #include <QSettings>
@@ -25,40 +24,11 @@ const char Explanation[] = R"(# Words and names the voice assistant should expec
 # What it hears instead, or another name for it, goes after a "=", separated by commas:
 #
 #   Reggae = regarde, reggie
-#   Weather = web, letter
-#
-# The TV's places, apps and games are known already. List one of them only to give it other
-# names, as with Weather here; those count only when you ask to open it.
-
 )";
 
 QString configFolder()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/assistant");
-}
-
-QString digits(const QString &word)
-{
-    static const QHash<QString, QString> numbers = [] {
-        const QStringList words = {
-            QStringLiteral("zero"),     QStringLiteral("one"),     QStringLiteral("two"),       QStringLiteral("three"),
-            QStringLiteral("four"),     QStringLiteral("five"),    QStringLiteral("six"),       QStringLiteral("seven"),
-            QStringLiteral("eight"),    QStringLiteral("nine"),    QStringLiteral("ten"),       QStringLiteral("eleven"),
-            QStringLiteral("twelve"),   QStringLiteral("thirteen"), QStringLiteral("fourteen"), QStringLiteral("fifteen"),
-            QStringLiteral("sixteen"),  QStringLiteral("seventeen"), QStringLiteral("eighteen"), QStringLiteral("nineteen"),
-            QStringLiteral("twenty"),
-        };
-        QHash<QString, QString> result;
-        for (qsizetype i = 0; i < words.size(); ++i)
-            result.insert(words.at(i), QString::number(i));
-        // As games are numbered; not the ones that are words or single letters too.
-        result.insert(QStringLiteral("ii"), QStringLiteral("2"));
-        result.insert(QStringLiteral("iii"), QStringLiteral("3"));
-        result.insert(QStringLiteral("iv"), QStringLiteral("4"));
-        result.insert(QStringLiteral("vi"), QStringLiteral("6"));
-        return result;
-    }();
-    return numbers.value(word, word);
 }
 
 // As it would be said: no trademark signs, no punctuation but what is inside a word.
@@ -69,23 +39,6 @@ QString spoken(const QString &name)
 }
 
 } // namespace
-
-QString plainWords(const QString &text)
-{
-    QString letters;
-    for (const QChar c : text.toLower().normalized(QString::NormalizationForm_D)) {
-        if (c.isLetterOrNumber())
-            letters += c;
-        else if (c == u'&')
-            letters += QStringLiteral(" and ");
-        // Accents, and the apostrophe in "man's".
-        else if (!c.isMark() && c != u'\'' && c != u'’')
-            letters += u' ';
-    }
-    QStringList words = letters.split(u' ', Qt::SkipEmptyParts);
-    std::transform(words.cbegin(), words.cend(), words.begin(), digits);
-    return words.join(u' ');
-}
 
 QString Words::path()
 {
@@ -126,20 +79,6 @@ void Words::reload()
     }
 }
 
-QList<Words::Entry> Words::namesHeardAs() const
-{
-    QList<Entry> result;
-    for (const QString &name : m_names) {
-        Entry entry{name, {}};
-        for (const Entry &listed : m_entries) {
-            if (plainWords(listed.word) == plainWords(name))
-                entry.heardAs << listed.heardAs;
-        }
-        result << entry;
-    }
-    return result;
-}
-
 Words::Expected Words::expected() const
 {
     QStringList words;
@@ -156,8 +95,6 @@ Words::Expected Words::expected() const
         }
         words << said << capitalized << said.toLower();
     };
-    for (const QString &name : m_names)
-        add(name);
     for (const Entry &entry : m_entries)
         add(entry.word);
     words.removeDuplicates();
@@ -166,10 +103,6 @@ Words::Expected Words::expected() const
 
 QString Words::corrected(QString text) const
 {
-    QStringList names;
-    for (const QString &name : m_names)
-        names << plainWords(name);
-
     struct Correction
     {
         QString from;
@@ -177,8 +110,6 @@ QString Words::corrected(QString text) const
     };
     QList<Correction> corrections;
     for (const Entry &entry : m_entries) {
-        if (names.contains(plainWords(entry.word)))
-            continue;
         for (const QString &heard : entry.heardAs)
             corrections << Correction{heard, entry.word};
     }

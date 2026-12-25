@@ -32,8 +32,6 @@ qt_add_executable(assistant
     src/Client.h
     src/Engine.cpp
     src/Engine.h
-    src/OpenRequest.cpp
-    src/OpenRequest.h
     src/Player.cpp
     src/Player.h
     src/Recognizer.cpp

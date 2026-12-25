@@ -21,11 +21,12 @@ Engine::~Engine()
     m_thread.wait();
 }
 
-void Engine::load()
+void Engine::load(bool voice)
 {
-    QMetaObject::invokeMethod(&m_worker, [this] {
+    QMetaObject::invokeMethod(&m_worker, [this, voice] {
         m_recognizer.load();
-        m_voice.load();
+        if (voice)
+            m_voice.load();
     });
 }
 

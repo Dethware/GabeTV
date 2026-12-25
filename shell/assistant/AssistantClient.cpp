@@ -39,7 +39,6 @@ AssistantClient::AssistantClient(QObject *parent)
     QDBusConnection bus = QDBusConnection::sessionBus();
     bus.connect(Service, Path, Service, QStringLiteral("StateChanged"), this, SLOT(onStateChanged(QString)));
     bus.connect(Service, Path, Service, QStringLiteral("Heard"), this, SLOT(onHeard(QString, QString)));
-    bus.connect(Service, Path, Service, QStringLiteral("Open"), this, SLOT(onOpen(QString)));
     bus.connect(Service, Path, Service, QStringLiteral("Failed"), this, SLOT(onFailed(QString)));
 }
 
@@ -67,14 +66,6 @@ void AssistantClient::setSearchService(const QString &service)
     emit searchServiceChanged();
 }
 
-void AssistantClient::setNames(const QStringList &names)
-{
-    if (m_names == names)
-        return;
-    m_names = names;
-    emit namesChanged();
-}
-
 void AssistantClient::press()
 {
     m_searchIn = m_searchService;
@@ -83,8 +74,6 @@ void AssistantClient::press()
     setMessage({});
     m_started = false;
 
-    // Every time: the service may have been restarted. The words help a search too.
-    call(QStringLiteral("SetNames"), {m_names});
     // Only this call's answer matters: without the service all of them fail.
     const auto start = QDBusMessage::createMethodCall(
         Service, Path, Service, m_searchIn.isEmpty() ? QStringLiteral("Start") : QStringLiteral("Dictate"));
@@ -146,12 +135,6 @@ void AssistantClient::onHeard(const QString &text, const QString &)
     else
         tellApp(QStringLiteral("Search"), terms);
     m_searchIn.clear();
-}
-
-void AssistantClient::onOpen(const QString &name)
-{
-    if (m_names.contains(name))
-        emit openRequested(name);
 }
 
 void AssistantClient::onFailed(const QString &reason)

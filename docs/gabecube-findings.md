@@ -6964,6 +6964,22 @@ Whole way in a container, with the real shell and service and a made remote: Wea
 Settings, YouTube and a game opened, "Open the window." was refused, "Are we testing?" and "Play some
 reggae music." were repeated.
 
+## Trimming voice commands (2026-12-25)
+
+Without a real local LLM on `mikoshi`, voice commands for opening places, apps and games see
+little or no use: with the remote already in hand, navigating is faster and voice commands only
+slow it down. Where voice recognition helps today is YouTube search (typing with the remote in
+YouTube's interface is clunky), then general text input, and later conversation once a local LLM
+runs on `mikoshi`.
+
+Removed: `OpenRequest`, `SetNames`/`Names`/`Open` on `local.assistant`, `openableNames`/
+`openNamed`/`openRequested` in the shell, and the unused `SteamLibrary` `names`/`appId` helpers.
+Kept: YouTube voice search (`Dictate`, `apps/webapp/VoiceSearch`), the speech recognition
+pipeline (`TurnEnd`, `SoundDip`, `Recognizer`, `Recordings`), the editable word list
+(`~/.config/assistant/words.txt`, hotwords and corrections, `assistant words`, now without shell
+names or requiring the service to be running), and the GLaDOS repeat fallback plus TTS/`Answerer`
+scaffolding (`Dictate` now skips loading GLaDOS's voice model).
+
 ## Waydroid prerequisites
 
 ## Waydroid prerequisites
