@@ -149,6 +149,7 @@ std::pair<ManagedApp *, QString> AppRegistry::loadManifest(const QString &path)
     app->setNowPlayingBar(obj.value(QStringLiteral("nowPlayingBar")).toBool(false));
     app->setWatchesPlayback(obj.value(QStringLiteral("watchesPlayback")).toBool(false));
     app->setConfirmBeforeGame(obj.value(QStringLiteral("confirmBeforeGame")).toBool(false));
+    app->setFreezeWhenHidden(obj.value(QStringLiteral("freezeWhenHidden")).toBool(false));
 
     const QJsonValue closeAfterVal = obj.value(QStringLiteral("closeAfter"));
     const int defaultCloseAfter = closeAfterVal.isDouble() ? closeAfterVal.toInt(-1) : -1;
@@ -272,6 +273,27 @@ void AppRegistry::setShownApp(ManagedApp *app)
     if (m_shownApp)
         m_shownApp->setShown(true);
     emit shownAppChanged();
+}
+
+void AppRegistry::setActiveApp(ManagedApp *app)
+{
+    if (m_activeApp == app)
+        return;
+    if (m_activeApp)
+        m_activeApp->setActive(false);
+    m_activeApp = app;
+    if (m_activeApp) {
+        // A game without MPRIS won't emit playingChanged; pause other playback when it takes
+        // the screen so background music doesn't play over it.
+        if (m_activeApp->freezeWhenHidden()) {
+            for (ManagedApp *other : std::as_const(m_apps)) {
+                if (other != m_activeApp && other->playing())
+                    other->pause();
+            }
+        }
+        m_activeApp->setActive(true);
+    }
+    emit activeAppChanged();
 }
 
 ManagedApp *AppRegistry::app(const QString &id) const

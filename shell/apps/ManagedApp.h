@@ -50,6 +50,8 @@ class ManagedApp : public QObject
     Q_PROPERTY(bool watchesPlayback READ watchesPlayback WRITE setWatchesPlayback NOTIFY manifestChanged)
     // Ask before starting a Steam game while this app is running (parked Switch game).
     Q_PROPERTY(bool confirmBeforeGame READ confirmBeforeGame WRITE setConfirmBeforeGame NOTIFY manifestChanged)
+    // Freeze the service's cgroup whenever the app is not actively on screen (games without MPRIS).
+    Q_PROPERTY(bool freezeWhenHidden READ freezeWhenHidden WRITE setFreezeWhenHidden NOTIFY manifestChanged)
     // Eligible for global Play/Pause control (defaults to having MPRIS and not being a parked game).
     Q_PROPERTY(bool mediaControls READ mediaControls WRITE setMediaControls NOTIFY manifestChanged)
     // Default idle close timeout in seconds (-1 = never, 0 = stays loaded by default).
@@ -78,11 +80,15 @@ class ManagedApp : public QObject
 
     // Whether the shell currently shows this app on screen.
     Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged)
+    // Whether the app is actively on screen (shown and not covered by the menu, idle or Steam).
+    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     // Effective idle close timeout in seconds (<= 0 disables auto-close).
     Q_PROPERTY(int closeAfter READ closeAfter WRITE setCloseAfter NOTIFY closeAfterChanged)
 
     // The service is active (or starting).
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
+    // The service's cgroup is frozen while hidden.
+    Q_PROPERTY(bool frozen READ frozen NOTIFY frozenChanged)
     // Its window exists and carries the app ID: it can be shown.
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     // It is playing something right now (MPRIS PlaybackStatus "Playing").
@@ -102,6 +108,7 @@ class ManagedApp : public QObject
 
 public:
     explicit ManagedApp(QObject *parent = nullptr);
+    ~ManagedApp() override;
 
     QString id() const { return m_id; }
     void setId(const QString &id);
@@ -122,6 +129,8 @@ public:
     void setWatchesPlayback(bool value);
     bool confirmBeforeGame() const { return m_confirmBeforeGame; }
     void setConfirmBeforeGame(bool value);
+    bool freezeWhenHidden() const { return m_freezeWhenHidden; }
+    void setFreezeWhenHidden(bool value);
     bool mediaControls() const { return m_mediaControls; }
     void setMediaControls(bool value);
     int defaultCloseAfter() const { return m_defaultCloseAfter; }
@@ -150,10 +159,13 @@ public:
 
     bool shown() const { return m_shown; }
     void setShown(bool shown);
+    bool active() const { return m_active; }
+    void setActive(bool active);
     int closeAfter() const { return m_closeAfter; }
     void setCloseAfter(int seconds);
 
     bool running() const { return m_running; }
+    bool frozen() const { return m_frozen; }
     bool ready() const { return m_window != 0; }
     bool playing() const { return m_playing; }
     bool paused() const { return m_status == u"Paused"; }
@@ -189,8 +201,10 @@ signals:
     void allWindowsChanged();
     void alwaysResumeChanged();
     void shownChanged();
+    void activeChanged();
     void closeAfterChanged();
     void runningChanged();
+    void frozenChanged();
     void readyChanged();
     void playingChanged();
     void pausedChanged();
@@ -216,6 +230,10 @@ private:
     void readUnitState();
     void setRunning(bool running);
     void updateCloseTimer();
+    void updateFreeze();
+    void freeze();
+    void thaw();
+    void stopUnit();
     // X11: look for the program's main window and tag it; a known window is checked for still
     // being there. Polled while the service runs.
     void checkWindow();
@@ -249,6 +267,7 @@ private:
     bool m_nowPlayingBar = false;
     bool m_watchesPlayback = false;
     bool m_confirmBeforeGame = false;
+    bool m_freezeWhenHidden = false;
     bool m_mediaControls = false;
     int m_defaultCloseAfter = -1;
     bool m_closeAfterConfigurable = false;
@@ -261,10 +280,12 @@ private:
     quint32 m_appId = 0;
 
     bool m_shown = false;
+    bool m_active = false;
     int m_closeAfter = -1;
     QTimer m_closeTimer;
 
     bool m_running = false;
+    bool m_frozen = false;
     bool m_playing = false;
     // pauseWhileAway() paused it, and it hasn't played since: resume() may continue it.
     bool m_pausedByUs = false;

@@ -498,6 +498,8 @@ Window {
 
         settings: appSettings
         shownApp: root.shownApp
+        activeApp: idle.state === IdleController.Active && !menuDialog.visible
+                   && (baseLayer.claim || !baseLayer.available) ? root.shownApp : null
         onAppExited: app => {
             if (root.shownApp === app)
                 root.shownApp = null

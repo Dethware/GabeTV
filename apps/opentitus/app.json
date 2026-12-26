@@ -1,0 +1,9 @@
+{
+    "id": "opentitus",
+    "name": "OpenTitus",
+    "icon": "icon.jpg",
+    "iconStyle": "cover",
+    "unit": "opentitus.service",
+    "windowClass": "opentitus",
+    "freezeWhenHidden": true
+}

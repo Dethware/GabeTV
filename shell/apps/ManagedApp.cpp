@@ -109,6 +109,16 @@ ManagedApp::ManagedApp(QObject *parent)
                                           this, SLOT(nameOwnerChanged(QString, QString, QString)));
 }
 
+ManagedApp::~ManagedApp()
+{
+    // Never leave a unit frozen behind: the shell may be stopping or restarting.
+    if (m_frozen && !m_unit.isEmpty()) {
+        auto call = systemdCall(QStringLiteral("ThawUnit"));
+        call << m_unit;
+        QDBusConnection::sessionBus().call(call, QDBus::Block, 500);
+    }
+}
+
 void ManagedApp::setId(const QString &id)
 {
     if (m_id == id)
@@ -204,6 +214,15 @@ void ManagedApp::setConfirmBeforeGame(bool value)
     if (m_confirmBeforeGame == value)
         return;
     m_confirmBeforeGame = value;
+    emit manifestChanged();
+}
+
+void ManagedApp::setFreezeWhenHidden(bool value)
+{
+    if (m_freezeWhenHidden == value)
+        return;
+    m_freezeWhenHidden = value;
+    updateFreeze();
     emit manifestChanged();
 }
 
@@ -315,6 +334,15 @@ void ManagedApp::setShown(bool shown)
     emit shownChanged();
 }
 
+void ManagedApp::setActive(bool active)
+{
+    if (m_active == active)
+        return;
+    m_active = active;
+    updateFreeze();
+    emit activeChanged();
+}
+
 void ManagedApp::setCloseAfter(int seconds)
 {
     if (m_closeAfter == seconds)
@@ -334,6 +362,59 @@ void ManagedApp::updateCloseTimer()
     const int ms = m_closeAfter * 1000;
     if (!m_closeTimer.isActive() || m_closeTimer.interval() != ms)
         m_closeTimer.start(ms);
+}
+
+void ManagedApp::updateFreeze()
+{
+    if (!m_freezeWhenHidden || !m_running || m_stopping || m_unit.isEmpty())
+        return;
+    if (!m_active && !m_frozen)
+        freeze();
+    else if (m_active && m_frozen)
+        thaw();
+}
+
+void ManagedApp::freeze()
+{
+    if (m_frozen || m_unit.isEmpty())
+        return;
+    m_frozen = true;
+    qCInfo(lcManagedApp) << "freezing" << m_unit;
+    auto call = systemdCall(QStringLiteral("FreezeUnit"));
+    call << m_unit;
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
+        finished->deleteLater();
+        if (finished->isError())
+            qCWarning(lcManagedApp) << "could not freeze" << m_unit << ":" << finished->error().message();
+    });
+    emit frozenChanged();
+}
+
+void ManagedApp::thaw()
+{
+    if (!m_frozen || m_unit.isEmpty())
+        return;
+    m_frozen = false;
+    qCInfo(lcManagedApp) << "thawing" << m_unit;
+    auto call = systemdCall(QStringLiteral("ThawUnit"));
+    call << m_unit;
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
+        finished->deleteLater();
+        if (finished->isError())
+            qCWarning(lcManagedApp) << "could not thaw" << m_unit << ":" << finished->error().message();
+    });
+    emit frozenChanged();
+}
+
+void ManagedApp::stopUnit()
+{
+    if (m_unit.isEmpty())
+        return;
+    auto call = systemdCall(QStringLiteral("StopUnit"));
+    call << m_unit << QStringLiteral("replace");
+    QDBusConnection::sessionBus().asyncCall(call);
 }
 
 void ManagedApp::start()
@@ -358,9 +439,20 @@ void ManagedApp::quit()
         return;
     qCInfo(lcManagedApp) << "stopping" << m_unit;
     m_stopping = true;
-    auto call = systemdCall(QStringLiteral("StopUnit"));
-    call << m_unit << QStringLiteral("replace");
-    QDBusConnection::sessionBus().asyncCall(call);
+    if (m_frozen) {
+        // Thaw before stopping so SIGTERM reaches the program cleanly (e.g. to save state).
+        m_frozen = false;
+        emit frozenChanged();
+        auto thawCall = systemdCall(QStringLiteral("ThawUnit"));
+        thawCall << m_unit;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(thawCall), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
+            finished->deleteLater();
+            stopUnit();
+        });
+        return;
+    }
+    stopUnit();
 }
 
 // For a program that doesn't end when asked: every process of the unit is killed.
@@ -370,6 +462,8 @@ void ManagedApp::kill()
         return;
     qCInfo(lcManagedApp) << "killing" << m_unit;
     m_stopping = true;
+    if (m_frozen)
+        thaw();
     auto call = systemdCall(QStringLiteral("KillUnit"));
     call << m_unit << QStringLiteral("all") << qint32(SIGKILL);
     QDBusConnection::sessionBus().asyncCall(call);
@@ -498,12 +592,17 @@ void ManagedApp::setRunning(bool running)
         checkWindow();
         findPlayer();
         watchMediaKind();
+        updateFreeze();
     } else {
         m_windowPoll.stop();
         m_tagged.clear();
         setWindow(0);
         setPlayer(QString());
         setMediaKind(false, false);
+        if (m_frozen) {
+            m_frozen = false;
+            emit frozenChanged();
+        }
     }
     updateCloseTimer();
     emit runningChanged();

@@ -33,6 +33,7 @@ placeholders, and nothing is packaged for anyone else's setup.
 | `apps/music/` | The music player: our library from Navidrome | [apps/music/README.md](apps/music/README.md) |
 | `apps/visualizer/` | A music visualizer for whatever the machine plays | [apps/visualizer/README.md](apps/visualizer/README.md) |
 | `apps/eden/` | The Eden emulator, built for this machine | [apps/eden/README.md](apps/eden/README.md) |
+| `apps/opentitus/` | OpenTitus (*Titus the Fox* and *Moktar*), built for this machine | [apps/opentitus/README.md](apps/opentitus/README.md) |
 | `apps/jellyfin-desktop/` | Jellyfin's player, built for this machine | [apps/jellyfin-desktop/README.md](apps/jellyfin-desktop/README.md) |
 | `system/` | Small things on the machine itself: the remote's keys and pairing, a watchdog for Steam's interface, a log of what wakes the machine, a log of the soundbar dropping off, a tone that keeps the soundbar from clicking | [system/steam-ui-watchdog/README.md](system/steam-ui-watchdog/README.md), [system/wake-log/README.md](system/wake-log/README.md), [system/sound-log/README.md](system/sound-log/README.md), [system/soundbar-keepalive/README.md](system/soundbar-keepalive/README.md) |
 | `toolchains/` | The build environment that matches the machine's SteamOS | [toolchains/README.md](toolchains/README.md) |

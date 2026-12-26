@@ -27,6 +27,8 @@ class AppRegistry : public QObject
     Q_PROPERTY(AppSettings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
     // The app currently shown on screen (updated by Main.qml), driving each app's shown state.
     Q_PROPERTY(ManagedApp *shownApp READ shownApp WRITE setShownApp NOTIFY shownAppChanged)
+    // The app currently visible and uncovered on screen (shownApp while Active, no menu, claimed).
+    Q_PROPERTY(ManagedApp *activeApp READ activeApp WRITE setActiveApp NOTIFY activeAppChanged)
     // The media-controllable app that most recently started playing.
     Q_PROPERTY(ManagedApp *lastPlayed READ lastPlayed NOTIFY lastPlayedChanged)
 
@@ -41,6 +43,8 @@ public:
 
     ManagedApp *shownApp() const { return m_shownApp; }
     void setShownApp(ManagedApp *app);
+    ManagedApp *activeApp() const { return m_activeApp; }
+    void setActiveApp(ManagedApp *app);
     ManagedApp *lastPlayed() const { return m_lastPlayed; }
 
     Q_INVOKABLE ManagedApp *app(const QString &id) const;
@@ -56,6 +60,7 @@ signals:
     void homeItemsChanged();
     void settingsChanged();
     void shownAppChanged();
+    void activeAppChanged();
     void lastPlayedChanged();
     void appExited(ManagedApp *app);
 
@@ -71,5 +76,6 @@ private:
     QHash<QString, QString> m_shortcuts;
     QPointer<AppSettings> m_settings;
     QPointer<ManagedApp> m_shownApp;
+    QPointer<ManagedApp> m_activeApp;
     QPointer<ManagedApp> m_lastPlayed;
 };

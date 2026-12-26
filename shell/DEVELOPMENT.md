@@ -349,10 +349,11 @@ Immich's own names are too coarse; see the log, "Place names".
 
 A managed app is a separate program the shell starts and shows itself, without Steam:
 YouTube (a web app, `../apps/webapp`), Jellyfin Desktop (`../apps/jellyfin-desktop`), Eden
-with a Switch game (`../apps/eden`), the music visualizer (`../apps/visualizer`) and the
-music player (`../apps/music`). Each runs as its own user service (`webapp@youtube.service`,
-`jellyfin-desktop.service`, `eden.service`, `visualizer.service`, `music.service`, installed
-with the program), so restarting the shell doesn't end it and the shell picks a running one up again.
+with a Switch game (`../apps/eden`), OpenTitus (`../apps/opentitus`), the music visualizer
+(`../apps/visualizer`) and the music player (`../apps/music`). Each runs as its own user
+service (`webapp@youtube.service`, `jellyfin-desktop.service`, `eden.service`,
+`opentitus.service`, `visualizer.service`, `music.service`, installed with the program), so
+restarting the shell doesn't end it and the shell picks a running one up again.
 
 `AppRegistry` discovers installed apps automatically from `app.json` manifests under `~/apps/`
 (`~/apps/*/app.json` and `~/apps/*/sites/*/app.json`, overridable via `TVSHELL_APPS_DIR`),
@@ -475,6 +476,15 @@ not only the largest. Left with Home it is paused and kept: a parked game, conti
 `ManagedApp::resume()` (MPRIS `Play`) when its tile is opened; our Eden speaks that much
 MPRIS. And because a parked game holds about half the machine's memory, `launchGame` asks
 before a Steam game is started next to one (`parkedDialog`).
+
+A game without MPRIS (OpenTitus) sets `freezeWhenHidden`: `AppRegistry.activeApp` tracks
+whether a shown app is actively uncovered on screen (`idle.state === Active`, no menu
+dialog, and the shell holds the base layer). Whenever a `freezeWhenHidden` unit is running
+and not active, `ManagedApp` freezes its cgroup through systemd's `FreezeUnit` (stopping
+gameplay, audio and input) and thaws it (`ThawUnit`) when active again, before `StopUnit`
+in `quit()` (so `SIGTERM` reaches it cleanly to save state), in `kill()`, and in
+`~ManagedApp()`. Becoming active also pauses any other playing app so background music
+doesn't play over the game.
 
 On the Home place OK opens a tile when the key is let go; held for 0.6 s it brings up the
 tile's menu (`tileMenu` in `Main.qml`): Open, and for a loaded app (`ManagedApp.running`,
