@@ -34,6 +34,6 @@ The reasons are in `DEVELOPMENT.md`; these are the ones to keep in mind while wo
 
 ## On the machine
 
-- `ssh deck@gabecube`. If the machine is asleep, wake it over Wi-Fi with `./system/wake-machine.sh` (sends a Wake-on-WLAN magic packet and waits for SSH; waking it also turns on the TV, so ask first if the user isn't expecting it). The user runs anything that needs sudo.
+- `ssh deck@gabecube`. If the machine is asleep, wake it over Wi-Fi with `./system/wake-machine.sh` (sends a Wake-on-WLAN magic packet and waits for SSH; the shell keeps the screen and TV off on magic-packet wakes until user input or idle suspend, so waking it to read logs or inspect the machine doesn't disturb the TV). The user runs anything that needs sudo.
 - Deploying restarts the shell or the controller service, and restarting that service ends the formed controllers (L+R again): ask before each deploy.
 - Secrets stay on gabecube (the Immich key in `~/.config/tvshell/immich.conf`): never print them or pass them through the conversation.

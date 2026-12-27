@@ -34,7 +34,7 @@ KERNEL = re.compile(r"(?i:wakeup|wake up|waking|amd_pmc|s2idle)|GPE|IRQ \d|PM: s
 WOW_REASON = re.compile(r"wow wakeup host reason (.+)")
 WOW_FAULT = re.compile(r"wow_pg_fault (.+)")
 # What came in the first seconds after a resume.
-AFTER = re.compile(r"input: |connected|Connected|pressed|Home on|resumed|spurious Wi-Fi wake", re.I)
+AFTER = re.compile(r"input: |connected|Connected|pressed|Home on|resumed|spurious Wi-Fi wake|suspend bounced|Wi-Fi magic packet", re.I)
 
 
 def read(path, default=""):
@@ -122,7 +122,7 @@ def report(slept_at, before):
             continue
         m = WOW_FAULT.search(msg)
         if m:
-            wow_fault = m.group(1).strip()
+            wow_fault = " ".join(m.group(1).split())
             continue
         # With ath11k debug_mask=2 during suspend, ath11k logs dozens of "wow add wakeup event" lines.
         if "ath11k_pci" in msg:

@@ -53,11 +53,16 @@ class QProcess;
 // finishes before s2idle begins; otherwise the EC wakes the machine right back up) and real
 // wakes turn the screen on.
 //
-// Workaround for SteamOS#3247 (QCA2066 WoWLAN firmware page faults): on resume, the kernel log
-// is checked briefly for `WOW_REASON_PAGE_FAULT` from that sleep. If that was the cause, the
-// screen stays off, the event is logged, and the machine sleeps again after Wi-Fi has settled
-// (unless user input wakes it first). Real magic packets (`WOW_REASON_RECV_MAGIC_PATTERN`) and
-// all other wakes turn the screen and TV on as usual.
+// Workaround for SteamOS#3247 (QCA2066 WoWLAN firmware page faults) and EC GPE suspend bounces:
+// on resume, the kernel log is checked briefly back to the last `PM: suspend entry`:
+// - `WOW_REASON_PAGE_FAULT`: screen stays off, the event is logged, and the machine sleeps
+//   again after Wi-Fi has settled (unless user input wakes it first).
+// - `ACPI EC GPE status set` within a few seconds of entering sleep (with the screen off):
+//   an immediate failed suspend; screen stays off and sleep is retried after Wi-Fi settles
+//   (up to a small cap so a stuck EC cannot loop forever).
+// - `WOW_REASON_RECV_MAGIC_PATTERN` (Wake-on-WLAN magic packet): stays awake with the screen
+//   and TV off (headless) until user input turns the screen on or idle suspend runs out.
+// All other wakes turn the screen and TV on as usual.
 //
 // It also takes the sleep key (the remote's Power) over from logind with a
 // "handle-suspend-key" inhibitor lock, so Power can mean "screen off, then sleep" and pause
@@ -172,11 +177,13 @@ private:
     void enterReady();
     // The ready window after a resume ran out without the remote: something else woke us.
     void readyWindowEnded();
-    // Checks the kernel log for ath11k's WoW wake reason after a resume (SteamOS#3247).
+    // Checks the kernel log for ath11k's WoW wake reason and EC GPE bounces after a resume.
     void checkWakeReason();
     void cancelWakeCheck();
     void finishWakeCheck(const QString &output);
     void enterSpuriousWake(const QString &faultData);
+    void enterEcBounce(qint64 sleptMs);
+    void enterHeadlessWake();
     void finishResume(const QString &wowReason);
     void saveTime(const QString &key, int &member, int seconds);
     void applyCounting(bool counting);
@@ -196,8 +203,13 @@ private:
     QElapsedTimer m_sinceScreenSlept;
     // Since a resume (while checking the wake reason or ignoring the post-resume input bump).
     QElapsedTimer m_sinceResume;
-    // Since a spurious Wi-Fi page-fault wake: re-sleep waits so Wi-Fi finishes reconnecting.
+    // Since a spurious Wi-Fi page-fault wake or EC GPE bounce: re-sleep waits so Wi-Fi finishes reconnecting.
     QElapsedTimer m_spuriousWakeWait;
+    QString m_resleepReason;
+    // Wall-clock timestamp (ms since epoch) of PrepareForSleep(true), since QElapsedTimer
+    // pauses during s2idle; used to spot immediate (< 5 s) ACPI EC GPE suspend bounces.
+    qint64 m_sleepStartMs = 0;
+    int m_ecBounceCount = 0;
     // Runs while neither the shell nor its app has the screen; counting stops when it ends.
     QTimer m_countingLost;
     QTimer m_tick;

@@ -7051,6 +7051,33 @@ Set up Wake-on-WLAN on `gabecube` (SteamOS `3.10.3`, build `20261217.100`, kerne
   play music). `wake-log.py` also summarizes `wow wakeup host reason` / `wow_pg_fault` into
   a `wifi wake:` line and drops the noisy `ath11k_pci` suspend lines.
 
+## First overnight Wake-on-WLAN run (2026-12-27, morning)
+
+Left `gabecube` asleep from `02:36` to `09:31` (~6.3 hours of actual sleep) with
+`tv-ath11k-wow-debug.service` and the `IdleController` workaround active:
+
+- **SteamOS#3247 confirmed on SteamOS `3.10.3` / kernel `7.3.9`:** 5 spurious
+  `WOW_REASON_PAGE_FAULT` wakes, all with the exact same fault bytes (`4c be 8b 01`) as
+  reported in #3247: at `05:08:53` (after 2 h 33 m), `05:59:43` (20 m), `06:45:23` (45 m),
+  `06:48:21` (2 m 25 s), and `08:19:53` (1 h 31 m) — ~1 wake per 75 min of sleep. Zero Wi-Fi
+  firmware crashes (`MHI_CB_EE_RDDM`); `tv-ath11k-wow-debug.service` toggled `debug_mask`
+  `2 ↔ 0` cleanly on every cycle; `system/wake-machine.sh` woke it at `09:31:49`
+  (`WOW_REASON_RECV_MAGIC_PATTERN`, SSH ready in 7 s).
+- **One EC GPE bounce on re-sleep (`05:09:24` → `05:09:26`):** 30 s after the first page
+  fault, `IdleController` re-slept, and the kernel aborted `s2idle` immediately (< 1 s,
+  `ACPI: EC: ACPI EC GPE status set`, `WOW_REASON_UNSPECIFIED`) even though the TV had been
+  off for 2.5 hours. Because that wasn't `WOW_REASON_PAGE_FAULT`, `IdleController` treated it
+  as a real wake and turned the TV on for 30 min until idle sleep at `05:39`. The other four
+  re-sleeps stayed asleep with the TV off.
+- **Changes made:**
+  - `IdleController` now also catches immediate (< 5 s wall-clock, measured with
+    `QDateTime::currentMSecsSinceEpoch()` because `QElapsedTimer` pauses in `s2idle`)
+    `ACPI: EC: ACPI EC GPE status set` bounces when sleeping with the screen off: keeps the
+    screen/TV off, waits 30 s, and retries sleeping up to 3 times in a row.
+  - Magic-packet wakes (`WOW_REASON_RECV_MAGIC_PATTERN`) now stay headless (screen and TV
+    off, idle timer restarted) until user input or idle suspend, so remote tools and agents
+    can wake `gabecube` with `system/wake-machine.sh` without turning on the living-room TV.
+
 ## Waydroid prerequisites
 
 - Kernel has the Rust binder driver built in (`CONFIG_ANDROID_BINDER_IPC_RUST=y`,

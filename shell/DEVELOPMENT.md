@@ -195,13 +195,23 @@ day"), so with it nothing more is needed.
 
 On every resume (`PrepareForSleep(false)`), the shell pauses briefly (150 ms) and checks
 the kernel log (`journalctl -b -k`) back to the last `PM: suspend entry` for `ath11k`'s
-WoW wake reason (enabled only while suspended by `system/wake-log/tv-ath11k-wow-debug.service`).
-If the wake was a spurious QCA2066 firmware page fault (`WOW_REASON_PAGE_FAULT`,
-[SteamOS#3247](https://github.com/ValveSoftware/SteamOS/issues/3247)), the shell logs it,
-keeps the screen and TV off, waits 30 s so Wi-Fi finishes reconnecting cleanly (sleeping
-within seconds can crash the firmware), and suspends again unless user input arrives first.
-A real magic packet (`WOW_REASON_RECV_MAGIC_PATTERN`) and all other wakes turn the screen
-and TV on as usual (after the Chromecast remote's ready window when applicable).
+WoW wake reason (enabled only while suspended by `system/wake-log/tv-ath11k-wow-debug.service`)
+and for immediate EC GPE aborts:
+
+- **`WOW_REASON_PAGE_FAULT`** ([SteamOS#3247](https://github.com/ValveSoftware/SteamOS/issues/3247)):
+  logs the event, keeps the screen and TV off, waits 30 s so Wi-Fi finishes reconnecting
+  cleanly (sleeping within seconds can crash the firmware), and suspends again unless user
+  input arrives first.
+- **Immediate `ACPI EC GPE status set` bounce** (< 5 s wall-clock from `PrepareForSleep(true)`
+  while the screen was off): logs the failed suspend, keeps the screen and TV off, waits 30 s,
+  and retries suspending (up to 3 times in a row, then stays awake with the screen off rather
+  than looping).
+- **Magic packet (`WOW_REASON_RECV_MAGIC_PATTERN`)**: keeps the screen and TV off (headless
+  wake) and restarts the idle timer, so SSH or remote tools can use the machine without
+  turning on the TV; user input wakes the screen and TV immediately, and idle suspend puts
+  the machine back to sleep after `suspendAfter`.
+- **All other wakes**: turn the screen and TV on as usual (after the Chromecast remote's
+  ready window when applicable).
 
 The Chromecast remote can wake the machine only if it let go of its Bluetooth connection by
 itself before the machine went to sleep, which it does about 30 minutes after it was last

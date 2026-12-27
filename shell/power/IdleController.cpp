@@ -1,6 +1,7 @@
 #include "IdleController.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -55,10 +56,16 @@ constexpr int ScreenOffBeforeSuspendMs = 6000;
 // before journalctl reads it, and a safety cap so a normal wake never stalls.
 constexpr int WakeReasonDelayMs = 150;
 constexpr int WakeReasonTimeoutMs = 1500;
-// After a spurious QCA2066 WOW_REASON_PAGE_FAULT wake (SteamOS#3247), wait long enough for
-// Wi-Fi to finish reconnecting before re-sleeping; sleeping within ~2 s can crash the firmware
-// (MHI_CB_EE_RDDM).
+// After a spurious QCA2066 WOW_REASON_PAGE_FAULT wake (SteamOS#3247) or an immediate ACPI
+// EC GPE suspend bounce, wait long enough for Wi-Fi to finish reconnecting before re-sleeping;
+// sleeping within ~2 s can crash the firmware (MHI_CB_EE_RDDM).
 constexpr int SpuriousWakeResleepMs = 30000;
+// A resume within this long (wall-clock) with "ACPI EC GPE status set" is an aborted suspend
+// (observed at 0–0.34 s in s2idle, ~2–3 s wall-clock). Reset the retry counter after a sleep
+// that lasted at least EcBounceResetMs.
+constexpr qint64 EcBounceMaxMs = 5000;
+constexpr qint64 EcBounceResetMs = 10000;
+constexpr int MaxEcBounceRetries = 3;
 
 } // namespace
 
@@ -138,6 +145,8 @@ void IdleController::prepareForSleep(bool start)
     if (start) {
         cancelWakeCheck();
         m_spuriousWakeWait.invalidate();
+        m_resleepReason.clear();
+        m_sleepStartMs = QDateTime::currentMSecsSinceEpoch();
         m_remoteHeldSleep = m_remoteConnected;
         emit aboutToSleep();
         return;
@@ -178,8 +187,9 @@ void IdleController::checkWakeReason()
     });
     process->start(QStringLiteral("journalctl"),
                    {QStringLiteral("-b"), QStringLiteral("-k"), QStringLiteral("-r"),
-                    QStringLiteral("-g"), QStringLiteral("PM: suspend entry|wow wakeup host reason|wow_pg_fault"),
-                    QStringLiteral("-n"), QStringLiteral("10"),
+                    QStringLiteral("-g"),
+                    QStringLiteral("PM: suspend entry|ACPI: EC: ACPI EC GPE status set|wow wakeup host reason|wow_pg_fault"),
+                    QStringLiteral("-n"), QStringLiteral("12"),
                     QStringLiteral("--no-pager"), QStringLiteral("--output=cat")});
 }
 
@@ -199,12 +209,19 @@ void IdleController::cancelWakeCheck()
 
 void IdleController::finishWakeCheck(const QString &output)
 {
+    const qint64 sleptMs = m_sleepStartMs > 0 ? (QDateTime::currentMSecsSinceEpoch() - m_sleepStartMs) : -1;
+    if (sleptMs >= EcBounceResetMs)
+        m_ecBounceCount = 0;
+
     bool pageFault = false;
+    bool ecGpe = false;
     QString wowReason;
     QString faultData;
     for (const QString &line : output.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
         if (line.contains(QLatin1String("PM: suspend entry")))
             break;
+        if (line.contains(QLatin1String("ACPI: EC: ACPI EC GPE status set")))
+            ecGpe = true;
         if (line.contains(QLatin1String("WOW_REASON_PAGE_FAULT"))) {
             pageFault = true;
             wowReason = QStringLiteral("WOW_REASON_PAGE_FAULT");
@@ -215,10 +232,18 @@ void IdleController::finishWakeCheck(const QString &output)
         }
         const int faultIdx = line.indexOf(QLatin1String("wow_pg_fault "));
         if (faultIdx >= 0 && faultData.isEmpty())
-            faultData = line.mid(faultIdx + 13).trimmed();
+            faultData = line.mid(faultIdx + 13).simplified();
     }
     if (pageFault) {
         enterSpuriousWake(faultData);
+        return;
+    }
+    if (wowReason == QLatin1String("WOW_REASON_RECV_MAGIC_PATTERN")) {
+        enterHeadlessWake();
+        return;
+    }
+    if (ecGpe && m_state == State::ScreenOff && sleptMs >= 0 && sleptMs < EcBounceMaxMs) {
+        enterEcBounce(sleptMs);
         return;
     }
     finishResume(wowReason);
@@ -235,11 +260,56 @@ void IdleController::enterSpuriousWake(const QString &faultData)
     else
         sendScreenSleeping();
     m_sleepAsked = true;
+    m_resleepReason = QStringLiteral("spurious Wi-Fi wake");
     m_spuriousWakeWait.start();
+}
+
+void IdleController::enterEcBounce(qint64 sleptMs)
+{
+    if (m_ecBounceCount >= MaxEcBounceRetries) {
+        qCWarning(lcIdle).noquote()
+            << QStringLiteral("suspend bounced %1 times in a row (ACPI EC GPE after %2 ms): staying awake with the screen off")
+                   .arg(m_ecBounceCount)
+                   .arg(sleptMs);
+        m_sleepAsked = false;
+        m_resleepReason.clear();
+        m_spuriousWakeWait.invalidate();
+        m_sinceActivity.restart();
+        m_sinceWatched.invalidate();
+        sendScreenSleeping();
+        return;
+    }
+    ++m_ecBounceCount;
+    qCInfo(lcIdle).noquote()
+        << QStringLiteral("suspend bounced immediately (ACPI EC GPE after %1 ms, retry %2/%3): keeping screen off, sleeping again in %4 s")
+               .arg(sleptMs)
+               .arg(m_ecBounceCount)
+               .arg(MaxEcBounceRetries)
+               .arg(SpuriousWakeResleepMs / 1000);
+    sendScreenSleeping();
+    m_sleepAsked = true;
+    m_resleepReason = QStringLiteral("EC GPE bounce");
+    m_spuriousWakeWait.start();
+}
+
+void IdleController::enterHeadlessWake()
+{
+    qCInfo(lcIdle) << "resumed (Wi-Fi magic packet): keeping screen off until input or idle suspend";
+    m_sleepAsked = false;
+    m_resleepReason.clear();
+    m_spuriousWakeWait.invalidate();
+    m_ecBounceCount = 0;
+    m_sinceActivity.restart();
+    m_sinceWatched.invalidate();
+    if (m_state != State::ScreenOff)
+        setState(State::ScreenOff);
+    else
+        sendScreenSleeping();
 }
 
 void IdleController::finishResume(const QString &wowReason)
 {
+    Q_UNUSED(wowReason);
     // Only a remote that must let go can have woken us without a press.
     if (m_remoteMustLetGo && !m_remoteHeldSleep) {
         // The remote may have woken us. It may even have connected before this signal came.
@@ -255,9 +325,7 @@ void IdleController::finishResume(const QString &wowReason)
         }
         return;
     }
-    if (wowReason == QLatin1String("WOW_REASON_RECV_MAGIC_PATTERN"))
-        qCInfo(lcIdle) << "resumed (Wi-Fi magic packet)";
-    else if (m_remoteMustLetGo)
+    if (m_remoteMustLetGo)
         qCInfo(lcIdle) << "resumed (the remote held on at sleep, so something else woke us)";
     else
         qCInfo(lcIdle) << "resumed";
@@ -440,6 +508,8 @@ void IdleController::wake()
 {
     cancelWakeCheck();
     m_spuriousWakeWait.invalidate();
+    m_resleepReason.clear();
+    m_ecBounceCount = 0;
     m_sinceActivity.restart();
     m_readyWindow.stop();
     if (m_sleepAsked) {
@@ -633,8 +703,8 @@ void IdleController::sleepIfDue()
         }
         return;
     }
-    const QString reason = m_spuriousWakeWait.isValid()
-        ? QStringLiteral("spurious Wi-Fi wake")
+    const QString reason = !m_resleepReason.isEmpty()
+        ? m_resleepReason
         : (m_sleepAsked ? QStringLiteral("asked for")
                         : QStringLiteral("idle for %1 s").arg(m_suspendAfter));
     suspend(reason);
