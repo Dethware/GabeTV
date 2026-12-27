@@ -16,9 +16,13 @@ It only reads and changes nothing. It has nothing to do with the TV shell and wo
 It runs as the user service `wake-log.service`. Another machine: `TARGET=user@host ./install.sh`.
 
 For the kernel to name the interrupt that ended a sleep (`PM: Triggering wakeup from IRQ …`),
-`/sys/power/pm_debug_messages` has to be 1. That needs root, so `./install.sh` prints the
-commands to run once; they install `tv-wake-log.conf` in `/etc/tmpfiles.d/` (sets it at every
-boot) and keep it through SteamOS updates.
+`/sys/power/pm_debug_messages` has to be 1. For `ath11k` to log its Wake-on-WLAN wake reason
+(`wow wakeup host reason …`, used by both `wake-log` and the shell's `WOW_REASON_PAGE_FAULT`
+workaround), `/sys/module/ath11k/parameters/debug_mask` has to be 2 during suspend/resume
+(and 0 while awake, since WMI debug logs ~800 lines/min when awake). Both need root, so
+`./install.sh` prints the commands to run once; they install `tv-wake-log.conf` in
+`/etc/tmpfiles.d/` and `tv-ath11k-wow-debug.service` (wanted by `sleep.target`) in
+`/etc/systemd/system/`, and keep both through SteamOS updates.
 
 ## Reading a report
 
@@ -27,6 +31,7 @@ boot) and keep it through SteamOS updates.
     asked by: suspend requested from client PID 261962 ('tvshell') …
     wake interrupt: 9 (9-fasteoi acpi)
     wake counters that moved: … 1-5 13→14 …
+    wifi wake: 10 WOW_REASON_RECV_MAGIC_PATTERN
     kernel: PM: suspend entry (s2idle)
     kernel: PM: Triggering wakeup from IRQ 9
     kernel: ACPI: PM: ACPI non-EC GPE wakeup

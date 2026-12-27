@@ -209,8 +209,11 @@ also have the label `upstream` and link to where they are reported.
   - Whether one bridge program gathers the parts' states over D-Bus, or each part connects
     by itself.
   - Asleep, the machine can't answer. It has to say so before it sleeps and again when it
-    wakes, and someone has to wake it from outside. It is on Wi-Fi: whether wake-on-WLAN
-    works from s2idle is not known.
+    wakes, and someone has to wake it from outside. Wake-on-WLAN works from s2idle (magic
+    packet to `wlan0`), with a workaround in the shell for the QCA2066 firmware's spurious
+    `WOW_REASON_PAGE_FAULT` wakes
+    ([SteamOS#3247](https://github.com/ValveSoftware/SteamOS/issues/3247);
+    [log](docs/gabecube-findings.md), "Wake-on-WLAN and the immediate-wake race").
   - The sign-in for the broker stays on the machine, like the Immich key.
 - The remote's battery in the shell: its level beside the controllers' and a warning when
   it runs low, before it goes silent. The remote reports it over Bluetooth's Battery

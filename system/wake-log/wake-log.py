@@ -31,8 +31,10 @@ import time
 AFTER_SECONDS = 6
 # Kernel lines worth having from the sleep.
 KERNEL = re.compile(r"(?i:wakeup|wake up|waking|amd_pmc|s2idle)|GPE|IRQ \d|PM: suspend (entry|exit)|PM: Triggering")
+WOW_REASON = re.compile(r"wow wakeup host reason (.+)")
+WOW_FAULT = re.compile(r"wow_pg_fault (.+)")
 # What came in the first seconds after a resume.
-AFTER = re.compile(r"input: |connected|Connected|pressed|Home on|resumed", re.I)
+AFTER = re.compile(r"input: |connected|Connected|pressed|Home on|resumed|spurious Wi-Fi wake", re.I)
 
 
 def read(path, default=""):
@@ -109,9 +111,29 @@ def report(slept_at, before):
                for name, value in sorted(after.items()) if value != before.get(name)]
     lines.append("wake counters that moved: " + (", ".join(changed) if changed else "none"))
 
+    wow_reason = None
+    wow_fault = None
+    kernel_lines = []
     for line in journal(stamp(slept_at), stamp(woke_at + 1), "-k"):
+        msg = line.split(": ", 1)[-1]
+        m = WOW_REASON.search(msg)
+        if m:
+            wow_reason = m.group(1).strip()
+            continue
+        m = WOW_FAULT.search(msg)
+        if m:
+            wow_fault = m.group(1).strip()
+            continue
+        # With ath11k debug_mask=2 during suspend, ath11k logs dozens of "wow add wakeup event" lines.
+        if "ath11k_pci" in msg:
+            continue
         if KERNEL.search(line):
-            lines.append("kernel: " + line.split(": ", 1)[-1])
+            kernel_lines.append("kernel: " + msg)
+
+    if wow_reason:
+        suffix = f" (fault {wow_fault})" if wow_fault else ""
+        lines.append(f"wifi wake: {wow_reason}{suffix}")
+    lines.extend(kernel_lines)
 
     seen = 0
     for line in journal(stamp(woke_at), stamp(woke_at + AFTER_SECONDS), "--system") + \

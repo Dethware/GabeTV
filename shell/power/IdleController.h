@@ -6,6 +6,8 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
+class QProcess;
+
 // The shell's idle chain, replacing Steam's: screensaver → screen off → suspend.
 // All three count from the last input; suspend only happens once the screen is off.
 //
@@ -47,7 +49,15 @@
 //                once the remote lets go. A wake where the remote doesn't connect in time is
 //                from something else and wakes fully at once.
 // Other remotes (the Google TV Remote) wake the machine while connected and only with a press,
-// so the machine sleeps as soon as sleep is due and every wake turns the screen on.
+// so the machine sleeps as soon as sleep is due (after a short settle so the TV's CEC standby
+// finishes before s2idle begins; otherwise the EC wakes the machine right back up) and real
+// wakes turn the screen on.
+//
+// Workaround for SteamOS#3247 (QCA2066 WoWLAN firmware page faults): on resume, the kernel log
+// is checked briefly for `WOW_REASON_PAGE_FAULT` from that sleep. If that was the cause, the
+// screen stays off, the event is logged, and the machine sleeps again after Wi-Fi has settled
+// (unless user input wakes it first). Real magic packets (`WOW_REASON_RECV_MAGIC_PATTERN`) and
+// all other wakes turn the screen and TV on as usual.
 //
 // It also takes the sleep key (the remote's Power) over from logind with a
 // "handle-suspend-key" inhibitor lock, so Power can mean "screen off, then sleep" and pause
@@ -162,6 +172,12 @@ private:
     void enterReady();
     // The ready window after a resume ran out without the remote: something else woke us.
     void readyWindowEnded();
+    // Checks the kernel log for ath11k's WoW wake reason after a resume (SteamOS#3247).
+    void checkWakeReason();
+    void cancelWakeCheck();
+    void finishWakeCheck(const QString &output);
+    void enterSpuriousWake(const QString &faultData);
+    void finishResume(const QString &wowReason);
     void saveTime(const QString &key, int &member, int seconds);
     void applyCounting(bool counting);
 
@@ -176,8 +192,12 @@ private:
     QElapsedTimer m_sinceWatched;
     QElapsedTimer m_sinceWake;
     QElapsedTimer m_sinceScreenOffRequest;
-    // Since a resume the remote didn't hold (while it isn't known yet what woke us).
+    // Since the screen/TV was told to sleep: suspend waits briefly so CEC standby finishes.
+    QElapsedTimer m_sinceScreenSlept;
+    // Since a resume (while checking the wake reason or ignoring the post-resume input bump).
     QElapsedTimer m_sinceResume;
+    // Since a spurious Wi-Fi page-fault wake: re-sleep waits so Wi-Fi finishes reconnecting.
+    QElapsedTimer m_spuriousWakeWait;
     // Runs while neither the shell nor its app has the screen; counting stops when it ends.
     QTimer m_countingLost;
     QTimer m_tick;
@@ -203,6 +223,10 @@ private:
     // Runs after the remote's connection dropped: it has let go only once this ends with the
     // remote still away.
     QTimer m_letGoGrace;
+    // Brief delay and safety timeout for checking the kernel log's WoW wake reason on resume.
+    QTimer m_wakeCheckDelay;
+    QTimer m_wakeCheckTimeout;
+    QProcess *m_wakeCheck = nullptr;
 
     int m_screensaverAfter = 300;
     int m_screenOffAfter = 1800;

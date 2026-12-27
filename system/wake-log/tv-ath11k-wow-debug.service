@@ -1,0 +1,15 @@
+[Unit]
+Description=Enable ath11k WMI debug logging while suspended for WoWLAN wake reasons
+DefaultDependencies=no
+Before=sleep.target
+StopWhenUnneeded=yes
+ConditionPathExists=/sys/module/ath11k/parameters/debug_mask
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo 2 > /sys/module/ath11k/parameters/debug_mask'
+ExecStop=/bin/sh -c 'echo 0 > /sys/module/ath11k/parameters/debug_mask'
+
+[Install]
+WantedBy=sleep.target

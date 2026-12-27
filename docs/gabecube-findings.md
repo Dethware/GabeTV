@@ -7000,7 +7000,56 @@ Decisions made with the user:
   off screen, Star controls background playback only (returning to paused foreground playback
   is left for later).
 
-## Waydroid prerequisites
+## Wake-on-WLAN and the immediate-wake race (2026-12-27)
+
+Set up Wake-on-WLAN on `gabecube` (SteamOS `3.10.3`, build `20261217.100`, kernel
+`7.3.9-valve1-1-neptune-73`, BIOS `F7F0108`).
+
+- **Hardware and firmware:** `0000:06:00.0` Qualcomm `17cb:1103` (`ath11k_pci`, `qca2066 hw2.1`),
+  MAC `b8:d0:8f:b6:63:3f` on `10.13.37.84` (`Pacho`, 5 GHz). Firmware from
+  `linux-firmware-atheros 20260916-1` is `fw_version 0x11087fff`, `2025-07-16 10:46`,
+  `WLAN.HSP.1.1-03926.13-QCAHSPSWPL_V2_SILICONZ_CE-2.52297.9` — the exact build affected by
+  [ValveSoftware/SteamOS#3247](https://github.com/ValveSoftware/SteamOS/issues/3247)
+  (spurious `WOW_REASON_PAGE_FAULT` wakes every ~35 min on average with WoWLAN enabled).
+  Upstream `linux-firmware` has no newer generic `QCA2066/hw2.1/amss.bin` (the March 2026
+  WoW page-fault fix went only to `QCA6698AQ/hw2.1` and `WCN6855/hw2.0/nfa765`; the
+  October 2026 `QCA2066/hw2.1/nfa725` firmware is a separate `SILICONZ_LITE` build for
+  `arduino,monza`).
+- **Enabling WoWLAN:** Enabled Wake-on-WLAN in BIOS (`GPP6` / `0000:00:02.2` `*enabled` in
+  `/proc/acpi/wakeup`), then set `802-11-wireless.wake-on-wlan magic` on the active `Pacho`
+  NetworkManager profile (`d2b7da7b-a61d-4c5d-aa4a-29b28e2cffc0`; there is a second inactive
+  `Pacho` profile `54aa6dbb-d492-4897-b4ca-8e85c418ba6d`). `iw phy0 wowlan show` reports
+  `wake up on magic packet`, and `ath11k` flips `0000:06:00.0/power/wakeup` to `enabled`
+  automatically.
+- **Magic-packet test:** With `gabecube` asleep via `systemctl suspend` (55.5 s in `s2idle`),
+  a UDP magic packet to `10.13.37.255:9` for `b8:d0:8f:b6:63:3f` woke it in 2 s:
+  `0000:00:02.2 0→1`, `0000:06:00.0 0→1`, and kernel log
+  `wmi wow wakeup host reason 10 WOW_REASON_RECV_MAGIC_PATTERN`.
+- **`ath11k` WMI debug logging:** `debug_mask=2` (`ATH11K_DBG_WMI`) is needed for the kernel
+  to print `wow wakeup host reason`, but while awake it emits ~800 lines/min of
+  `wmi event diag`. `systemd-sleep` on SteamOS only checks `/usr/lib/systemd/system-sleep`
+  (read-only), so `system/wake-log/tv-ath11k-wow-debug.service` (installed in
+  `/etc/systemd/system/`, `WantedBy=sleep.target`, `Before=sleep.target`,
+  `StopWhenUnneeded=yes`, `RemainAfterExit=yes`) sets `debug_mask=2` on suspend and back to
+  `0` right after resume (after `ath11k_wow_op_resume` has already logged the wake reason).
+- **Immediate wake-up race on manual Sleep:** Pressing Power or Menu → Sleep bounced the
+  machine awake 0.05–0.34 s into `s2idle` four times in a row with `ACPI: EC: ACPI EC GPE
+  status set` (`GPE 0x0A`, Chrome EC `GOOG0004:00`), `serio0`, `WOW_REASON_UNSPECIFIED`, and
+  `cros_ec_lpcs` CEC errors (`message 4f a6 06 00 00 00 timed out`, `error writing CEC msg
+  on EC: -16`). With the old Chromecast remote (`remoteMustLetGo = true`) `sleep()` always
+  waited ~30 min after `screenOff()` before suspending, and idle sleep waits 20 min; with the
+  Google TV Remote (`remoteMustLetGo = false`), `IdleController::sleep()` called
+  `TvPower::setOn(false)` (`cecd.Standby(0)`) and `logind.Suspend()` 0 ms apart, catching the
+  EC mid-CEC-standby while the LG TV took ~4 s to reach standby. Fixed by waiting 6 s after
+  `setScreenSleeping(true)` before calling `logind.Suspend()`.
+- **Workaround for SteamOS#3247:** On `PrepareForSleep(false)`, `IdleController` waits 150 ms
+  and queries `journalctl -b -k -r` (~36 ms) back to the last `PM: suspend entry`. On
+  `WOW_REASON_PAGE_FAULT`, it logs the event, keeps the screen and TV off, waits 30 s so
+  Wi-Fi finishes reconnecting cleanly (avoiding the `MHI_CB_EE_RDDM` crash seen when sleeping
+  within 2 s of resume), and suspends again unless user input arrives. Real magic packets
+  wake the screen and TV normally (intended use: waking the TV remotely to work on the UI or
+  play music). `wake-log.py` also summarizes `wow wakeup host reason` / `wow_pg_fault` into
+  a `wifi wake:` line and drops the noisy `ath11k_pci` suspend lines.
 
 ## Waydroid prerequisites
 

@@ -47,6 +47,18 @@ constexpr int ReadyWindowMs = 2000;
 // after a wake (log, 2026-12-07). Sleeping on such a drop leaves the remote connected at sleep,
 // and then it can't wake us. So it has let go only once it has stayed away this long.
 constexpr int LetGoGraceMs = 2000;
+// Wait this long after turning the screen/TV off before calling logind.Suspend(): sending CEC
+// Standby and entering s2idle in the same instant catches cros-ec-cec mid-transaction, which
+// fires ACPI EC GPE 0x0A 0.05–0.34 s into sleep and wakes the machine right back up.
+constexpr int ScreenOffBeforeSuspendMs = 6000;
+// Brief pause after resume so journald finishes draining ath11k's kernel wake-reason line
+// before journalctl reads it, and a safety cap so a normal wake never stalls.
+constexpr int WakeReasonDelayMs = 150;
+constexpr int WakeReasonTimeoutMs = 1500;
+// After a spurious QCA2066 WOW_REASON_PAGE_FAULT wake (SteamOS#3247), wait long enough for
+// Wi-Fi to finish reconnecting before re-sleeping; sleeping within ~2 s can crash the firmware
+// (MHI_CB_EE_RDDM).
+constexpr int SpuriousWakeResleepMs = 30000;
 
 } // namespace
 
@@ -95,6 +107,18 @@ IdleController::IdleController(QObject *parent)
     m_letGoGrace.setInterval(LetGoGraceMs);
     connect(&m_letGoGrace, &QTimer::timeout, this, &IdleController::sleepIfDue);
 
+    m_wakeCheckDelay.setSingleShot(true);
+    m_wakeCheckDelay.setInterval(WakeReasonDelayMs);
+    connect(&m_wakeCheckDelay, &QTimer::timeout, this, &IdleController::checkWakeReason);
+
+    m_wakeCheckTimeout.setSingleShot(true);
+    m_wakeCheckTimeout.setInterval(WakeReasonTimeoutMs);
+    connect(&m_wakeCheckTimeout, &QTimer::timeout, this, [this] {
+        qCWarning(lcIdle) << "wake-reason check timed out: waking as usual";
+        cancelWakeCheck();
+        finishResume({});
+    });
+
     m_sinceActivity.start();
     m_tick.setInterval(TickMs);
     connect(&m_tick, &QTimer::timeout, this, &IdleController::tick);
@@ -112,15 +136,112 @@ IdleController::IdleController(QObject *parent)
 void IdleController::prepareForSleep(bool start)
 {
     if (start) {
+        cancelWakeCheck();
+        m_spuriousWakeWait.invalidate();
         m_remoteHeldSleep = m_remoteConnected;
         emit aboutToSleep();
         return;
     }
     m_suspended = false;
     m_waitingForRemote = false;
+    m_sinceResume.start();
+    cancelWakeCheck();
+    m_wakeCheckDelay.start();
+}
+
+void IdleController::checkWakeReason()
+{
+    if (m_wakeCheck)
+        return;
+    auto *process = new QProcess(this);
+    m_wakeCheck = process;
+    m_wakeCheckTimeout.start();
+    connect(process, &QProcess::finished, this, [this, process](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (m_wakeCheck != process)
+            return;
+        m_wakeCheck = nullptr;
+        m_wakeCheckTimeout.stop();
+        const QString output = (exitStatus == QProcess::NormalExit && exitCode == 0)
+            ? QString::fromUtf8(process->readAllStandardOutput())
+            : QString();
+        process->deleteLater();
+        finishWakeCheck(output);
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (m_wakeCheck != process)
+            return;
+        qCWarning(lcIdle) << "journalctl wake-reason check failed:" << error;
+        m_wakeCheck = nullptr;
+        m_wakeCheckTimeout.stop();
+        process->deleteLater();
+        finishResume({});
+    });
+    process->start(QStringLiteral("journalctl"),
+                   {QStringLiteral("-b"), QStringLiteral("-k"), QStringLiteral("-r"),
+                    QStringLiteral("-g"), QStringLiteral("PM: suspend entry|wow wakeup host reason|wow_pg_fault"),
+                    QStringLiteral("-n"), QStringLiteral("10"),
+                    QStringLiteral("--no-pager"), QStringLiteral("--output=cat")});
+}
+
+void IdleController::cancelWakeCheck()
+{
+    m_wakeCheckDelay.stop();
+    m_wakeCheckTimeout.stop();
+    if (!m_wakeCheck)
+        return;
+    QProcess *process = m_wakeCheck;
+    m_wakeCheck = nullptr;
+    process->disconnect(this);
+    if (process->state() != QProcess::NotRunning)
+        process->kill();
+    process->deleteLater();
+}
+
+void IdleController::finishWakeCheck(const QString &output)
+{
+    bool pageFault = false;
+    QString wowReason;
+    QString faultData;
+    for (const QString &line : output.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        if (line.contains(QLatin1String("PM: suspend entry")))
+            break;
+        if (line.contains(QLatin1String("WOW_REASON_PAGE_FAULT"))) {
+            pageFault = true;
+            wowReason = QStringLiteral("WOW_REASON_PAGE_FAULT");
+        } else if (wowReason.isEmpty()) {
+            const int idx = line.indexOf(QLatin1String("WOW_REASON_"));
+            if (idx >= 0)
+                wowReason = line.mid(idx).trimmed();
+        }
+        const int faultIdx = line.indexOf(QLatin1String("wow_pg_fault "));
+        if (faultIdx >= 0 && faultData.isEmpty())
+            faultData = line.mid(faultIdx + 13).trimmed();
+    }
+    if (pageFault) {
+        enterSpuriousWake(faultData);
+        return;
+    }
+    finishResume(wowReason);
+}
+
+void IdleController::enterSpuriousWake(const QString &faultData)
+{
+    qCInfo(lcIdle).noquote()
+        << QStringLiteral("spurious Wi-Fi wake (WOW_REASON_PAGE_FAULT%1): keeping screen off, sleeping again in %2 s")
+               .arg(faultData.isEmpty() ? QString() : QStringLiteral(", ") + faultData)
+               .arg(SpuriousWakeResleepMs / 1000);
+    if (m_state != State::ScreenOff)
+        setState(State::ScreenOff);
+    else
+        sendScreenSleeping();
+    m_sleepAsked = true;
+    m_spuriousWakeWait.start();
+}
+
+void IdleController::finishResume(const QString &wowReason)
+{
     // Only a remote that must let go can have woken us without a press.
     if (m_remoteMustLetGo && !m_remoteHeldSleep) {
-        m_sinceResume.start();
         // The remote may have woken us. It may even have connected before this signal came.
         if (m_state != State::ScreenOff)
             setState(State::ScreenOff);
@@ -134,11 +255,13 @@ void IdleController::prepareForSleep(bool start)
         }
         return;
     }
-    if (m_remoteMustLetGo)
+    if (wowReason == QLatin1String("WOW_REASON_RECV_MAGIC_PATTERN"))
+        qCInfo(lcIdle) << "resumed (Wi-Fi magic packet)";
+    else if (m_remoteMustLetGo)
         qCInfo(lcIdle) << "resumed (the remote held on at sleep, so something else woke us)";
     else
         qCInfo(lcIdle) << "resumed";
-    activity();
+    wake();
     // Also when we were awake already (a sleep started by Steam): the screen has to come
     // back either way.
     if (!m_screenSleeping) {
@@ -224,6 +347,7 @@ void IdleController::applyAudioPlaying(bool playing)
 
 IdleController::~IdleController()
 {
+    cancelWakeCheck();
     if (!m_screenSleeping)
         return;
     m_screenSleeping = false;
@@ -314,6 +438,8 @@ void IdleController::activity()
 
 void IdleController::wake()
 {
+    cancelWakeCheck();
+    m_spuriousWakeWait.invalidate();
     m_sinceActivity.restart();
     m_readyWindow.stop();
     if (m_sleepAsked) {
@@ -427,10 +553,13 @@ void IdleController::setScreenSleeping(bool sleeping)
         return;
     m_screenSleeping = sleeping;
     sendScreenSleeping();
-    if (sleeping)
+    if (sleeping) {
+        m_sinceScreenSlept.start();
         m_screenWake.stop();
-    else
+    } else {
+        m_sinceScreenSlept.invalidate();
         repeatScreenWake();
+    }
     emit screenSleepingChanged();
 }
 
@@ -483,14 +612,19 @@ void IdleController::takeSuspendKey()
 
 void IdleController::sleepIfDue()
 {
-    // Nothing during the ready window either: whether the remote woke us isn't known yet.
-    if (m_state != State::ScreenOff || m_suspended || m_audioPlaying || m_watching || m_readyWindow.isActive())
+    // Nothing during the ready window or wake-reason check either: what woke us isn't known yet.
+    if (m_state != State::ScreenOff || m_suspended || m_audioPlaying || m_watching
+        || m_readyWindow.isActive() || m_wakeCheckDelay.isActive() || m_wakeCheck)
         return;
-    // Asked for (Power, the menu, a wake by the remote alone), or the idle chain's time
-    // is up. The idle chain only counts while the shell has the screen; asked for, it sleeps
-    // whatever is on screen.
+    // Asked for (Power, the menu, a wake by the remote alone, or a spurious Wi-Fi wake), or
+    // the idle chain's time is up. The idle chain only counts while the shell has the screen;
+    // asked for, it sleeps whatever is on screen.
     const bool idleDue = m_counting && m_suspendAfter > 0 && idleSeconds() >= m_suspendAfter;
     if (!m_sleepAsked && !idleDue)
+        return;
+    if (m_sinceScreenSlept.isValid() && m_sinceScreenSlept.elapsed() < ScreenOffBeforeSuspendMs)
+        return;
+    if (m_spuriousWakeWait.isValid() && m_spuriousWakeWait.elapsed() < SpuriousWakeResleepMs)
         return;
     if (m_remoteMustLetGo && (m_remoteConnected || m_letGoGrace.isActive())) {
         if (!m_waitingForRemote) {
@@ -499,7 +633,11 @@ void IdleController::sleepIfDue()
         }
         return;
     }
-    suspend(m_sleepAsked ? QStringLiteral("asked for") : QStringLiteral("idle for %1 s").arg(m_suspendAfter));
+    const QString reason = m_spuriousWakeWait.isValid()
+        ? QStringLiteral("spurious Wi-Fi wake")
+        : (m_sleepAsked ? QStringLiteral("asked for")
+                        : QStringLiteral("idle for %1 s").arg(m_suspendAfter));
+    suspend(reason);
 }
 
 void IdleController::suspend(const QString &reason)
