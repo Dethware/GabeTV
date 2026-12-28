@@ -52,6 +52,8 @@ window; `ShellClient`: the Back key, and asking the shell to take the screen bac
 - `at`: `creation` runs before the page's own scripts, `ready` once the document is there.
   The program's own scripts come first, then the site's in the order listed.
 - `fetch`: address prefixes the site's scripts may ask the program to fetch (below).
+- `permissions`: permissions (`"camera"`, `"microphone"`) auto-granted to the site's own origin
+  (same scheme, host and port as `url`) when the page requests them.
 - The profile (cookies, storage) is named after the folder and kept in
   `~/.local/share/webapp/<name>/`; the cache in `~/.cache/webapp-<name>/`.
 
@@ -187,6 +189,18 @@ Lines a script logs with `console.log("webapp: …")` go to the program's log.
   the desktop site.
 - Sign-in: YouTube shows a code to enter at youtube.com/activate on a phone.
 - `sites/<name>/app.json` and `icon.svg` describe the site to the TV shell (`../../shell/DEVELOPMENT.md`, Managed apps). YouTube's `icon.svg` is `yt_icon_red_digital` from [YouTube's brand resources](https://brand.youtube/youtube-icon/) (a trademark of Google LLC, used under its brand guidelines; `viewBox` centered in a square for optical alignment, drawing unchanged).
+
+## Call (`sites/call/`)
+
+`call.peterix.cz` (direct peer-to-peer WebRTC calling between living rooms, hosted on `mikoshi`).
+
+- **Permissions.** `site.json` grants `"camera"` and `"microphone"` to `call.peterix.cz` so
+  `getUserMedia` never prompts on the TV.
+- **Idle & Back** (`call.js`, page world). Reports active calling/ringing as foreground video
+  in `media()` so the shell keeps the screen awake and pauses any playing music; when idle,
+  Back leaves the app, and during a call or ringing it sends Escape to hang up or decline.
+- **Closing.** `app.json` sets `closeAfter: 60`, `mediaControls: false`, and
+  `nowPlayingBar: false`, so leaving the app idle releases the webcam after a minute.
 
 ## Open
 

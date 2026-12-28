@@ -1,0 +1,14 @@
+{
+    "id": "call",
+    "name": "Call",
+    "icon": "icon.svg",
+    "iconStyle": "logo",
+    "unit": "webapp@call.service",
+    "windowClass": "webapp-call",
+    "mprisName": "org.mpris.MediaPlayer2.chromium.instance",
+    "mediaKindName": "local.webapp.call",
+    "mediaControls": false,
+    "nowPlayingBar": false,
+    "closeAfter": 60,
+    "closeAfterConfigurable": false
+}

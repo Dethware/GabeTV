@@ -1,0 +1,8 @@
+{
+    "name": "Call",
+    "url": "https://call.peterix.cz/?me=sweden&peer=czechia&lang=en",
+    "permissions": ["camera", "microphone"],
+    "scripts": [
+        { "file": "call.js", "world": "main", "at": "creation" }
+    ]
+}

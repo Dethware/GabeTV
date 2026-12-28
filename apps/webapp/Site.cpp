@@ -39,6 +39,8 @@ Site::Site(const QString &folder, QObject *parent)
     m_userAgent = json.value(QStringLiteral("userAgent")).toString();
     for (const QJsonValue &prefix : json.value(QStringLiteral("fetch")).toArray())
         m_fetch << prefix.toString();
+    for (const QJsonValue &perm : json.value(QStringLiteral("permissions")).toArray())
+        m_permissions << perm.toString();
     for (const QJsonValue &value : json.value(QStringLiteral("scripts")).toArray()) {
         const QJsonObject script = value.toObject();
         const QString fileName = script.value(QStringLiteral("file")).toString();
@@ -62,4 +64,13 @@ Site::Site(const QString &folder, QObject *parent)
 QString Site::storagePath() const
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/webapp/") + m_name;
+}
+
+bool Site::allowsOrigin(const QUrl &origin) const
+{
+    const QUrl siteUrl(m_url);
+    return siteUrl.isValid()
+        && origin.scheme() == siteUrl.scheme()
+        && origin.host() == siteUrl.host()
+        && origin.port(-1) == siteUrl.port(-1);
 }

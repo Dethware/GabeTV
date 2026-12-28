@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -26,6 +27,8 @@ class Site : public QObject
     Q_PROPERTY(QVariantList scripts READ scripts CONSTANT)
     // Address prefixes the site's scripts may fetch through the host (webappFetch).
     Q_PROPERTY(QStringList fetch READ fetch CONSTANT)
+    // Permissions auto-granted to the site's own origin, e.g. ["camera", "microphone"].
+    Q_PROPERTY(QStringList permissions READ permissions CONSTANT)
     // Where its cookies and storage live: ~/.local/share/webapp/<name>.
     Q_PROPERTY(QString storagePath READ storagePath CONSTANT)
 
@@ -39,8 +42,12 @@ public:
     QString userAgent() const { return m_userAgent; }
     QVariantList scripts() const { return m_scripts; }
     QStringList fetch() const { return m_fetch; }
+    QStringList permissions() const { return m_permissions; }
     QString storagePath() const;
     QString error() const { return m_error; }
+
+    // True when origin has the same scheme, host and port as the site's url.
+    Q_INVOKABLE bool allowsOrigin(const QUrl &origin) const;
 
 private:
     QString m_name;
@@ -49,5 +56,6 @@ private:
     QString m_userAgent;
     QVariantList m_scripts;
     QStringList m_fetch;
+    QStringList m_permissions;
     QString m_error;
 };

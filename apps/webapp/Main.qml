@@ -247,6 +247,27 @@ Window {
 
         // No browser menu (Back, Reload, View page source…): none of it belongs on the TV.
         onContextMenuRequested: request => request.accepted = true
+        // Auto-grant permissions declared in site.json (camera, microphone) for the site's own origin.
+        onPermissionRequested: permission => {
+            if (!root.site.allowsOrigin(permission.origin)) {
+                console.info("denied permission for foreign origin:", permission.origin)
+                permission.deny()
+                return
+            }
+            const perms = root.site.permissions
+            const cam = perms.includes("camera")
+            const mic = perms.includes("microphone")
+            const type = permission.permissionType
+            if ((type === WebEnginePermission.PermissionType.MediaVideoCapture && cam)
+                || (type === WebEnginePermission.PermissionType.MediaAudioCapture && mic)
+                || (type === WebEnginePermission.PermissionType.MediaAudioVideoCapture && cam && mic)) {
+                console.info("granted permission", type, "for", permission.origin)
+                permission.grant()
+            } else {
+                console.info("denied permission", type, "for", permission.origin)
+                permission.deny()
+            }
+        }
         // The site's own exit.
         onWindowCloseRequested: shell.leave()
         onJavaScriptConsoleMessage: (level, message) => {
