@@ -221,6 +221,25 @@ Window {
         baseLayer.claim = true
     }
 
+    // Automation (D-Bus OpenApp, e.g. incoming call): wake the screen if off (returning to
+    // sleep quickly if nobody interacts) and bring the requested app to the front.
+    function openAppByAutomation(appId) {
+        const app = appRegistry.app(appId)
+        if (!app)
+            return
+        idle.wakeByAutomation()
+        closeDialogs()
+        if (shownApp === app) {
+            baseLayer.claim = true
+            return
+        }
+        if (!app.returnToOrigin)
+            showPage("home")
+        openApp(app)
+        stepInFrontOfGame()
+        baseLayer.claim = true
+    }
+
     function showPage(name) {
         const leavingSettings = page === "settings" && name !== "settings"
         page = name
@@ -520,6 +539,7 @@ Window {
             else
                 root.leaveApp()
         }
+        onOpenAppRequested: appId => root.openAppByAutomation(appId)
         // Home on a Joy-Con does what Home on the remote does.
         onControllerHomePressed: baseLayer.homePressed()
     }

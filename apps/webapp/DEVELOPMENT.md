@@ -199,8 +199,11 @@ Lines a script logs with `console.log("webapp: …")` go to the program's log.
 - **Idle & Back** (`call.js`, page world). Reports active calling/ringing as foreground video
   in `media()` so the shell keeps the screen awake and pauses any playing music; when idle,
   Back leaves the app, and during a call or ringing it sends Escape to hang up or decline.
-- **Closing.** `app.json` sets `closeAfter: 60`, `mediaControls: false`, and
-  `nowPlayingBar: false`, so leaving the app idle releases the webcam after a minute.
+- **Closing & wake.** `app.json` sets `returnToOrigin: true`, `closeAfter: 60`,
+  `mediaControls: false`, and `nowPlayingBar: false`, so declining or hanging up returns to
+  whatever was on screen and leaving the app idle releases the webcam after a minute.
+  Incoming calls while the app is closed or the machine is asleep wake the shell through
+  `../../system/call-ring/` (`local.tvshell.OpenApp("call")`).
 
 ## Open
 

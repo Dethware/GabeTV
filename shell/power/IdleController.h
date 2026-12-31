@@ -130,6 +130,9 @@ public:
     Q_INVOKABLE void activity();
     // Back to Active from anything: explicit wake-ups (Home, Assistant, the menu).
     Q_INVOKABLE void wake();
+    // Wake requested by automation (e.g. an incoming call): if the screen was off, return to
+    // sleep quickly once idle unless real user input arrives.
+    Q_INVOKABLE void wakeByAutomation();
     // The remote's Power: screen off now, wherever we are.
     Q_INVOKABLE void screenOff();
     // A short Power press: sleep(), or the screen on again if it's off. The press itself already counts
@@ -225,6 +228,9 @@ private:
     // Sleep was asked for (sleep(), or a wake by the remote alone): asleep as soon as nothing
     // holds it back, whatever the idle time. Input clears it.
     bool m_sleepAsked = false;
+    // The machine was woken from ScreenOff by automation (e.g. incoming call) with no local
+    // user input yet; returns to sleep quickly once idle to protect the OLED.
+    bool m_automationWake = false;
     // The remote was connected at the start of the last sleep (so it can't have woken us).
     bool m_remoteHeldSleep = false;
     // "Waiting for the remote" has been logged for this sleep.

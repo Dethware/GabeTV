@@ -213,6 +213,12 @@ and for immediate EC GPE aborts:
 - **All other wakes**: turn the screen and TV on as usual (after the Chromecast remote's
   ready window when applicable).
 
+Automation that wakes the screen from `ScreenOff` (`IdleController::wakeByAutomation()`,
+called by `ShellService.OpenApp` for incoming calls) turns the screen and TV on, but marks
+the wake as unattended: if no local user input arrives, it returns the screen to off and
+suspends 120 s after foreground activity ends (to protect the OLED when nobody is home).
+Any real user input clears that flag and restores normal idle timeouts.
+
 The Chromecast remote can wake the machine only if it let go of its Bluetooth connection by
 itself before the machine went to sleep, which it does about 30 minutes after it was last
 used, and it wakes the machine when merely moved (log, "Two ways of going to sleep"). With
@@ -478,8 +484,11 @@ web app reads.
 
 The other direction, a program asking for the shell, goes through `ShellService`
 (`session/ShellService.*`): the shell owns `local.tvshell` on the session bus, and its
-`LeaveApp` method does what Home does to the app (YouTube's goes back where it came from).
-Jellyfin calls it when Back is pressed with nowhere to go back to: its web interface then
+`LeaveApp` method does what Home does to the app (YouTube's and Call's go back where they
+came from). Its `OpenApp(appId)` method lets background automation (such as `../system/call-ring/`
+on an incoming call) wake the screen via `IdleController::wakeByAutomation()`, pause any
+running game, and bring a managed app to the front.
+Jellyfin calls `LeaveApp` when Back is pressed with nowhere to go back to: its web interface then
 asks the host to exit, and a patch in `../apps/jellyfin-desktop/patches` turns that into
 running a profile script that makes the call. The web app calls it itself.
 

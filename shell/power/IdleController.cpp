@@ -66,6 +66,9 @@ constexpr int SpuriousWakeResleepMs = 30000;
 constexpr qint64 EcBounceMaxMs = 5000;
 constexpr qint64 EcBounceResetMs = 10000;
 constexpr int MaxEcBounceRetries = 3;
+// After waking from ScreenOff via automation (e.g. an incoming call), return to sleep this
+// long after foreground activity ends if no local user input arrived.
+constexpr int AutomationIdleSleepS = 120;
 
 } // namespace
 
@@ -146,6 +149,7 @@ void IdleController::prepareForSleep(bool start)
         cancelWakeCheck();
         m_spuriousWakeWait.invalidate();
         m_resleepReason.clear();
+        m_automationWake = false;
         m_sleepStartMs = QDateTime::currentMSecsSinceEpoch();
         m_remoteHeldSleep = m_remoteConnected;
         emit aboutToSleep();
@@ -296,6 +300,7 @@ void IdleController::enterHeadlessWake()
 {
     qCInfo(lcIdle) << "resumed (Wi-Fi magic packet): keeping screen off until input or idle suspend";
     m_sleepAsked = false;
+    m_automationWake = false;
     m_resleepReason.clear();
     m_spuriousWakeWait.invalidate();
     m_ecBounceCount = 0;
@@ -498,6 +503,7 @@ void IdleController::activity()
     // The screensaver is left by key presses only (see eventFilter): while it shows, the shell
     // has the screen and its keys, and some keys browse the screensaver instead of ending it.
     if (m_state == State::Screensaver) {
+        m_automationWake = false;
         m_sinceActivity.restart();
         return;
     }
@@ -509,6 +515,7 @@ void IdleController::wake()
     cancelWakeCheck();
     m_spuriousWakeWait.invalidate();
     m_resleepReason.clear();
+    m_automationWake = false;
     m_ecBounceCount = 0;
     m_sinceActivity.restart();
     m_readyWindow.stop();
@@ -524,6 +531,17 @@ void IdleController::wake()
     if (m_state != State::Active) {
         m_sinceWake.start();
         setState(State::Active);
+    }
+}
+
+void IdleController::wakeByAutomation()
+{
+    const bool wasScreenOff = (m_state == State::ScreenOff);
+    wake();
+    if (wasScreenOff) {
+        m_automationWake = true;
+        qCInfo(lcIdle) << "woken by automation: will return to sleep after" << AutomationIdleSleepS
+                       << "s idle without user input";
     }
 }
 
@@ -598,6 +616,14 @@ void IdleController::tick()
     if (!m_counting || m_watching)
         return;
     const qint64 idleSeconds = this->idleSeconds();
+    if (m_automationWake && idleSeconds >= AutomationIdleSleepS) {
+        qCInfo(lcIdle) << "automation wake idle for" << AutomationIdleSleepS
+                       << "s without user input: returning to sleep";
+        m_automationWake = false;
+        m_resleepReason = QStringLiteral("unanswered automation wake");
+        sleep();
+        return;
+    }
     if (m_screenOffAfter > 0 && idleSeconds >= m_screenOffAfter)
         setState(State::ScreenOff);
     else if (m_state == State::Active && m_screensaverAfter > 0 && idleSeconds >= m_screensaverAfter)

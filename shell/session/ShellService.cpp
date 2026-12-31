@@ -29,3 +29,9 @@ void ShellService::LeaveApp()
     qCInfo(lcService) << "asked to leave the app on screen";
     emit leaveAppRequested();
 }
+
+void ShellService::OpenApp(const QString &appId)
+{
+    qCInfo(lcService) << "asked to open app" << appId;
+    emit openAppRequested(appId);
+}

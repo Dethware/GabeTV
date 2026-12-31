@@ -9,6 +9,7 @@
     "mediaKindName": "local.webapp.call",
     "mediaControls": false,
     "nowPlayingBar": false,
+    "returnToOrigin": true,
     "closeAfter": 60,
     "closeAfterConfigurable": false
 }
